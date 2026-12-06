@@ -1,0 +1,169 @@
+import {
+  addDays,
+  addMonths,
+  addYears,
+  differenceInCalendarDays,
+  format,
+  getDate,
+  getDay,
+  getMonth,
+  isValid,
+  parse,
+} from 'date-fns'
+import type { CalEvent, Repeat } from '../types'
+
+/** Date -> 'yyyy-MM-dd' in local time. */
+export function toKey(d: Date): string {
+  return format(d, 'yyyy-MM-dd')
+}
+
+/** 'yyyy-MM-dd' -> Date at local midnight. */
+export function fromKey(key: string): Date {
+  const d = parse(key, 'yyyy-MM-dd', new Date())
+  return isValid(d) ? d : new Date(NaN)
+}
+
+export function todayKey(now: Date = new Date()): string {
+  return toKey(now)
+}
+
+export function toTime(d: Date): string {
+  return format(d, 'HH:mm')
+}
+
+/** 'HH:mm' -> minutes since midnight */
+export function timeToMinutes(t: string): number {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + m
+}
+
+export function addMinutesToTime(t: string, minutes: number): string {
+  const total = Math.min(timeToMinutes(t) + minutes, 23 * 60 + 59)
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+
+/** 'HH:mm' -> '3:00 PM' (or '15:00', depending on the device's locale). */
+export function formatTime(t: string): string {
+  const [h, m] = t.split(':').map(Number)
+  const d = new Date()
+  d.setHours(h, m, 0, 0)
+  return timeFmt.format(d)
+}
+
+export function formatClock(d: Date): string {
+  return timeFmt.format(d)
+}
+
+/** Short, friendly label for a due date: Today, Tomorrow, Fri, Dec 12 */
+export function relativeDay(key: string, now: Date = new Date()): string {
+  const d = fromKey(key)
+  const diff = differenceInCalendarDays(d, now)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Tomorrow'
+  if (diff === -1) return 'Yesterday'
+  if (diff > 1 && diff < 7) return format(d, 'EEEE')
+  if (d.getFullYear() === now.getFullYear()) return format(d, 'EEE, MMM d')
+  return format(d, 'MMM d, yyyy')
+}
+
+export function isWeekday(d: Date): boolean {
+  const day = getDay(d)
+  return day !== 0 && day !== 6
+}
+
+/** The next date after `key` on which something repeating `repeat` happens. */
+export function nextOccurrence(key: string, repeat: Repeat): string {
+  const d = fromKey(key)
+  switch (repeat) {
+    case 'daily':
+      return toKey(addDays(d, 1))
+    case 'weekdays': {
+      let n = addDays(d, 1)
+      while (!isWeekday(n)) n = addDays(n, 1)
+      return toKey(n)
+    }
+    case 'weekly':
+      return toKey(addDays(d, 7))
+    case 'monthly':
+      return toKey(addMonths(d, 1))
+    case 'yearly':
+      return toKey(addYears(d, 1))
+  }
+}
+
+/**
+ * When a repeating task is ticked off, move it to its next date. If it was
+ * overdue, skip ahead past today so it doesn't land in the past again.
+ */
+export function rollForward(due: string | undefined, repeat: Repeat, now: Date = new Date()): string {
+  const today = todayKey(now)
+  let next = nextOccurrence(due ?? today, repeat)
+  while (next <= today) next = nextOccurrence(next, repeat)
+  return next
+}
+
+/** First date (today or later) that matches a repeat rule; used when no date was given. */
+export function firstOccurrenceFrom(now: Date, repeat: Repeat): string {
+  if (repeat === 'weekdays' && !isWeekday(now)) return nextOccurrence(toKey(now), 'weekdays')
+  return toKey(now)
+}
+
+/** Does this (possibly repeating) event happen on the given day? */
+export function occursOn(ev: Pick<CalEvent, 'date' | 'repeat' | 'repeatUntil'>, key: string): boolean {
+  if (!ev.repeat) return ev.date === key
+  if (key < ev.date) return false
+  if (ev.repeatUntil && key > ev.repeatUntil) return false
+  const start = fromKey(ev.date)
+  const d = fromKey(key)
+  switch (ev.repeat) {
+    case 'daily':
+      return true
+    case 'weekdays':
+      return isWeekday(d)
+    case 'weekly':
+      return getDay(d) === getDay(start)
+    case 'monthly':
+      return getDate(d) === getDate(start)
+    case 'yearly':
+      return getDate(d) === getDate(start) && getMonth(d) === getMonth(start)
+  }
+}
+
+/** Events on a day, all-day first, then by start time. */
+export function eventsOn(events: CalEvent[], key: string): CalEvent[] {
+  return events
+    .filter((e) => occursOn(e, key))
+    .sort((a, b) => {
+      if (!a.start && b.start) return -1
+      if (a.start && !b.start) return 1
+      return (a.start ?? '').localeCompare(b.start ?? '') || a.title.localeCompare(b.title)
+    })
+}
+
+const hijriFmt = (() => {
+  try {
+    return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' })
+  } catch {
+    return null
+  }
+})()
+
+/** e.g. "15 Jumada II 1448 AH" */
+export function hijriDate(d: Date): string {
+  return hijriFmt ? hijriFmt.format(d) : ''
+}
+
+/** Hijri month number (1-12), used for the Ramadan Isha adjustment. */
+export function hijriMonth(d: Date): number | null {
+  try {
+    const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { month: 'numeric' }).formatToParts(d)
+    const m = parts.find((p) => p.type === 'month')
+    return m ? Number(m.value) : null
+  } catch {
+    return null
+  }
+}
