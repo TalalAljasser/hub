@@ -35,9 +35,16 @@ npm run deploy    # test, build and publish to https://talalaljasser.github.io/h
 Hub is published at **https://talalaljasser.github.io/hub/** (GitHub Pages, `gh-pages` branch).
 Open it in Safari, tap Share, then **Add to Home Screen**. Installed copies update themselves after each `npm run deploy`.
 
-## Known limits (v1)
+## Sync
 
-- **No sync yet:** your phone and laptop each keep their own copy. Sync arrives with the v2 backend.
+Tasks, lists, events and ideas sync between devices through Dexie Cloud (`https://zhiam2td0.dexie.cloud`,
+set in `.env`). Sign in from **Settings → Sync** on each device. Prayer location, app lock and theme stay per device.
+The admin key is in `dexie-cloud.key` (git-ignored; keep it private). Allowed addresses:
+`https://talalaljasser.github.io`, `http://localhost:4173`, `http://localhost:5173`
+(add more with `npx dexie-cloud whitelist <origin>`).
+
+## Known limits
+
 - No push reminders yet. iPhone web apps need a server to send notifications.
 - The lock is a privacy screen; it doesn't encrypt the data on the device.
 

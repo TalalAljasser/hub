@@ -1,11 +1,16 @@
 import Dexie, { type EntityTable } from 'dexie'
+import dexieCloud from 'dexie-cloud-addon'
 import type { CalEvent, Idea, KV, Task, TaskList } from './types'
+
+/** Dexie Cloud database used to sync between devices (set in .env). */
+export const SYNC_URL = (import.meta.env.VITE_DEXIE_CLOUD_URL as string | undefined) || undefined
 
 /**
  * Everything is stored on the device in IndexedDB, so the app keeps working
- * (and remembers its last state) with no internet connection.
+ * (and remembers its last state) with no internet connection. When signed in,
+ * Dexie Cloud syncs tasks, lists, events and ideas between your devices.
  */
-export const db = new Dexie('hub') as Dexie & {
+export const db = new Dexie('hub', { addons: SYNC_URL ? [dexieCloud] : [] }) as Dexie & {
   tasks: EntityTable<Task, 'id'>
   lists: EntityTable<TaskList, 'id'>
   events: EntityTable<CalEvent, 'id'>
@@ -13,13 +18,25 @@ export const db = new Dexie('hub') as Dexie & {
   kv: EntityTable<KV, 'key'>
 }
 
-db.version(1).stores({
+db.version(2).stores({
   tasks: 'id, done, due, listId, createdAt',
   lists: 'id, name',
   events: 'id, date, repeat',
   ideas: 'id, pinned, archived, createdAt, *tags',
   kv: 'key',
 })
+
+if (SYNC_URL) {
+  db.cloud.configure({
+    databaseUrl: SYNC_URL,
+    // Works without signing in; sign in from Settings to start syncing.
+    requireAuth: false,
+    // Settings stay per device: prayer location, the app lock (Face ID keys are
+    // tied to one device) and theme.
+    unsyncedTables: ['kv'],
+    socialAuth: false,
+  })
+}
 
 /** Works on plain http too (crypto.randomUUID needs a secure context). */
 export function newId(): string {
@@ -93,10 +110,18 @@ export async function importBackup(data: unknown): Promise<void> {
     throw new Error('This file is not a Hub backup.')
   }
   await db.transaction('rw', [db.tasks, db.lists, db.events, db.ideas, db.kv], async () => {
-    await db.tasks.bulkPut(b.tasks ?? [])
-    await db.lists.bulkPut(b.lists ?? [])
-    await db.events.bulkPut(b.events ?? [])
-    await db.ideas.bulkPut(b.ideas ?? [])
+    await db.tasks.bulkPut(stripSync(b.tasks))
+    await db.lists.bulkPut(stripSync(b.lists))
+    await db.events.bulkPut(stripSync(b.events))
+    await db.ideas.bulkPut(stripSync(b.ideas))
     await db.kv.bulkPut((b.settings ?? []).filter((r) => !PRIVATE_KEYS.has(r.key)))
+  })
+}
+
+/** Drop sync bookkeeping so restored items belong to whoever is signed in now. */
+function stripSync<T extends object>(rows: T[] | undefined): T[] {
+  return (rows ?? []).map((r) => {
+    const { owner: _o, realmId: _r, $ts: _t, ...rest } = r as T & { owner?: unknown; realmId?: unknown; $ts?: unknown }
+    return rest as T
   })
 }

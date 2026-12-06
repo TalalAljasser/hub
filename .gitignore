@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Dexie Cloud admin credentials (secret, never commit)
+dexie-cloud.key

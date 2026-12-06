@@ -1,5 +1,8 @@
 import {
   Activity,
+  Cloud,
+  CloudOff,
+  RefreshCw,
   BookOpen,
   CalendarDays,
   Download,
@@ -16,8 +19,9 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react'
+import { useObservable } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { db, exportBackup, importBackup, requestPersistentStorage } from '../db'
+import { SYNC_URL, db, exportBackup, importBackup, requestPersistentStorage } from '../db'
 import { Button, Card, Field, PageHeader, Segmented, Sheet, Toggle } from '../components/ui'
 import { formatClock } from '../lib/dates'
 import { useSetting, type Theme } from '../lib/hooks'
@@ -48,6 +52,7 @@ export function SettingsPage({ theme, setTheme }: { theme: Theme; setTheme: (t: 
             ]}
           />
         </Card>
+        {SYNC_URL && <SyncCard />}
         <PrayerSettingsCard />
         <LockSettingsCard />
         <DataCard />
@@ -55,6 +60,94 @@ export function SettingsPage({ theme, setTheme }: { theme: Theme; setTheme: (t: 
         <InstallCard />
       </div>
     </div>
+  )
+}
+
+/* ---------- Sync ---------- */
+
+const PHASE_LABEL: Record<string, string> = {
+  initial: 'Getting ready…',
+  'not-in-sync': 'Waiting to sync…',
+  pushing: 'Sending changes…',
+  pulling: 'Getting changes…',
+  'in-sync': 'Up to date',
+  error: 'Sync problem',
+  offline: 'Offline: changes will sync when you’re back online',
+}
+
+function SyncCard() {
+  const user = useObservable(db.cloud.currentUser)
+  const state = useObservable(db.cloud.syncState)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+
+  async function run(fn: () => Promise<unknown>, done?: string) {
+    setBusy(true)
+    setMsg('')
+    try {
+      await fn()
+      if (done) setMsg(done)
+    } catch (e) {
+      const text = e instanceof Error ? e.message : 'Something went wrong.'
+      if (!/cancel/i.test(text)) setMsg(text) // closing the sign-in window isn't an error
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const signedIn = !!user?.isLoggedIn
+  const lic = user?.license
+  return (
+    <Card title="Sync" icon={<Cloud size={16} className="text-teal-500" />}>
+      {!signedIn ? (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Sign in with your email to keep tasks, lists, calendar events and ideas the same on your iPhone and laptop. Everything still works offline and syncs when you’re back online.
+          </p>
+          <Button variant="primary" size="sm" disabled={busy} onClick={() => run(() => db.cloud.login())}>
+            <Cloud size={14} /> Sign in to sync
+          </Button>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <Row
+            title={user?.email ?? 'Signed in'}
+            desc={state?.error ? `Sync problem: ${state.error.message}` : PHASE_LABEL[state?.phase ?? 'initial'] ?? state?.phase}
+            control={
+              state?.phase === 'offline' ? (
+                <CloudOff size={18} className="text-amber-500" />
+              ) : (
+                <Button size="sm" disabled={busy} onClick={() => run(() => db.cloud.sync({ wait: true, purpose: 'pull' }), 'Synced.')}>
+                  <RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Sync now
+                </Button>
+              )
+            }
+          />
+          {lic && lic.type === 'eval' && (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              Trial account{typeof lic.evalDaysLeft === 'number' ? `: ${lic.evalDaysLeft} days left` : ''}. It needs to be switched to a free production seat before then.
+            </p>
+          )}
+          {lic && lic.status !== 'ok' && (
+            <p className="text-xs text-rose-600 dark:text-rose-400">Sync is paused: the account’s licence is {lic.status}.</p>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              if (confirm('Sign out on this device? Synced items are removed from this device but stay in your account.')) {
+                void run(() => db.cloud.logout())
+              }
+            }}
+          >
+            Sign out
+          </Button>
+        </div>
+      )}
+      {msg && <p className="mt-2 text-sm text-teal-700 dark:text-teal-400">{msg}</p>}
+      <p className="mt-3 text-xs text-slate-400">Prayer location, app lock and theme stay separate on each device.</p>
+    </Card>
   )
 }
 
@@ -409,9 +502,11 @@ function DataCard() {
             size="sm"
             variant="danger"
             onClick={async () => {
-              if (confirm('Erase all tasks, events, ideas and settings on this device? This can’t be undone. Export a backup first if you want to keep them.')) {
+              const synced = SYNC_URL && db.cloud.currentUser.value.isLoggedIn
+              const where = synced ? 'on ALL your synced devices' : 'on this device'
+              if (confirm(`Erase all tasks, events, ideas and settings ${where}? This can’t be undone. Export a backup first if you want to keep them.`)) {
                 await Promise.all([db.tasks.clear(), db.lists.clear(), db.events.clear(), db.ideas.clear(), db.kv.clear()])
-                setMsg('Everything on this device was erased.')
+                setMsg('Everything was erased.')
               }
             }}
           >
