@@ -35,6 +35,9 @@ if (SYNC_URL) {
     // tied to one device) and theme.
     unsyncedTables: ['kv'],
     socialAuth: false,
+    // Keep using the existing 'hub' database (by default Dexie Cloud would open a
+    // new, empty 'hub-<id>' one and hide everything already saved on the device).
+    nameSuffix: false,
   })
 }
 
