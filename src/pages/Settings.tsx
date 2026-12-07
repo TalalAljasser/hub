@@ -228,6 +228,17 @@ function RemindersCard() {
   const blocked = support === 'ok' && Notification.permission === 'denied'
   const signedIn = !!user?.isLoggedIn
   const located = hasLocation(prayer)
+  // Fetched ahead of the tap: subscribing has to start the moment the button is tapped.
+  const [reg, setReg] = useState<ServiceWorkerRegistration | null>(null)
+
+  useEffect(() => {
+    if (support !== 'ok') return
+    let live = true
+    void navigator.serviceWorker.ready.then((r) => live && setReg(r))
+    return () => {
+      live = false
+    }
+  }, [support])
 
   useEffect(() => {
     if (!signedIn || !online || !st.deviceId) return
@@ -269,7 +280,7 @@ function RemindersCard() {
                 ? note('Notifications are blocked for Hub. On iPhone: Settings → Notifications → Hub. On Mac: System Settings → Notifications.')
                 : !st.on
                   ? (
-                    <Button variant="primary" size="sm" disabled={busy || !online} onClick={() => run(turnOn, 'Reminders are on. A test notification is on its way.')}>
+                    <Button variant="primary" size="sm" disabled={busy || !online} onClick={() => run(() => turnOn(reg), 'Reminders are on. A test notification is on its way.')}>
                       <Bell size={14} /> Turn on reminders
                     </Button>
                   )
@@ -724,7 +735,7 @@ function InstallCard() {
           </li>
         </ul>
       )}
-      <p className="mt-3 text-xs text-slate-400">Hub v0.3.0 · works offline</p>
+      <p className="mt-3 text-xs text-slate-400">Hub v{__APP_VERSION__} · works offline</p>
     </Card>
   )
 }

@@ -93,7 +93,7 @@ describe.skipIf(!URL_ || !TOKEN)('reminders against a local server', () => {
 
   it('turning on registers the device, uploads the plan and sends a test', async () => {
     expect(push.PUSH_CONFIGURED).toBe(true)
-    await push.turnOn()
+    await push.turnOn(reg as unknown as ServiceWorkerRegistration)
     const st = kv.get('push') as import('../../src/lib/push').PushState
     expect(st).toMatchObject({ on: true, endpoint: fakeSub.endpoint })
     expect(st.deviceId && st.deviceKey && st.scheduleAt).toBeTruthy()

@@ -5,6 +5,10 @@ main = "src/index.ts"
 compatibility_date = "2026-12-01"
 workers_dev = true
 
+# Keeps request logs (3 days) so problems can be looked into afterwards.
+[observability]
+enabled = true
+
 [triggers]
 crons = ["* * * * *"]
 

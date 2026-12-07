@@ -78,11 +78,15 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const cors = corsHeaders(req, env)
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+    const path = new URL(req.url).pathname.replace(/\/devices\/[\w-]+/, '/devices/:id')
     try {
-      return withHeaders(await route(req, env), cors)
+      const res = await route(req, env)
+      console.log(req.method, path, res.status)
+      return withHeaders(res, cors)
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500
       if (status === 500) console.error(e)
+      console.log(req.method, path, status, e instanceof Error ? e.message : '')
       return withHeaders(json({ error: e instanceof Error ? e.message : 'Error' }, status), cors)
     }
   },
@@ -106,6 +110,13 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
 
   if (m === 'POST' && pathname === '/devices') return register(req, env)
+
+  // The app reports why turning reminders on failed (no personal data), to the Worker logs.
+  if (m === 'POST' && pathname === '/report') {
+    const text = (await req.text()).slice(0, 1500)
+    console.warn('app report', text)
+    return new Response(null, { status: 204 })
+  }
 
   const { device, devices } = await authDevice(req, env)
 
@@ -147,6 +158,7 @@ async function route(req: Request, env: Env): Promise<Response> {
         vapid(env),
         { ttl: 300 },
       )
+      console.log('test push', new URL(device.sub.endpoint).host, res.status, res.text ?? '')
       if (res.gone) {
         device.sub = null
         await putDevices(env, devices)
@@ -247,6 +259,7 @@ export async function sendDue(env: Env, now: number): Promise<{ sent: number; fa
     }),
   )
   if (changed) await putDevices(env, devices)
+  if (sent || failed) console.log('cron', { sent, failed })
   return { sent, failed }
 }
 

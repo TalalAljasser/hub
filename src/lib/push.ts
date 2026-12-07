@@ -151,29 +151,87 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 
 /* ---------- What the Settings screen calls ---------- */
 
-/** Must be called straight from a tap: iPhone only asks for permission in response to one. */
-export async function turnOn(): Promise<void> {
-  if (!PUSH_CONFIGURED) throw new PushError('Reminders aren’t set up in this version of Hub.')
-  const permission = await Notification.requestPermission()
-  if (permission !== 'granted') {
-    throw new PushError(permission === 'denied' ? 'Notifications are blocked for Hub. Allow them in your device’s settings, then try again.' : 'Notifications weren’t allowed.')
-  }
-  const reg = await registration()
-  const key = vapidBytes()
-  let sub = await reg.pushManager.getSubscription()
-  const oldKey = sub?.options.applicationServerKey
-  if (sub && (!oldKey || new Uint8Array(oldKey).join() !== key.join())) {
-    await sub.unsubscribe()
-    sub = null
-  }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+/** How far turning on got, for the error report. */
+let step = ''
 
+/**
+ * Must be called straight from a tap, with nothing awaited first: iPhone only lets a
+ * site ask about notifications in direct response to a tap. Pass the service worker
+ * registration fetched ahead of time, so subscribing starts immediately; Safari shows
+ * its "Allow notifications" prompt as part of subscribing.
+ */
+export function turnOn(reg: ServiceWorkerRegistration | null): Promise<void> {
+  if (!PUSH_CONFIGURED) return Promise.reject(new PushError('Reminders aren’t set up in this version of Hub.'))
+  const key = vapidBytes()
+  step = 'subscribe'
+  const subscribing = reg
+    ? reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+    : Notification.requestPermission().then(async (p) => {
+        if (p !== 'granted') throw new DOMException('Notifications were not allowed', 'NotAllowedError')
+        return (await registration()).pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+      })
+  return finishTurnOn(subscribing, key).catch((e: unknown) => {
+    void reportProblem(step, e)
+    throw friendlyError(e)
+  })
+}
+
+async function finishTurnOn(subscribing: Promise<PushSubscription>, key: Uint8Array<ArrayBuffer>): Promise<void> {
+  let sub: PushSubscription
+  try {
+    sub = await subscribing
+  } catch (e) {
+    // Subscribed before with a different key: replace it (permission is already given).
+    if (!(e instanceof DOMException && e.name === 'InvalidStateError')) throw e
+    step = 'resubscribe'
+    const reg = await registration()
+    await (await reg.pushManager.getSubscription())?.unsubscribe()
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+  }
+  step = 'register'
   const st = await ensureDevice(await load())
+  step = 'save'
   await deviceApi(st, '/devices/:id', 'PUT', { sub: sub.toJSON(), name: deviceName() })
   const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
   await save({ on: true, prayers: hasLocation(prayer), endpoint: sub.endpoint, prayerHash: undefined })
+  step = 'upload'
   await uploadReminders(true)
+  step = 'test'
   await sendTest()
+}
+
+function friendlyError(e: unknown): Error {
+  if (e instanceof PushError) return e
+  if (e instanceof DOMException && e.name === 'NotAllowedError') {
+    return new PushError(
+      typeof Notification !== 'undefined' && Notification.permission === 'denied'
+        ? 'Notifications are blocked for Hub. On iPhone: Settings → Notifications → Hub → Allow Notifications, then try again.'
+        : 'Notifications weren’t allowed. Tap Turn on reminders again and choose Allow.',
+    )
+  }
+  const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
+  return new PushError(`Couldn’t turn on reminders (${detail}).`)
+}
+
+/** Sends what went wrong to the reminder server's log, so it can be fixed. No personal data. */
+async function reportProblem(where: string, e: unknown): Promise<void> {
+  try {
+    await fetch(`${PUSH_URL}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        step: where,
+        name: e instanceof Error ? e.name : typeof e,
+        message: e instanceof Error ? e.message : String(e),
+        permission: typeof Notification !== 'undefined' ? Notification.permission : 'none',
+        standalone: matchMedia('(display-mode: standalone)').matches,
+        ua: navigator.userAgent,
+        version: __APP_VERSION__,
+      }),
+    })
+  } catch {
+    /* offline: nothing to do */
+  }
 }
 
 export async function turnOff(): Promise<void> {
