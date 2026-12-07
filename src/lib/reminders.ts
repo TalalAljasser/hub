@@ -1,6 +1,7 @@
-import { addDays, format } from 'date-fns'
-import type { CalEvent, Task, TaskList } from '../types'
-import { eventsOn, formatClock, formatTime, fromKey, toKey } from './dates'
+import { addDays, addMonths, addWeeks, addYears, differenceInCalendarDays, format, isLeapYear } from 'date-fns'
+import type { CalEvent, Course, Cycle, Exam, Expiry, Person, Subscription, Task, TaskList } from '../types'
+import { eventsOn, formatClock, formatTime, fromKey, hijriMonth, toKey } from './dates'
+import { DEFAULT_REMINDER_PREFS, type ReminderPrefs } from './prefs'
 import { prayerTimesFor, type PrayerSettings } from './prayer'
 
 /** One notification, sent by the reminder server at `at` (ms since epoch). */
@@ -11,12 +12,26 @@ export interface Reminder {
   /** Where tapping the notification opens the app, e.g. '#/tasks'. */
   url: string
   tag: string
+  /** Number to put on the app icon when this arrives. */
+  badge?: number
+}
+
+export interface ScheduleData {
+  tasks: Task[]
+  events: CalEvent[]
+  lists: TaskList[]
+  exams?: Exam[]
+  courses?: Course[]
+  subscriptions?: Subscription[]
+  expiries?: Expiry[]
+  people?: Person[]
 }
 
 /** How far ahead the app plans reminders; it re-plans whenever it's opened. */
 export const REMINDER_DAYS = 14
 export const EVENT_LEAD_MINUTES = 10
 export const MORNING_TIME = '08:00'
+export const SUHOOR_LEAD = 45
 
 function dateAt(key: string, time: string): number {
   const d = fromKey(key)
@@ -25,28 +40,64 @@ function dateAt(key: string, time: string): number {
   return d.getTime()
 }
 
+/** The next renewal on or after `today`, moving a past date forward by its cycle. */
+export function nextRenewal(next: string, cycle: Cycle, today: string): string {
+  let d = fromKey(next)
+  const step = (x: Date) => (cycle === 'weekly' ? addWeeks(x, 1) : cycle === 'yearly' ? addYears(x, 1) : addMonths(x, 1))
+  for (let i = 0; i < 600 && toKey(d) < today; i++) d = step(d)
+  return toKey(d)
+}
+
+/** Is `key` (yyyy-MM-dd) this person's birthday? 29 Feb counts as 28 Feb in other years. */
+export function isBirthday(birthday: string, key: string): boolean {
+  if (key.slice(5) === birthday) return true
+  return birthday === '02-29' && key.slice(5) === '02-28' && !isLeapYear(fromKey(key))
+}
+
+function inDays(n: number): string {
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`
+}
+
+function money(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: amount % 1 ? 2 : 0 }).format(amount)
+  } catch {
+    return `${amount} ${currency}`
+  }
+}
+
 function someOf(names: string[], max = 3): string {
   return names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} +${names.length - max} more`
 }
 
 /**
- * Reminders for tasks and events (shared by every device):
- * - tasks with a time: when they're due
- * - events with a time: 10 minutes before
- * - each morning at 8: the day's tasks and events, if there are any
+ * Reminders shared by every device (times come from Settings → Reminders):
+ * - each morning: the day's tasks, events, exams and birthdays (with the icon badge)
+ * - tasks with a time: when they're due; events: a few minutes before
+ * - exams: a week before, the evening before, and an hour before
+ * - subscription renewals, expiring documents and birthdays, a few days ahead
+ * - bedtime: a wind-down reminder
  */
 export function buildSchedule(
-  { tasks, events, lists }: { tasks: Task[]; events: CalEvent[]; lists: TaskList[] },
+  data: ScheduleData,
   now: Date = new Date(),
   days: number = REMINDER_DAYS,
+  prefs: ReminderPrefs = DEFAULT_REMINDER_PREFS,
 ): Reminder[] {
+  const { tasks, events, lists } = data
   const out: Reminder[] = []
   const after = now.getTime() + 30_000
   const add = (r: Reminder) => {
     if (r.at > after) out.push(r)
   }
+  const morning = prefs.morning || MORNING_TIME
+  const lead = Math.max(0, prefs.eventLead ?? EVENT_LEAD_MINUTES)
   const open = tasks.filter((t) => !t.done)
   const listName = new Map(lists.map((l) => [l.id, l.name]))
+  const courseName = new Map((data.courses ?? []).map((c) => [c.id, c.code || c.name]))
+  const today = toKey(now)
+  const people = (data.people ?? []).filter((p) => p.birthday)
+  const exams = prefs.exams ? (data.exams ?? []) : []
 
   for (let i = 0; i < days; i++) {
     const key = toKey(addDays(now, i))
@@ -54,27 +105,34 @@ export function buildSchedule(
       .filter((t) => t.due === key)
       .sort((a, b) => (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99') || b.priority - a.priority)
     const evs = eventsOn(events, key)
+    const examsToday = exams.filter((e) => e.date === key)
+    const birthdays = prefs.birthdays ? people.filter((p) => isBirthday(p.birthday!, key)) : []
 
     // Morning summary
-    const lines: string[] = []
-    if (due.length) {
-      const names = due.map((t) => (t.dueTime ? `${t.title} (${formatTime(t.dueTime)})` : t.title))
-      lines.push(`${due.length === 1 ? 'Task' : `${due.length} tasks`}: ${someOf(names)}`)
-    }
-    if (evs.length) {
-      const names = evs.map((e) => (e.start ? `${e.title} ${formatTime(e.start)}` : e.title))
-      lines.push(`${evs.length === 1 ? 'Event' : `${evs.length} events`}: ${someOf(names)}`)
-    }
-    if (lines.length) {
+    if (prefs.morning) {
+      const lines: string[] = []
+      if (examsToday.length) lines.push(`Exam: ${someOf(examsToday.map((e) => (e.time ? `${e.title} ${formatTime(e.time)}` : e.title)))}`)
+      if (due.length) {
+        const names = due.map((t) => (t.dueTime ? `${t.title} (${formatTime(t.dueTime)})` : t.title))
+        lines.push(`${due.length === 1 ? 'Task' : `${due.length} tasks`}: ${someOf(names)}`)
+      }
+      if (evs.length) {
+        const names = evs.map((e) => (e.start ? `${e.title} ${formatTime(e.start)}` : e.title))
+        lines.push(`${evs.length === 1 ? 'Event' : `${evs.length} events`}: ${someOf(names)}`)
+      }
+      if (birthdays.length) lines.push(`Birthday: ${birthdays.map((p) => p.name).join(', ')}`)
       const overdue = open.filter((t) => t.due && t.due < key).length
-      if (overdue) lines.push(`${overdue} overdue`)
-      add({
-        at: dateAt(key, MORNING_TIME),
-        title: `Today · ${format(fromKey(key), 'EEE d MMM')}`,
-        body: lines.join('\n'),
-        url: '#/',
-        tag: `day-${key}`,
-      })
+      if (lines.length) {
+        if (overdue) lines.push(`${overdue} overdue`)
+        add({
+          at: dateAt(key, morning),
+          title: `Today · ${format(fromKey(key), 'EEE d MMM')}`,
+          body: lines.join('\n'),
+          url: '#/',
+          tag: `day-${key}`,
+          badge: due.length + overdue,
+        })
+      }
     }
 
     for (const t of due) {
@@ -93,14 +151,108 @@ export function buildSchedule(
       if (!e.start) continue
       const when = e.end ? `${formatTime(e.start)}–${formatTime(e.end)}` : formatTime(e.start)
       add({
-        at: dateAt(key, e.start) - EVENT_LEAD_MINUTES * 60_000,
+        at: dateAt(key, e.start) - lead * 60_000,
         title: e.title,
-        body: [`In ${EVENT_LEAD_MINUTES} minutes`, when, e.location].filter(Boolean).join(' · '),
+        body: [lead ? `In ${lead} minutes` : 'Now', when, e.location].filter(Boolean).join(' · '),
         url: `#/calendar?d=${key}`,
         tag: `event-${e.id}-${key}`,
       })
     }
+
+    // Bedtime wind-down
+    if (prefs.bedtime) {
+      const lead = Math.max(0, prefs.bedtimeLead ?? 0)
+      add({
+        at: dateAt(key, prefs.bedtime) - lead * 60_000,
+        title: lead ? `Bedtime in ${lead} minutes` : 'Time for bed',
+        body: `Wind down: screens off by ${formatTime(prefs.bedtime)}`,
+        url: '#/health',
+        tag: `bedtime-${key}`,
+      })
+    }
   }
+
+  const horizon = toKey(addDays(now, days))
+  const within = (key: string) => key >= today && key < horizon
+
+  // Exams: a week before (morning), the evening before, and an hour before
+  for (const x of exams) {
+    if (x.date < today) continue
+    const course = x.courseId ? courseName.get(x.courseId) : undefined
+    const title = course && !x.title.includes(course) ? `${course} · ${x.title}` : x.title
+    const where = [x.time && formatTime(x.time), x.room].filter(Boolean).join(' · ')
+    const weekBefore = toKey(addDays(fromKey(x.date), -7))
+    if (within(weekBefore)) add({ at: dateAt(weekBefore, morning), title: `Exam in a week: ${title}`, body: format(fromKey(x.date), 'EEEE d MMM'), url: '#/school?tab=exams', tag: `exam7-${x.id}` })
+    const dayBefore = toKey(addDays(fromKey(x.date), -1))
+    if (within(dayBefore)) add({ at: dateAt(dayBefore, '20:00'), title: `Exam tomorrow: ${title}`, body: where || 'Good luck!', url: '#/school?tab=exams', tag: `exam1-${x.id}` })
+    if (x.time && within(x.date)) add({ at: dateAt(x.date, x.time) - 60 * 60_000, title: `Exam in 1 hour: ${title}`, body: where, url: '#/school?tab=exams', tag: `exam0-${x.id}` })
+  }
+
+  // Subscription renewals
+  if (prefs.renewals) {
+    for (const sub of data.subscriptions ?? []) {
+      if (!sub.active) continue
+      const next = nextRenewal(sub.next, sub.cycle, today)
+      const n = Math.max(0, sub.remindDays)
+      const day = toKey(addDays(fromKey(next), -n))
+      if (!within(day)) continue
+      add({
+        at: dateAt(day, morning),
+        title: `${sub.name} renews ${inDays(n)}`,
+        body: `${money(sub.amount, sub.currency)} · ${format(fromKey(next), 'EEE d MMM')}`,
+        url: '#/money?tab=subscriptions',
+        tag: `renew-${sub.id}-${next}`,
+      })
+    }
+  }
+
+  // Expiring documents: N days before, and on the day
+  if (prefs.expiries) {
+    for (const x of data.expiries ?? []) {
+      if (x.date < today) continue
+      const n = Math.max(0, x.remindDays)
+      for (const d of n ? [n, 0] : [0]) {
+        const day = toKey(addDays(fromKey(x.date), -d))
+        if (!within(day)) continue
+        add({
+          at: dateAt(day, morning),
+          title: d ? `${x.name} expires ${inDays(d)}` : `${x.name} expires today`,
+          body: d ? `On ${format(fromKey(x.date), 'd MMM yyyy')}. Time to renew.` : 'Renew it as soon as you can.',
+          url: '#/life?tab=renewals',
+          tag: `expiry-${x.id}-${d}`,
+        })
+      }
+    }
+  }
+
+  // Birthdays: 3 days ahead (for a gift) and on the day
+  if (prefs.birthdays) {
+    for (const p of people) {
+      for (let i = 0; i < days; i++) {
+        const key = toKey(addDays(now, i))
+        if (!isBirthday(p.birthday!, key)) continue
+        const age = p.birthYear ? fromKey(key).getFullYear() - p.birthYear : 0
+        add({
+          at: dateAt(key, morning),
+          title: `🎂 ${p.name}’s birthday today`,
+          body: age > 0 ? `Turning ${age}. Send a message!` : 'Send a message!',
+          url: '#/life?tab=people',
+          tag: `bday-${p.id}-${key}`,
+        })
+        const ahead = toKey(addDays(fromKey(key), -3))
+        if (ahead >= today && differenceInCalendarDays(fromKey(key), now) >= 3) {
+          add({
+            at: dateAt(ahead, morning),
+            title: `${p.name}’s birthday is on ${format(fromKey(key), 'EEEE')}`,
+            body: p.giftIdeas ? `Gift ideas: ${p.giftIdeas.slice(0, 120)}` : 'Time to sort a gift?',
+            url: '#/life?tab=people',
+            tag: `bday3-${p.id}-${key}`,
+          })
+        }
+      }
+    }
+  }
+
   return out.sort((a, b) => a.at - b.at)
 }
 
@@ -112,6 +264,17 @@ export function buildPrayerSchedule(s: PrayerSettings, now: Date = new Date(), d
     const day = addDays(now, i)
     const times = prayerTimesFor(s, day)
     if (!times) return []
+    // Ramadan: a reminder to finish suhoor before Fajr.
+    const fajr = times.find((p) => p.key === 'fajr')
+    if (fajr && hijriMonth(day) === 9 && fajr.time.getTime() - SUHOOR_LEAD * 60_000 > after) {
+      out.push({
+        at: fajr.time.getTime() - SUHOOR_LEAD * 60_000,
+        title: 'Suhoor',
+        body: `Fajr at ${formatClock(fajr.time)}: ${SUHOOR_LEAD} minutes to eat and drink.`,
+        url: '#/prayer?tab=fasting',
+        tag: `suhoor-${toKey(day)}`,
+      })
+    }
     for (const p of times) {
       if (!p.isPrayer || p.time.getTime() <= after) continue
       out.push({

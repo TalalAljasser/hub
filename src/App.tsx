@@ -2,22 +2,20 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { requestPersistentStorage } from './db'
 import { LockScreen } from './components/LockScreen'
 import { Panel } from './components/Panel'
-import { useRoute, useSetting, useTheme, type Route } from './lib/hooks'
+import { SearchOverlay } from './components/Search'
+import { useRoute, useSetting, useTheme } from './lib/hooks'
 import { DEFAULT_LOCK, type LockConfig } from './lib/lock'
 import { CalendarPage } from './pages/Calendar'
 import { HubPage } from './pages/Hub'
 import { IdeasPage } from './pages/Ideas'
-import { PrayerPage } from './pages/Prayer'
+import { FaithPage } from './pages/Faith'
+import { HealthPage } from './pages/Health'
+import { LifePage } from './pages/Life'
+import { MoneyPage } from './pages/Money'
+import { SchoolPage } from './pages/School'
+import { SECTION_BY_ROUTE } from './sections'
 import { SettingsPage } from './pages/Settings'
 import { TasksPage } from './pages/Tasks'
-
-const TITLES: Record<Exclude<Route, 'home'>, string> = {
-  tasks: 'Tasks',
-  calendar: 'Calendar',
-  ideas: 'Ideas',
-  prayer: 'Prayer times',
-  settings: 'Settings',
-}
 
 export default function App() {
   const [theme, setTheme, palette, setPalette] = useTheme()
@@ -25,6 +23,19 @@ export default function App() {
   const [lock, , lockLoaded] = useSetting<LockConfig>('lock', DEFAULT_LOCK)
   const [locked, setLocked] = useState(true)
   const hiddenAt = useRef<number | null>(null)
+  const [searching, setSearching] = useState(false)
+
+  // ⌘K / Ctrl+K: search everything.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setSearching((s) => !s)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   useEffect(() => {
     void requestPersistentStorage()
@@ -66,23 +77,36 @@ export default function App() {
       section = <IdeasPage />
       break
     case 'prayer':
-      section = <PrayerPage go={go} />
+      section = <FaithPage go={go} params={loc.params} />
+      break
+    case 'school':
+      section = <SchoolPage go={go} params={loc.params} />
+      break
+    case 'health':
+      section = <HealthPage go={go} params={loc.params} />
+      break
+    case 'money':
+      section = <MoneyPage go={go} params={loc.params} />
+      break
+    case 'life':
+      section = <LifePage go={go} params={loc.params} />
       break
     case 'settings':
-      section = <SettingsPage theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
+      section = <SettingsPage theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} go={go} params={loc.params} />
       break
   }
 
   return (
     <>
       <div inert={loc.route !== "home"}>
-        <HubPage go={go} lockEnabled={lock.enabled} onLock={lockNow} />
+        <HubPage go={go} lockEnabled={lock.enabled} onLock={lockNow} onSearch={() => setSearching(true)} />
       </div>
       {loc.route !== 'home' && (
-        <Panel title={TITLES[loc.route]} onClose={close}>
+        <Panel title={SECTION_BY_ROUTE[loc.route].title} onClose={close}>
           {section}
         </Panel>
       )}
+      <SearchOverlay open={searching} onClose={() => setSearching(false)} go={go} />
     </>
   )
 }

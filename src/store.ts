@@ -46,15 +46,17 @@ export async function deleteList(id: string) {
 
 export async function addTaskFromText(
   text: string,
-  defaults: { due?: string; listId?: string } = {},
+  defaults: { due?: string; listId?: string; id?: string } = {},
 ): Promise<Task | null> {
   if (!text.trim()) return null
+  // A fixed id (e.g. from the Siri inbox) means "add once", even if two devices try.
+  if (defaults.id && (await db.tasks.get(defaults.id))) return null
   const p = parseTask(text)
   let listId = defaults.listId
   if (p.listName) listId = (await findOrCreateList(p.listName)).id
   const now = Date.now()
   const task: Task = {
-    id: newId(),
+    id: defaults.id ?? newId(),
     title: p.title,
     due: p.due ?? defaults.due,
     dueTime: p.dueTime,
@@ -65,7 +67,7 @@ export async function addTaskFromText(
     createdAt: now,
     updatedAt: now,
   }
-  await db.tasks.add(task)
+  await db.tasks.put(task)
   return task
 }
 

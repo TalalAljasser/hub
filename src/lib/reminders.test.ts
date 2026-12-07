@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalEvent, Task } from '../types'
-import { buildPrayerSchedule, buildSchedule, fingerprint } from './reminders'
+import { DEFAULT_REMINDER_PREFS } from './prefs'
+import { buildPrayerSchedule, buildSchedule, fingerprint, isBirthday, nextRenewal } from './reminders'
 
 // Monday 7 December 2026, 07:00 local time
 const now = new Date(2026, 11, 7, 7, 0)
@@ -86,12 +87,89 @@ describe('buildSchedule', () => {
   })
 })
 
+describe('buildSchedule extras', () => {
+  const base = { tasks: [], events: [], lists: [] }
+  const stamp = { createdAt: 0, updatedAt: 0 }
+
+  it('uses the chosen morning time and event lead, and can turn the summary off', () => {
+    const data = { ...base, events: [event({ id: 'd', title: 'Dentist', date: '2026-12-08', start: '15:00' })] }
+    const items = buildSchedule(data, now, 3, { ...DEFAULT_REMINDER_PREFS, morning: '07:30', eventLead: 30 })
+    expect(items.find((i) => i.tag === 'day-2026-12-08')?.at).toBe(at(2026, 11, 8, 7, 30))
+    expect(items.find((i) => i.tag.startsWith('event-d'))?.at).toBe(at(2026, 11, 8, 14, 30))
+    const off = buildSchedule(data, now, 3, { ...DEFAULT_REMINDER_PREFS, morning: '' })
+    expect(off.some((i) => i.tag.startsWith('day-'))).toBe(false)
+  })
+
+  it('puts the number of due and overdue tasks on the badge', () => {
+    const items = buildSchedule({ ...base, tasks: [task({ id: 'a', due: '2026-12-07' }), task({ id: 'b', due: '2026-12-01' })] }, now, 1)
+    expect(items.find((i) => i.tag === 'day-2026-12-07')?.badge).toBe(2)
+  })
+
+  it('reminds about exams a week, a day and an hour before', () => {
+    const exams = [{ id: 'x', title: 'Final', courseId: 'c', date: '2026-12-15', time: '09:00', room: 'Hall 3', ...stamp }]
+    const courses = [{ id: 'c', name: 'Calculus', code: 'MATH101', color: 'sky' as const, archived: 0 as const, ...stamp }]
+    const items = buildSchedule({ ...base, exams, courses }, now, 14)
+    const tags = items.filter((i) => i.tag.startsWith('exam')).map((i) => [i.tag, i.at, i.title])
+    expect(tags).toEqual([
+      ['exam7-x', at(2026, 11, 8, 8), 'Exam in a week: MATH101 · Final'],
+      ['exam1-x', at(2026, 11, 14, 20), 'Exam tomorrow: MATH101 · Final'],
+      ['exam0-x', at(2026, 11, 15, 8), 'Exam in 1 hour: MATH101 · Final'],
+    ])
+  })
+
+  it('reminds before subscription renewals, rolling past dates forward', () => {
+    const subscriptions = [{ id: 's', name: 'Netflix', amount: 45, currency: 'SAR', cycle: 'monthly' as const, next: '2026-11-10', remindDays: 2, active: 1 as const, ...stamp }]
+    const items = buildSchedule({ ...base, subscriptions }, now, 14)
+    const r = items.find((i) => i.tag.startsWith('renew-s'))
+    expect(r).toMatchObject({ at: at(2026, 11, 8, 8), title: 'Netflix renews in 2 days', url: '#/money?tab=subscriptions' })
+    expect(nextRenewal('2026-11-10', 'monthly', '2026-12-07')).toBe('2026-12-10')
+    expect(nextRenewal('2025-03-01', 'yearly', '2026-12-07')).toBe('2027-03-01')
+  })
+
+  it('reminds before things expire, and on the day', () => {
+    const expiries = [{ id: 'p', name: 'Passport', kind: 'passport' as const, date: '2026-12-17', remindDays: 7, ...stamp }]
+    const items = buildSchedule({ ...base, expiries }, now, 14)
+    expect(items.filter((i) => i.tag.startsWith('expiry-p')).map((i) => i.title)).toEqual(['Passport expires in 7 days', 'Passport expires today'])
+  })
+
+  it('reminds 3 days before a birthday and on the day', () => {
+    const people = [{ id: 'm', name: 'Mona', birthday: '12-12', birthYear: 2000, ...stamp }]
+    const items = buildSchedule({ ...base, people }, now, 14).filter((i) => i.tag.startsWith('bday'))
+    expect(items.map((i) => [i.at, i.title])).toEqual([
+      [at(2026, 11, 9, 8), 'Mona’s birthday is on Saturday'],
+      [at(2026, 11, 12, 8), '🎂 Mona’s birthday today'],
+    ])
+    expect(items[1].body).toBe('Turning 26. Send a message!')
+    expect(isBirthday('02-29', '2027-02-28')).toBe(true)
+    expect(isBirthday('02-29', '2028-02-28')).toBe(false)
+  })
+
+  it('adds a bedtime reminder each night when set', () => {
+    const items = buildSchedule(base, now, 2, { ...DEFAULT_REMINDER_PREFS, bedtime: '23:00', bedtimeLead: 30 })
+    expect(items.filter((i) => i.tag.startsWith('bedtime')).map((i) => i.at)).toEqual([at(2026, 11, 7, 22, 30), at(2026, 11, 8, 22, 30)])
+  })
+
+  it('respects the switches', () => {
+    const people = [{ id: 'm', name: 'Mona', birthday: '12-08', ...stamp }]
+    const items = buildSchedule({ ...base, people }, now, 3, { ...DEFAULT_REMINDER_PREFS, birthdays: false })
+    expect(items.some((i) => i.tag.startsWith('bday'))).toBe(false)
+  })
+})
+
 describe('buildPrayerSchedule', () => {
   it('gives five prayers a day for a set location', () => {
     const items = buildPrayerSchedule({ lat: 24.7136, lng: 46.6753, place: 'Riyadh', method: 'UmmAlQura', madhab: 'shafi' }, new Date(2026, 11, 7, 0, 0), 2)
     expect(items.length).toBe(10)
     expect(items.map((i) => i.title).slice(0, 5)).toEqual(['Time for Fajr', 'Time for Dhuhr', 'Time for Asr', 'Time for Maghrib', 'Time for Isha'])
     expect(items[0].body).toMatch(/ · Riyadh$/)
+  })
+
+  it('adds a suhoor reminder in Ramadan', () => {
+    // 1 Ramadan 1448 is around 8 February 2027.
+    const items = buildPrayerSchedule({ lat: 24.7136, lng: 46.6753, place: 'Riyadh', method: 'UmmAlQura', madhab: 'shafi' }, new Date(2027, 1, 15, 0, 0), 1)
+    expect(items[0].title).toBe('Suhoor')
+    expect(items[1].at - items[0].at).toBe(45 * 60_000)
+    expect(buildPrayerSchedule({ lat: 24.7136, lng: 46.6753, method: 'UmmAlQura', madhab: 'shafi' }, new Date(2026, 11, 7, 0, 0), 1).some((i) => i.title === 'Suhoor')).toBe(false)
   })
 
   it('is empty without a location', () => {

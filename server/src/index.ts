@@ -9,28 +9,12 @@
  * Only the Hub owner can register a device: the app proves it with its Dexie Cloud
  * sign-in token, and each device then gets its own key for later requests.
  */
+import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
+import { HttpError, MINUTE, allowedOrigins, json, parseJson, readBody, sha256hex, type Env } from './util'
 import { b64uDecode, b64uEncode, sendPush, type PushSubscriptionJSON, type Vapid } from './webpush'
+import { whoopCallback, whoopDisconnect, whoopKeepAlive, whoopStart, whoopSummary } from './whoop'
 
-interface KVNamespace {
-  get(key: string): Promise<string | null>
-  put(key: string, value: string): Promise<void>
-}
-
-export interface Env {
-  HUB: KVNamespace
-  /** Dexie Cloud database the app syncs with. */
-  DEXIE_URL: string
-  /** Comma-separated origins allowed to call the API (the app's addresses). */
-  ALLOWED_ORIGINS: string
-  VAPID_PUBLIC_KEY: string
-  VAPID_SUBJECT: string
-  /** Secret: VAPID private key as JWK JSON. */
-  VAPID_PRIVATE_JWK: string
-  /** Secret: SHA-256 (hex) of the Dexie Cloud user id that owns this Hub. */
-  OWNER_SUB_SHA256: string
-  /** '1' only for local testing: lets a fake push service on localhost receive pushes. */
-  ALLOW_LOCAL_PUSH?: string
-}
+export type { Env }
 
 export interface Reminder {
   at: number
@@ -38,6 +22,8 @@ export interface Reminder {
   body: string
   url: string
   tag: string
+  /** Number to show on the app icon. */
+  badge?: number
 }
 
 interface Device {
@@ -48,6 +34,8 @@ interface Device {
   sub?: PushSubscriptionJSON | null
   /** Prayer-time reminders, worked out on (and only sent to) this device. */
   prayers?: Reminder[]
+  /** One-off reminders for this device only (e.g. the end of a focus session). */
+  once?: Reminder[]
 }
 
 type Devices = Record<string, Device>
@@ -58,27 +46,17 @@ interface Schedule {
   items: Reminder[]
 }
 
-const MINUTE = 60_000
 const MAX_ITEMS = 1500
-const MAX_BODY = 512 * 1024
 /** At most this many notifications per device per minute. */
 const MAX_PER_RUN = 8
 
 const PUSH_HOSTS = [/^web\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/]
 
-class HttpError extends Error {
-  status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
-
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const cors = corsHeaders(req, env)
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
-    const path = new URL(req.url).pathname.replace(/\/devices\/[\w-]+/, '/devices/:id')
+    const path = new URL(req.url).pathname.replace(/\/devices\/[\w-]+/, '/devices/:id').replace(/\/capture\/.+/, '/capture/:token')
     try {
       const res = await route(req, env)
       console.log(req.method, path, res.status)
@@ -93,6 +71,8 @@ export default {
 
   async scheduled(controller: { scheduledTime: number }, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     ctx.waitUntil(sendDue(env, controller.scheduledTime))
+    // Every half hour: keep the Whoop sign-in fresh.
+    if (Math.floor(controller.scheduledTime / MINUTE) % 30 === 0) ctx.waitUntil(whoopKeepAlive(env))
   },
 }
 
@@ -110,6 +90,12 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
 
   if (m === 'POST' && pathname === '/devices') return register(req, env)
+
+  // "Hey Siri, add to Hub": an Apple Shortcut posts to the secret capture link.
+  if ((m === 'POST' || m === 'GET') && parts[0] === 'capture' && parts.length === 2) return capture(req, env, parts[1])
+
+  // Whoop sends the browser back here after you connect.
+  if (m === 'GET' && pathname === '/whoop/callback') return whoopCallback(req, env)
 
   // The app reports why turning reminders on failed (no personal data), to the Worker logs.
   if (m === 'POST' && pathname === '/report') {
@@ -136,11 +122,25 @@ async function route(req: Request, env: Env): Promise<Response> {
     return json({ ok: true, count: items.length, changed: current?.hash !== hash })
   }
 
+  const origin = new URL(req.url).origin
+  if (pathname === '/capture-link') {
+    if (m === 'GET') return captureStatus(env)
+    if (m === 'POST') return newCaptureToken(env, origin)
+    if (m === 'DELETE') return deleteCaptureToken(env)
+  }
+  if (m === 'GET' && pathname === '/inbox') return getInbox(env)
+  if (m === 'POST' && pathname === '/inbox/ack') return ackInbox(env, parseJson(await readBody(req)))
+  if (m === 'GET' && pathname === '/ical') return proxyCalendar(new URL(req.url).searchParams.get('url'))
+  if (m === 'POST' && pathname === '/whoop/start') return whoopStart(env, origin, parseJson(await readBody(req)))
+  if (m === 'GET' && pathname === '/whoop/summary') return whoopSummary(env)
+  if (m === 'DELETE' && pathname === '/whoop') return whoopDisconnect(env)
+
   if (parts[0] === 'devices' && parts[1] === device.id) {
     if (m === 'PUT' && parts.length === 2) {
-      const body = parseJson(await readBody(req)) as { sub?: unknown; prayers?: unknown; name?: unknown }
+      const body = parseJson(await readBody(req))
       if ('sub' in body) device.sub = body.sub === null ? null : validSubscription(body.sub, env)
       if ('prayers' in body) device.prayers = body.prayers === null ? [] : validReminders(body.prayers)
+      if ('once' in body) device.once = body.once === null ? [] : validReminders(body.once).slice(0, 50)
       if (typeof body.name === 'string') device.name = body.name.slice(0, 40)
       await putDevices(env, devices)
       return json({ ok: true })
@@ -239,10 +239,12 @@ export async function sendDue(env: Env, now: number): Promise<{ sent: number; fa
     Object.values(devices).map(async (d) => {
       const sub = d.sub
       if (!sub) return
-      const due = [...shared, ...(d.prayers ?? []).filter(isDue)].sort((a, b) => a.at - b.at).slice(0, MAX_PER_RUN)
+      const due = [...shared, ...(d.prayers ?? []).filter(isDue), ...(d.once ?? []).filter(isDue)]
+        .sort((a, b) => a.at - b.at)
+        .slice(0, MAX_PER_RUN)
       for (const r of due) {
         try {
-          const res = await sendPush(sub, { title: r.title, body: r.body, url: r.url, tag: r.tag }, keys, { ttl: 1800 })
+          const res = await sendPush(sub, { title: r.title, body: r.body, url: r.url, tag: r.tag, badge: r.badge }, keys, { ttl: 1800 })
           if (res.gone) {
             d.sub = null
             changed = true
@@ -297,6 +299,7 @@ function validReminders(v: unknown): Reminder[] {
       body: str(r.body, 400),
       url: str(r.url, 120).startsWith('#') ? str(r.url, 120) : '#/',
       tag: str(r.tag, 80),
+      ...(typeof r.badge === 'number' && Number.isFinite(r.badge) ? { badge: Math.max(0, Math.min(999, Math.round(r.badge))) } : {}),
     }))
 }
 
@@ -325,35 +328,9 @@ function vapid(env: Env): Vapid {
   return { publicKey: env.VAPID_PUBLIC_KEY, privateJwk: JSON.parse(env.VAPID_PRIVATE_JWK) as JsonWebKey, subject: env.VAPID_SUBJECT }
 }
 
-async function readBody(req: Request): Promise<string> {
-  const text = await req.text()
-  if (text.length > MAX_BODY) throw new HttpError(413, 'Too large')
-  return text
-}
-
-function parseJson(text: string): unknown {
-  try {
-    const v = JSON.parse(text || '{}')
-    if (v && typeof v === 'object') return v
-  } catch {
-    /* fall through */
-  }
-  throw new HttpError(400, 'Expected JSON')
-}
-
-async function sha256hex(s: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
-  return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('')
-}
-
-function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
-}
-
 function corsHeaders(req: Request, env: Env): Record<string, string> {
   const origin = req.headers.get('Origin') ?? ''
-  const allowed = env.ALLOWED_ORIGINS.split(',').map((s) => s.trim())
-  if (!allowed.includes(origin)) return {}
+  if (!allowedOrigins(env).includes(origin)) return {}
   return {
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',

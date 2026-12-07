@@ -1,11 +1,8 @@
 import {
-  Activity,
   Bell,
   Cloud,
   CloudOff,
   RefreshCw,
-  BookOpen,
-  CalendarDays,
   Download,
   HardDrive,
   LocateFixed,
@@ -13,7 +10,6 @@ import {
   Mail,
   Monitor,
   Moon,
-  Music,
   Palette,
   ScanFace,
   Share,
@@ -26,7 +22,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SYNC_URL, db, exportBackup, importBackup, requestPersistentStorage } from '../db'
 import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
-import { useOnline, useSetting, type Theme } from '../lib/hooks'
+import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
+import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { PALETTES, type PaletteId } from '../lib/palette'
 import {
   DEFAULT_LOCK,
@@ -41,6 +38,7 @@ import { DEFAULT_PRAYER, METHODS, hasLocation, prayerTimesFor, type MethodKey, t
 import {
   DEFAULT_PUSH,
   PUSH_CONFIGURED,
+  PUSH_URL,
   deviceName,
   listDevices,
   pushSupport,
@@ -57,12 +55,17 @@ export function SettingsPage({
   setTheme,
   palette,
   setPalette,
+  go,
+  params,
 }: {
   theme: Theme
   setTheme: (t: Theme) => void
   palette: PaletteId
   setPalette: (p: PaletteId) => void
+  go: Go
+  params: URLSearchParams
 }) {
+  useFocusCard(params.get('focus'))
   return (
     <div className="mx-auto max-w-2xl">
       <div className="flex flex-col gap-4">
@@ -103,9 +106,17 @@ export function SettingsPage({
             />
           </div>
         </Card>
+        <HubTilesCard />
         {SYNC_URL && <SyncCard />}
         {PUSH_CONFIGURED && <RemindersCard />}
+        {PUSH_CONFIGURED && <ReminderTimesCard />}
         <PrayerSettingsCard />
+        {PUSH_URL && <SiriCard />}
+        {PUSH_URL && <CalendarLinksCard />}
+        {PUSH_URL && <WhoopCard go={go} />}
+        <div id="settings-music" className="scroll-mt-4">
+          <MusicCard />
+        </div>
         <LockSettingsCard />
         <DataCard />
         <ConnectionsCard />
@@ -165,7 +176,7 @@ function SyncCard() {
       {!signedIn ? (
         <div className="space-y-3">
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Sign in with your email to keep tasks, lists, calendar events and ideas the same on your iPhone and laptop. Everything still works offline and syncs when you’re back online.
+            Sign in with your email to keep everything in Hub the same on your iPhone and laptop. Everything still works offline and syncs when you’re back online.
           </p>
           <Button variant="primary" size="sm" disabled={busy} onClick={() => run(() => db.cloud.login())}>
             <Cloud size={14} /> Sign in to sync
@@ -268,7 +279,7 @@ function RemindersCard() {
     <Card title="Reminders" icon={<Bell size={16} className="text-rose-500" />}>
       <div className="space-y-3">
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          A notification when a task is due, 10 minutes before events, and a summary of your day at 8:00, even when Hub is closed.
+          Notifications for tasks, events, exams, renewals and more, even when Hub is closed. Choose the times under Reminder times.
         </p>
         {!signedIn
           ? note('Sign in to sync above first. Reminders use it so a task you add on one device can remind you on the other.')
@@ -692,29 +703,15 @@ function DataCard() {
 /* ---------- Coming next ---------- */
 
 function ConnectionsCard() {
-  const items: [ReactNode, string, string][] = [
-    [<BookOpen key="i" size={16} />, 'Moodle', 'Assignments and due dates become tasks; grades and announcements.'],
-    [<Mail key="i" size={16} />, 'Outlook (school) & Gmail', 'One inbox, email-to-task, offline outbox.'],
-    [<CalendarDays key="i" size={16} />, 'Google & Outlook calendars', 'Your existing calendars, two-way.'],
-    [<Activity key="i" size={16} />, 'Whoop', 'Recovery, sleep and strain on the hub.'],
-    [<Music key="i" size={16} />, 'YouTube Music', 'Playlist buttons for study, gym and focus.'],
-  ]
   return (
-    <Card title="Connections" icon={<Share size={16} className="text-accent-500" />}>
-      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-        {items.map(([icon, name, desc]) => (
-          <li key={name} className="flex items-center gap-3 py-2.5">
-            <span className="text-slate-400">{icon}</span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{name}</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">{desc}</p>
-            </div>
-            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-              Next version
-            </span>
-          </li>
-        ))}
-      </ul>
+    <Card title="Coming later" icon={<Share size={16} className="text-accent-500" />}>
+      <div className="flex items-center gap-3">
+        <Mail size={16} className="shrink-0 text-slate-400" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">Outlook (school) & Gmail</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">One inbox and email-to-task.</p>
+        </div>
+      </div>
     </Card>
   )
 }

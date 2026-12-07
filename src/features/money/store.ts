@@ -1,0 +1,102 @@
+import { db, newId } from '../../db'
+import { todayKey } from '../../lib/dates'
+import type { Expense, Subscription } from '../../types'
+import { overdueRenewals } from './calc'
+import type { ImportRow } from './csv'
+
+/* ---------- Expenses ---------- */
+
+export async function addExpense(e: Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>): Promise<Expense> {
+  const now = Date.now()
+  const row: Expense = { ...e, id: newId(), createdAt: now, updatedAt: now }
+  if (!row.note?.trim()) delete row.note
+  await db.expenses.add(row)
+  return row
+}
+
+/** Saves an edited (or new, createdAt 0) expense. */
+export async function saveExpense(e: Expense): Promise<void> {
+  const now = Date.now()
+  const row: Expense = { ...e, createdAt: e.createdAt || now, updatedAt: now }
+  if (!row.note?.trim()) delete row.note
+  else row.note = row.note.trim()
+  await db.expenses.put(row)
+}
+
+export async function deleteExpense(id: string): Promise<void> {
+  await db.expenses.delete(id)
+}
+
+/** Every expense dated within [start, end] (inclusive 'yyyy-MM-dd'). */
+export function expensesBetween(start: string, end: string): Promise<Expense[]> {
+  return db.expenses.where('date').between(start, end, true, true).toArray()
+}
+
+/* ---------- Subscriptions ---------- */
+
+export async function saveSubscription(s: Subscription): Promise<void> {
+  const now = Date.now()
+  await db.subscriptions.put({ ...s, name: s.name.trim(), createdAt: s.createdAt || now, updatedAt: now })
+}
+
+export async function deleteSubscription(id: string): Promise<void> {
+  await db.subscriptions.delete(id)
+}
+
+let rolling: Promise<number> | null = null
+
+/**
+ * Moves renewal dates that have passed forward by their cycle (Netflix on the
+ * 1st becomes the 1st of next month). Runs when the Money page or tile loads.
+ */
+export function rollRenewals(today: string = todayKey()): Promise<number> {
+  rolling ??= (async () => {
+    try {
+      const due = await db.subscriptions.where('next').below(today).toArray()
+      const moves = overdueRenewals(due, today)
+      if (moves.length === 0) return 0
+      const now = Date.now()
+      await db.transaction('rw', db.subscriptions, async () => {
+        for (const m of moves) await db.subscriptions.update(m.id, { next: m.next, updatedAt: now })
+      })
+      return moves.length
+    } finally {
+      rolling = null
+    }
+  })()
+  return rolling
+}
+
+/* ---------- Import ---------- */
+
+/** Which of these ids are already saved. */
+export async function savedIds(ids: string[]): Promise<Set<string>> {
+  const found = await db.expenses.bulkGet(ids)
+  return new Set(found.filter((e): e is Expense => !!e).map((e) => e.id))
+}
+
+/**
+ * Adds statement rows that aren't saved yet. Rows imported before are left
+ * as they are, so re-importing never undoes edits or creates duplicates.
+ */
+export async function importRows(rows: ImportRow[]): Promise<number> {
+  return db.transaction('rw', db.expenses, async () => {
+    const have = await savedIds(rows.map((r) => r.id))
+    const now = Date.now()
+    const fresh: Expense[] = rows
+      .filter((r) => !have.has(r.id))
+      .map((r, i) => ({
+        id: r.id,
+        amount: r.amount,
+        currency: r.currency,
+        category: r.category,
+        ...(r.description ? { note: r.description } : {}),
+        date: r.date,
+        source: 'import' as const,
+        createdAt: now + i,
+        updatedAt: now + i,
+      }))
+    if (fresh.length) await db.expenses.bulkAdd(fresh)
+    return fresh.length
+  })
+}

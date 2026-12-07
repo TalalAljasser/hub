@@ -1,0 +1,304 @@
+import { format } from 'date-fns'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Cake, Gift, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { db } from '../../db'
+import { Button, Empty, Field, PageHeader, Sheet, cx } from '../../components/ui'
+import { SOFT } from '../../lib/colors'
+import { fromKey } from '../../lib/dates'
+import { COLORS, type Person } from '../../types'
+import { birthdayKey, birthdayWords, daysInMonth, nextBirthday, parseBirthday, upcomingBirthdays, type NextBirthday } from './logic'
+import { deletePerson, savePerson } from './store'
+
+const MONTHS = Array.from({ length: 12 }, (_, i) => format(new Date(2024, i, 1), 'MMMM'))
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?'
+}
+
+function avatarTone(name: string): string {
+  let h = 0
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
+  return SOFT[COLORS[h % COLORS.length]]
+}
+
+export function PeopleTab({ today }: { today: string }) {
+  const people = useLiveQuery(() => db.people.toArray(), [])
+  const [editing, setEditing] = useState<Person | 'new' | null>(null)
+  const [query, setQuery] = useState('')
+
+  const q = query.trim().toLowerCase()
+  const shown = useMemo(
+    () => (people ?? []).filter((p) => !q || p.name.toLowerCase().includes(q) || (p.giftIdeas ?? '').toLowerCase().includes(q)),
+    [people, q],
+  )
+  const upcoming = useMemo(() => upcomingBirthdays(shown, today), [shown, today])
+  const noBirthday = useMemo(
+    () => shown.filter((p) => !parseBirthday(p.birthday)).sort((a, b) => a.name.localeCompare(b.name)),
+    [shown],
+  )
+
+  if (!people) return null
+  const next = upcomingBirthdays(people, today)[0]
+
+  return (
+    <div>
+      <PageHeader
+        subtitle={
+          next
+            ? next.next.days === 0
+              ? `It’s ${next.person.name.split(' ')[0]}’s birthday today 🎉`
+              : `Next birthday: ${next.person.name.split(' ')[0]}, ${birthdayWords(next.next.days).toLowerCase()}`
+            : people.length > 0
+              ? `${people.length} ${people.length === 1 ? 'person' : 'people'}`
+              : 'Birthdays, gift ideas and notes'
+        }
+        action={
+          <Button variant="primary" size="sm" onClick={() => setEditing('new')}>
+            <UserPlus size={15} /> Add person
+          </Button>
+        }
+      />
+
+      {people.length === 0 ? (
+        <div className="card">
+          <Empty icon={<Users size={40} />} title="No one here yet">
+            Add family and friends with their birthdays, and Hub will remind you the morning of and 3 days before.
+          </Empty>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {people.length > 6 && (
+            <div className="relative">
+              <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+              <input
+                className="field pl-9"
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search people or gift ideas"
+                aria-label="Search people"
+              />
+            </div>
+          )}
+
+          {upcoming.length > 0 && (
+            <section className="card p-2 md:p-3">
+              <h3 className="flex items-center gap-1.5 px-2 pt-1 pb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
+                <Cake size={13} /> Upcoming birthdays
+              </h3>
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {upcoming.map(({ person, next }) => (
+                  <PersonRow key={person.id} person={person} next={next} today={today} onOpen={() => setEditing(person)} />
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {noBirthday.length > 0 && (
+            <section className="card p-2 md:p-3">
+              <h3 className="px-2 pt-1 pb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
+                No birthday saved
+              </h3>
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                {noBirthday.map((p) => (
+                  <PersonRow key={p.id} person={p} today={today} onOpen={() => setEditing(p)} />
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {q && shown.length === 0 && <p className="py-6 text-center text-sm text-slate-400">No one matches “{query.trim()}”.</p>}
+        </div>
+      )}
+
+      {editing && <PersonSheet person={editing === 'new' ? null : editing} today={today} onClose={() => setEditing(null)} />}
+    </div>
+  )
+}
+
+function PersonRow({ person, next, today, onOpen }: { person: Person; next?: NextBirthday; today: string; onOpen: () => void }) {
+  const isToday = next?.days === 0
+  const soon = next !== undefined && next.days <= 7
+  const when = next ? format(fromKey(next.date), next.date.slice(0, 4) === today.slice(0, 4) ? 'EEE d MMM' : 'EEE d MMM yyyy') : ''
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cx(
+          'flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60',
+          isToday && 'bg-accent-50 dark:bg-accent-500/10',
+        )}
+      >
+        <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold', avatarTone(person.name))}>
+          {initials(person.name)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{person.name}</span>
+          <span className="flex items-center gap-1.5 truncate text-xs text-slate-500 dark:text-slate-400">
+            {next ? (
+              <span className="truncate">
+                {when}
+                {next.turning ? ` · turning ${next.turning}` : ''}
+              </span>
+            ) : person.notes ? (
+              <span className="truncate">{person.notes}</span>
+            ) : null}
+            {person.giftIdeas && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-amber-600 dark:text-amber-400" title={`Gift ideas: ${person.giftIdeas}`}>
+                <Gift size={12} />
+                <span className="sr-only">Has gift ideas</span>
+              </span>
+            )}
+          </span>
+        </span>
+        {next && (
+          <span
+            className={cx(
+              'shrink-0 text-sm tabular-nums',
+              isToday
+                ? 'font-semibold text-accent-600 dark:text-accent-400'
+                : soon
+                  ? 'font-medium text-accent-600 dark:text-accent-400'
+                  : 'text-slate-400 dark:text-slate-500',
+            )}
+          >
+            {birthdayWords(next.days)}
+          </span>
+        )}
+      </button>
+    </li>
+  )
+}
+
+/* ---------- Add / edit ---------- */
+
+function PersonSheet({ person, today, onClose }: { person: Person | null; today: string; onClose: () => void }) {
+  const b = parseBirthday(person?.birthday)
+  const [name, setName] = useState(person?.name ?? '')
+  const [month, setMonth] = useState(b?.month ?? 0)
+  const [day, setDay] = useState(b?.day ?? 0)
+  const [year, setYear] = useState(person?.birthYear ? String(person.birthYear) : '')
+  const [gifts, setGifts] = useState(person?.giftIdeas ?? '')
+  const [notes, setNotes] = useState(person?.notes ?? '')
+
+  const thisYear = Number(today.slice(0, 4))
+  const yearNum = year.trim() ? Number(year) : undefined
+  const yearOk = yearNum === undefined || (Number.isInteger(yearNum) && yearNum >= 1900 && yearNum <= thisYear)
+  const maxDay = month ? daysInMonth(month, yearOk && yearNum ? yearNum : undefined) : 31
+  const dayValue = Math.min(day, maxDay)
+  const birthdayOk = (month === 0 && dayValue === 0) || (month > 0 && dayValue > 0)
+  const canSave = !!name.trim() && birthdayOk && yearOk
+
+  const preview =
+    month && dayValue && yearOk ? nextBirthday({ birthday: birthdayKey(month, dayValue), birthYear: yearNum }, today) : null
+
+  async function save() {
+    if (!canSave) return
+    await savePerson(person?.id ?? null, {
+      name,
+      birthday: month && dayValue ? birthdayKey(month, dayValue) : undefined,
+      birthYear: month && dayValue ? yearNum : undefined,
+      giftIdeas: gifts,
+      notes,
+    })
+    onClose()
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={person ? 'Edit person' : 'Add person'}
+      footer={
+        <>
+          {person ? (
+            <Button
+              variant="danger"
+              onClick={async () => {
+                if (confirm(`Delete ${person.name}? This can’t be undone.`)) {
+                  await deletePerson(person.id)
+                  onClose()
+                }
+              }}
+            >
+              <Trash2 size={16} /> Delete
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button variant="primary" onClick={() => void save()} disabled={!canSave}>
+            {person ? 'Save' : 'Add'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <Field label="Name">
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!person} placeholder="e.g. Sara" />
+        </Field>
+
+        <div>
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Birthday</span>
+          <div className="grid grid-cols-[1fr_5rem_6rem] gap-2">
+            <select
+              className="field"
+              value={month}
+              onChange={(e) => setMonth(Number(e.target.value))}
+              aria-label="Birthday month"
+            >
+              <option value={0}>Month</option>
+              {MONTHS.map((m, i) => (
+                <option key={m} value={i + 1}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <select className="field" value={dayValue} onChange={(e) => setDay(Number(e.target.value))} aria-label="Birthday day">
+              <option value={0}>Day</option>
+              {Array.from({ length: maxDay }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+            <input
+              className="field"
+              inputMode="numeric"
+              value={year}
+              onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="Year"
+              aria-label="Birth year (optional)"
+            />
+          </div>
+          <span className={cx('mt-1 block text-xs', !birthdayOk || !yearOk ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500')}>
+            {!yearOk
+              ? `Year should be between 1900 and ${thisYear}.`
+              : !birthdayOk
+                ? 'Pick both a month and a day, or leave both empty.'
+                : preview
+                  ? `${birthdayWords(preview.days)}${preview.turning ? `, turning ${preview.turning}` : ''}${
+                      month === 2 && dayValue === 29 ? ' · celebrated on 28 Feb in non-leap years' : ''
+                    }`
+                  : 'Optional. Year too, if you want their age.'}
+          </span>
+        </div>
+
+        <Field label="Gift ideas">
+          <textarea className="field min-h-20 resize-y" rows={3} value={gifts} onChange={(e) => setGifts(e.target.value)} placeholder="Things they’d love" />
+        </Field>
+        <Field label="Notes">
+          <textarea className="field min-h-20 resize-y" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Sizes, favourite things, kids’ names…" />
+        </Field>
+      </form>
+    </Sheet>
+  )
+}

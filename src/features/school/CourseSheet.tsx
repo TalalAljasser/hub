@@ -1,0 +1,222 @@
+import { Archive, ArchiveRestore, Plus, Trash2, X } from 'lucide-react'
+import { useState } from 'react'
+import { newId } from '../../db'
+import { Button, ColorPicker, Field, IconButton, Sheet } from '../../components/ui'
+import { addMinutesToTime, todayKey } from '../../lib/dates'
+import { COLORS, type CalEvent, type ColorName, type Course } from '../../types'
+import { DAY_NAMES, sessionsFromEvents, type SessionDraft } from './schedule'
+import { deleteCourse, saveCourse, setArchived } from './store'
+
+/**
+ * Add or edit a course and its weekly class times. `course` is null for a new one;
+ * `events` are the course's class events (its saved class times).
+ */
+export function CourseSheet({
+  course,
+  events,
+  usedColors,
+  onClose,
+}: {
+  course: Course | null
+  events: CalEvent[]
+  usedColors: ColorName[]
+  onClose: () => void
+}) {
+  const isNew = !course
+  const [name, setName] = useState(course?.name ?? '')
+  const [code, setCode] = useState(course?.code ?? '')
+  const [color, setColor] = useState<ColorName>(course?.color ?? COLORS.find((c) => !usedColors.includes(c)) ?? 'teal')
+  const [credits, setCredits] = useState(course?.credits !== undefined ? String(course.credits) : '')
+  const [room, setRoom] = useState(course?.room ?? '')
+  const [teacher, setTeacher] = useState(course?.teacher ?? '')
+  const [sessions, setSessions] = useState<SessionDraft[]>(() => (course ? sessionsFromEvents(events, course) : []))
+  const [until, setUntil] = useState(() => events.find((e) => e.repeatUntil)?.repeatUntil ?? '')
+  const archived = !!course?.archived
+
+  const setSession = (i: number, patch: Partial<SessionDraft>) =>
+    setSessions((list) => list.map((s, j) => (j === i ? { ...s, ...patch } : s)))
+
+  function addSession() {
+    setSessions((list) => {
+      const last = list[list.length - 1]
+      const s: SessionDraft = last
+        ? { day: (last.day + 2) % 7, start: last.start, end: last.end, room: last.room }
+        : { day: new Date().getDay(), start: '09:00', end: '10:00', room: '' }
+      return [...list, s]
+    })
+  }
+
+  async function save() {
+    if (!name.trim()) return
+    const n = Number(credits.replace(',', '.'))
+    const saved: Course = {
+      ...(course ?? { id: newId(), archived: 0, createdAt: 0, updatedAt: 0 }),
+      name: name.trim(),
+      code: code.trim() || undefined,
+      color,
+      credits: credits.trim() && Number.isFinite(n) && n > 0 ? n : undefined,
+      room: room.trim() || undefined,
+      teacher: teacher.trim() || undefined,
+    }
+    await saveCourse(saved, sessions, until || undefined)
+    onClose()
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={isNew ? 'New course' : 'Edit course'}
+      footer={
+        <>
+          {course ? (
+            <div className="flex gap-1">
+              <Button
+                variant="danger"
+                onClick={async () => {
+                  if (confirm(`Delete “${course.name}”? Its class times and grades are deleted too. Exams and study time are kept.`)) {
+                    await deleteCourse(course.id)
+                    onClose()
+                  }
+                }}
+              >
+                <Trash2 size={16} /> Delete
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={async () => {
+                  if (archived) {
+                    await setArchived(course, false)
+                  } else if (confirm(`Archive “${course.name}”? Its classes come off your timetable and calendar. Grades stay.`)) {
+                    await setArchived(course, true)
+                    onClose()
+                  }
+                }}
+              >
+                {archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}
+                {archived ? 'Unarchive' : 'Archive'}
+              </Button>
+            </div>
+          ) : (
+            <span />
+          )}
+          <Button variant="primary" onClick={save} disabled={!name.trim()}>
+            {isNew ? 'Add course' : 'Save'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <div className="grid grid-cols-[1fr_7.5rem] gap-3">
+          <Field label="Name">
+            <input className="field" value={name} onChange={(e) => setName(e.target.value)} autoFocus={isNew} placeholder="e.g. Calculus I" />
+          </Field>
+          <Field label="Code">
+            <input className="field" value={code} onChange={(e) => setCode(e.target.value)} placeholder="MATH 101" />
+          </Field>
+        </div>
+        <Field label="Colour">
+          <ColorPicker value={color} onChange={setColor} />
+        </Field>
+        <div className="grid grid-cols-[6rem_1fr] gap-3">
+          <Field label="Credits">
+            <input
+              className="field"
+              inputMode="decimal"
+              value={credits}
+              onChange={(e) => setCredits(e.target.value)}
+              placeholder="3"
+            />
+          </Field>
+          <Field label="Room">
+            <input className="field" value={room} onChange={(e) => setRoom(e.target.value)} placeholder="Building / room" />
+          </Field>
+        </div>
+        <Field label="Teacher">
+          <input className="field" value={teacher} onChange={(e) => setTeacher(e.target.value)} placeholder="Dr. …" />
+        </Field>
+
+        <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
+          <h3 className="mb-1 text-sm font-semibold">Class times</h3>
+          {archived ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              This course is archived, so it has no classes on your calendar. Unarchive it to add class times again.
+            </p>
+          ) : (
+            <>
+              <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
+                Each class repeats every week and shows in your calendar and reminders.
+              </p>
+              <ul className="space-y-2">
+                {sessions.map((s, i) => (
+                  <li key={s.eventId ?? `new-${i}`} className="space-y-2 rounded-xl border border-slate-200 p-2.5 dark:border-slate-800">
+                    <div className="flex items-center gap-2">
+                      <select
+                        className="field flex-1"
+                        value={s.day}
+                        onChange={(e) => setSession(i, { day: Number(e.target.value) })}
+                        aria-label="Day"
+                      >
+                        {DAY_NAMES.map((d, n) => (
+                          <option key={d} value={n}>
+                            {d}
+                          </option>
+                        ))}
+                      </select>
+                      <IconButton label="Remove class time" onClick={() => setSessions((list) => list.filter((_, j) => j !== i))}>
+                        <X size={18} />
+                      </IconButton>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="time"
+                        className="field px-2"
+                        value={s.start}
+                        aria-label="Starts"
+                        onChange={(e) => {
+                          const start = e.target.value
+                          if (start) setSession(i, { start, end: s.end > start ? s.end : addMinutesToTime(start, 60) })
+                        }}
+                      />
+                      <input
+                        type="time"
+                        className="field px-2"
+                        value={s.end}
+                        aria-label="Ends"
+                        onChange={(e) => e.target.value && setSession(i, { end: e.target.value })}
+                      />
+                      <input
+                        className="field px-2"
+                        value={s.room}
+                        onChange={(e) => setSession(i, { room: e.target.value })}
+                        placeholder={room.trim() || 'Room'}
+                        aria-label="Room for this class"
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <Button size="sm" className="mt-2" onClick={addSession}>
+                <Plus size={14} /> Add class time
+              </Button>
+              {sessions.length > 0 && (
+                <div className="mt-4">
+                  <Field label="Classes end (optional)" hint="The last day of classes this term; they stop showing after it.">
+                    <input type="date" className="field" value={until} min={todayKey()} onChange={(e) => setUntil(e.target.value)} />
+                  </Field>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+        <button type="submit" hidden />
+      </form>
+    </Sheet>
+  )
+}

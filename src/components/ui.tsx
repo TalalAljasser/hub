@@ -146,7 +146,13 @@ export function Sheet({
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{label}</span>
+      <span
+        className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
+        // Tapping the label of a row of buttons (e.g. colours) shouldn't press the first one.
+        onClick={(e) => !e.currentTarget.parentElement?.querySelector('input, select, textarea') && e.preventDefault()}
+      >
+        {label}
+      </span>
       {children}
       {hint && <span className="mt-1 block text-xs text-slate-400 dark:text-slate-500">{hint}</span>}
     </label>

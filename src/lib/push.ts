@@ -3,7 +3,8 @@ import type { UserLogin } from 'dexie-cloud-addon'
 import { SYNC_URL, db, getSetting, setSetting } from '../db'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from './prayer'
 import { toKey } from './dates'
-import { buildPrayerSchedule, buildSchedule, fingerprint } from './reminders'
+import { DEFAULT_REMINDER_PREFS, getPref, type ReminderPrefs } from './prefs'
+import { buildPrayerSchedule, buildSchedule, fingerprint, type Reminder, type ScheduleData } from './reminders'
 
 /**
  * Push reminders. The app works out the next two weeks of reminders and uploads them
@@ -260,6 +261,54 @@ export async function listDevices(): Promise<DeviceInfo[]> {
   return deviceApi<DeviceInfo[]>(st, '/devices')
 }
 
+/** Calls the Hub server as this device, registering it first if needed (needs sync sign-in). */
+export async function serverApi<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  if (!PUSH_URL) throw new PushError('The Hub server isn’t set up in this version.')
+  const st = await ensureDevice(await load())
+  return deviceApi<T>(st, path, method, body)
+}
+
+/** Like serverApi, for answers that aren't JSON (e.g. calendar files). */
+export async function serverText(path: string): Promise<string> {
+  if (!PUSH_URL) throw new PushError('The Hub server isn’t set up in this version.')
+  const st = await ensureDevice(await load())
+  let res: Response
+  try {
+    res = await fetch(PUSH_URL + path, { headers: { Authorization: `Device ${st.deviceId}.${st.deviceKey}` } })
+  } catch {
+    throw new PushError('Couldn’t reach the Hub server. Check your connection.')
+  }
+  if (res.status === 401) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string }
+    throw new PushError(data.error ?? `Hub server error (${res.status})`)
+  }
+  return res.text()
+}
+
+const ONCE_KEY = 'push-once'
+
+/**
+ * A one-off notification to this device only, e.g. "Focus session done" at the end of
+ * a study timer. Same `key` replaces an earlier one; `null` cancels it. Returns false
+ * (and does nothing) when reminders are off on this device.
+ */
+export async function scheduleOnce(key: string, reminder: Reminder | null): Promise<boolean> {
+  const st = await load()
+  if (!PUSH_CONFIGURED || !st.on || !st.deviceId) return false
+  const all = { ...(await getSetting<Record<string, Reminder>>(ONCE_KEY, {})) }
+  if (reminder) all[key] = reminder
+  else delete all[key]
+  for (const [k, r] of Object.entries(all)) if (r.at < Date.now()) delete all[k]
+  await setSetting(ONCE_KEY, all)
+  try {
+    await deviceApi(st, '/devices/:id', 'PUT', { once: Object.values(all) })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /* ---------- Keeping the server's list up to date ---------- */
 
 /**
@@ -295,10 +344,10 @@ export async function uploadReminders(force = false): Promise<void> {
   const stale = (t?: number) => !t || Date.now() - t > 6 * HOUR
   const day = toKey(new Date())
 
-  const [tasks, events, lists] = await Promise.all([db.tasks.where('done').equals(0).toArray(), db.events.toArray(), db.lists.toArray()])
-  const dataHash = fingerprint([day, tasks, events, lists])
+  const [data, prefs] = await Promise.all([scheduleData(), getPref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS)])
+  const dataHash = fingerprint([day, data, prefs])
   if (force || dataHash !== st.dataHash || stale(st.scheduleAt)) {
-    await deviceApi(st, '/schedule', 'PUT', { items: buildSchedule({ tasks, events, lists }) })
+    await deviceApi(st, '/schedule', 'PUT', { items: buildSchedule(data, new Date(), undefined, prefs) })
     st = await save({ dataHash, scheduleAt: Date.now() })
   }
 
@@ -311,6 +360,21 @@ export async function uploadReminders(force = false): Promise<void> {
       await save({ prayerHash, prayerAt: Date.now() })
     }
   }
+}
+
+/** Everything reminders are made from. */
+async function scheduleData(): Promise<ScheduleData> {
+  const [tasks, events, lists, exams, courses, subscriptions, expiries, people] = await Promise.all([
+    db.tasks.where('done').equals(0).toArray(),
+    db.events.toArray(),
+    db.lists.toArray(),
+    db.exams.toArray(),
+    db.courses.toArray(),
+    db.subscriptions.toArray(),
+    db.expiries.toArray(),
+    db.people.toArray(),
+  ])
+  return { tasks, events, lists, exams, courses, subscriptions, expiries, people }
 }
 
 let running: Promise<void> | null = null
@@ -339,7 +403,7 @@ function runSoon(delay = 2000) {
 /** Keeps reminders current in the background whenever data, sync or the day changes. */
 export function startReminderSync(): void {
   if (!PUSH_CONFIGURED) return
-  liveQuery(() => Promise.all([db.tasks.toArray(), db.events.toArray(), db.lists.toArray(), db.kv.get('prayer')])).subscribe({
+  liveQuery(() => Promise.all([scheduleData(), db.prefs.get('reminders'), db.kv.get('prayer')])).subscribe({
     next: () => runSoon(),
     error: (e) => console.warn('Reminders:', e),
   })

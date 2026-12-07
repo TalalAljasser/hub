@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { guessKind, guessName, readCalendar, toEvents, toTasks, type Feed } from './feeds'
+
+const moodle = `BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Moodle Pty Ltd//NONSGML Moodle Version 2024100700//EN
+BEGIN:VEVENT
+UID:4821@moodle.example.edu
+SUMMARY:Essay 2 is due
+DTSTAMP:20261201T120000Z
+DTSTART:20261210T205900Z
+DTEND:20261210T205900Z
+CATEGORIES:ENG102
+END:VEVENT
+END:VCALENDAR`
+
+const outlook = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VTIMEZONE
+TZID:Arab Standard Time
+BEGIN:STANDARD
+DTSTART:16010101T000000
+TZOFFSETFROM:+0300
+TZOFFSETTO:+0300
+END:STANDARD
+END:VTIMEZONE
+BEGIN:VEVENT
+UID:weekly-1
+SUMMARY:Calculus lecture
+LOCATION:Hall 3
+DTSTART;TZID=Arab Standard Time:20261207T100000
+DTEND;TZID=Arab Standard Time:20261207T113000
+RRULE:FREQ=WEEKLY;COUNT=3
+END:VEVENT
+BEGIN:VEVENT
+UID:weekly-1
+RECURRENCE-ID;TZID=Arab Standard Time:20261214T100000
+SUMMARY:Calculus lecture (moved)
+DTSTART;TZID=Arab Standard Time:20261214T120000
+DTEND;TZID=Arab Standard Time:20261214T133000
+END:VEVENT
+BEGIN:VEVENT
+UID:trip
+SUMMARY:Trip
+DTSTART;VALUE=DATE:20261220
+DTEND;VALUE=DATE:20261223
+END:VEVENT
+END:VCALENDAR`
+
+const feed = (kind: Feed['kind']): Feed => ({ id: 'f1', name: 'Test', url: 'https://x', kind, color: 'violet' })
+const from = new Date(2026, 11, 1)
+const to = new Date(2027, 0, 31)
+
+describe('calendar links', () => {
+  it('guesses Moodle links as tasks', () => {
+    expect(guessKind('https://moodle.uni.edu/calendar/export_execute.php?userid=1&authtoken=x&preset_what=all')).toBe('tasks')
+    expect(guessKind('https://outlook.office365.com/owa/calendar/abc/calendar.ics')).toBe('events')
+    expect(guessName('webcal://outlook.office365.com/owa/calendar/abc/calendar.ics')).toBe('Outlook')
+  })
+
+  it('turns a Moodle deadline into a task', () => {
+    const occ = readCalendar(moodle, from, to)
+    const [t] = toTasks(feed('tasks'), occ, 0)
+    expect(t.title).toBe('Essay 2')
+    expect(occ[0].categories).toBe('ENG102')
+    const due = new Date(Date.UTC(2026, 11, 10, 20, 59))
+    expect(t.due).toBe(`${due.getFullYear()}-12-${String(due.getDate()).padStart(2, '0')}`)
+    expect(t.id).toBe(toTasks(feed('tasks'), readCalendar(moodle, from, to), 5)[0].id)
+  })
+
+  it('expands repeating events, with moved occurrences and all-day trips', () => {
+    const occ = readCalendar(outlook, from, to)
+    expect(occ.map((o) => o.title)).toEqual(['Calculus lecture', 'Calculus lecture (moved)', 'Trip', 'Calculus lecture'])
+    expect(occ[0].start.toISOString()).toBe('2026-12-07T07:00:00.000Z')
+    expect(occ[1].start.toISOString()).toBe('2026-12-14T09:00:00.000Z')
+    const evs = toEvents(feed('events'), occ, 0)
+    expect(evs[2]).toMatchObject({ date: '2026-12-20', start: undefined, title: 'Trip (until 12/22)' })
+    expect(evs[0].location).toBe('Hall 3')
+    expect(new Set(evs.map((e) => e.id)).size).toBe(4)
+  })
+})

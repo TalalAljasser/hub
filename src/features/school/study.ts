@@ -1,0 +1,111 @@
+import { startOfWeek } from 'date-fns'
+import { toKey } from '../../lib/dates'
+import type { StudySession } from '../../types'
+import { WEEK_STARTS_ON } from './schedule'
+
+/** Per-device setting key for the running focus timer. */
+export const TIMER_KEY = 'study-timer'
+
+/**
+ * The focus timer, saved on the device so it keeps going with the app closed:
+ * time left is always worked out from the clock.
+ */
+export interface StudyTimer {
+  /** When counting (re)started, ms; moved forward by pauses. 0 = no timer. */
+  start: number
+  durationMs: number
+  /** Set while paused. */
+  pausedAt: number | null
+  courseId: string | null
+  /** When the session first began (saved with the StudySession). */
+  startedAt: number
+  /** Whether a "done" notification was scheduled; false when reminders are off; null = not known yet. */
+  notify: boolean | null
+}
+
+export const IDLE_TIMER: StudyTimer = { start: 0, durationMs: 0, pausedAt: null, courseId: null, startedAt: 0, notify: null }
+
+export type TimerStatus = 'idle' | 'running' | 'paused' | 'done'
+
+export interface TimerState {
+  status: TimerStatus
+  elapsedMs: number
+  remainingMs: number
+  /** 0..1 */
+  progress: number
+}
+
+export function timerState(t: StudyTimer, nowMs: number): TimerState {
+  if (!t.start || t.durationMs <= 0) return { status: 'idle', elapsedMs: 0, remainingMs: 0, progress: 0 }
+  const elapsed = Math.max(0, Math.min((t.pausedAt ?? nowMs) - t.start, t.durationMs))
+  const remaining = t.durationMs - elapsed
+  const status: TimerStatus = remaining <= 0 ? 'done' : t.pausedAt ? 'paused' : 'running'
+  return { status, elapsedMs: elapsed, remainingMs: remaining, progress: elapsed / t.durationMs }
+}
+
+export function startTimer(minutes: number, courseId: string | null, nowMs: number): StudyTimer {
+  return { start: nowMs, durationMs: Math.round(minutes * 60_000), pausedAt: null, courseId, startedAt: nowMs, notify: null }
+}
+
+export function pauseTimer(t: StudyTimer, nowMs: number): StudyTimer {
+  return t.start && !t.pausedAt ? { ...t, pausedAt: nowMs } : t
+}
+
+/** Picks up where it left off: the paused time doesn't count. */
+export function resumeTimer(t: StudyTimer, nowMs: number): StudyTimer {
+  return t.start && t.pausedAt ? { ...t, start: t.start + (nowMs - t.pausedAt), pausedAt: null } : t
+}
+
+/** When the timer will ring, or null when it isn't counting down. */
+export function endsAt(t: StudyTimer): number | null {
+  return t.start && !t.pausedAt ? t.start + t.durationMs : null
+}
+
+/** Minutes to save when a session ends or is stopped; 0 = too short to keep (under a minute). */
+export function minutesToSave(t: StudyTimer, nowMs: number): number {
+  const { elapsedMs } = timerState(t, nowMs)
+  return elapsedMs < 60_000 ? 0 : Math.round(elapsedMs / 60_000)
+}
+
+export interface StudyStats {
+  today: number
+  week: number
+  /** This week's minutes per course (null = no course), most first. */
+  byCourse: { courseId: string | null; minutes: number }[]
+}
+
+export function studyStats(sessions: Pick<StudySession, 'start' | 'minutes' | 'courseId'>[], now: Date): StudyStats {
+  const today = toKey(now)
+  const weekStart = startOfWeek(now, { weekStartsOn: WEEK_STARTS_ON }).getTime()
+  let todayMin = 0
+  let week = 0
+  const per = new Map<string | null, number>()
+  for (const s of sessions) {
+    if (toKey(new Date(s.start)) === today) todayMin += s.minutes
+    if (s.start >= weekStart && s.start <= now.getTime()) {
+      week += s.minutes
+      const k = s.courseId ?? null
+      per.set(k, (per.get(k) ?? 0) + s.minutes)
+    }
+  }
+  const byCourse = [...per.entries()].map(([courseId, minutes]) => ({ courseId, minutes })).sort((a, b) => b.minutes - a.minutes)
+  return { today: todayMin, week, byCourse }
+}
+
+/** 90 -> "1h 30m", 45 -> "45m", 120 -> "2h". */
+export function formatMinutes(min: number): string {
+  const m = Math.max(0, Math.round(min))
+  const h = Math.floor(m / 60)
+  if (h === 0) return `${m}m`
+  return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
+}
+
+/** Time left on the clock face: "24:59", "1:02:03". Rounds up so a fresh timer shows "25:00". */
+export function formatCountdown(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const ss = String(s).padStart(2, '0')
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
+}

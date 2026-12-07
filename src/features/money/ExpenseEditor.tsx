@@ -1,0 +1,180 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { db } from '../../db'
+import { Button, Field, Segmented, Sheet } from '../../components/ui'
+import type { MoneyPrefs } from '../../lib/prefs'
+import type { Expense } from '../../types'
+import { INCOME, OTHER, findCategory } from './categories'
+import { parseAmount } from './csv'
+import { currencyOptions, round } from './format'
+import { deleteExpense, saveExpense } from './store'
+
+/** Edit (or add, when createdAt is 0) one expense. */
+export function ExpenseEditor({ expense, prefs, onClose }: { expense: Expense | null; prefs: MoneyPrefs; onClose: () => void }) {
+  return expense ? <Editor key={expense.id} expense={expense} prefs={prefs} onClose={onClose} /> : null
+}
+
+type Kind = 'out' | 'in'
+
+function sameNote(a?: string, b?: string): boolean {
+  return !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPrefs; onClose: () => void }) {
+  const isNew = !expense.createdAt
+  const [kind, setKind] = useState<Kind>(expense.amount < 0 ? 'in' : 'out')
+  const [amountText, setAmountText] = useState(expense.amount ? String(round(Math.abs(expense.amount))) : '')
+  const [note, setNote] = useState(expense.note ?? '')
+  const [category, setCategory] = useState(expense.category)
+  const [date, setDate] = useState(expense.date)
+  const [currency, setCurrency] = useState(expense.currency)
+  const [applyAll, setApplyAll] = useState(true)
+
+  const value = Math.abs(parseAmount(amountText))
+  const valid = Number.isFinite(value) && value > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
+
+  const categories = useMemo(() => {
+    const list = [...prefs.categories]
+    if (!list.includes(INCOME)) list.push(INCOME)
+    if (expense.category && !list.includes(expense.category)) list.push(expense.category)
+    return list
+  }, [prefs.categories, expense.category])
+
+  // Changing the category of "STARBUCKS" can change the other Starbucks ones too.
+  const similar =
+    useLiveQuery(
+      () =>
+        isNew || !expense.note || category === expense.category
+          ? []
+          : db.expenses.filter((e) => e.id !== expense.id && e.category !== category && sameNote(e.note, expense.note)).toArray(),
+      [isNew, expense.id, expense.note, expense.category, category],
+    ) ?? []
+
+  async function save() {
+    if (!valid) return
+    await saveExpense({
+      ...expense,
+      amount: kind === 'in' ? -value : value,
+      note: note.trim() || undefined,
+      category,
+      date,
+      currency,
+    })
+    if (applyAll && similar.length) {
+      const now = Date.now()
+      await db.expenses.bulkUpdate(similar.map((e) => ({ key: e.id, changes: { category, updatedAt: now } })))
+    }
+    onClose()
+  }
+
+  async function remove() {
+    if (confirm(`Delete ${expense.note ? `“${expense.note}”` : 'this expense'}?`)) {
+      await deleteExpense(expense.id)
+      onClose()
+    }
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={isNew ? 'Add expense' : 'Edit expense'}
+      footer={
+        <>
+          {isNew ? (
+            <span />
+          ) : (
+            <Button variant="danger" onClick={remove}>
+              <Trash2 size={16} /> Delete
+            </Button>
+          )}
+          <div className="flex gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={save} disabled={!valid}>
+              Save
+            </Button>
+          </div>
+        </>
+      }
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save()
+        }}
+      >
+        <Segmented
+          value={kind}
+          onChange={(k) => {
+            setKind(k)
+            if (k === 'in' && isNew) setCategory(findCategory(INCOME, prefs.categories) ?? INCOME)
+            if (k === 'out' && category === INCOME) setCategory(findCategory(OTHER, prefs.categories) ?? prefs.categories[0] ?? OTHER)
+          }}
+          options={[
+            { value: 'out', label: 'Spent' },
+            { value: 'in', label: 'Money in' },
+          ]}
+        />
+        <div className="grid grid-cols-[1fr_auto] gap-3">
+          <Field label="Amount">
+            <input
+              className="field text-base font-semibold tabular-nums"
+              value={amountText}
+              onChange={(e) => setAmountText(e.target.value)}
+              inputMode="decimal"
+              placeholder="0.00"
+              autoFocus={isNew}
+            />
+          </Field>
+          <Field label="Currency">
+            <select className="field" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              {currencyOptions(currency).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label="Note">
+          <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Coffee with Sara" />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Category">
+            <select className="field" value={category} onChange={(e) => setCategory(e.target.value)}>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Date">
+            <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+        </div>
+        {similar.length > 0 && (
+          <label className="flex items-start gap-2.5 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800/50">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-accent-600"
+              checked={applyAll}
+              onChange={(e) => setApplyAll(e.target.checked)}
+            />
+            <span>
+              Also file the {similar.length} other “{expense.note}” {similar.length === 1 ? 'expense' : 'expenses'} under {category}
+            </span>
+          </label>
+        )}
+        {expense.source === 'import' && (
+          <p className="text-xs text-slate-400 dark:text-slate-500">Imported from a bank statement.</p>
+        )}
+        <button type="submit" hidden />
+      </form>
+    </Sheet>
+  )
+}

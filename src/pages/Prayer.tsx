@@ -2,7 +2,7 @@ import { addDays } from 'date-fns'
 import { MapPin, Moon, Settings2 } from 'lucide-react'
 import { Button, Card, Empty, cx } from '../components/ui'
 import { formatClock, hijriDate } from '../lib/dates'
-import { useNow, useSetting, type Route } from '../lib/hooks'
+import { useNow, useSetting, type Go } from '../lib/hooks'
 import {
   DEFAULT_PRAYER,
   METHODS,
@@ -14,7 +14,8 @@ import {
   type PrayerTime,
 } from '../lib/prayer'
 
-export function PrayerPage({ go }: { go: (r: Route) => void }) {
+/** The Prayer tab of Faith: today's and tomorrow's times, with a countdown to the next prayer. */
+export function PrayerPage({ go }: { go: Go }) {
   const now = useNow(15_000)
   const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
 
@@ -37,7 +38,7 @@ export function PrayerPage({ go }: { go: (r: Route) => void }) {
   const method = METHODS.find((m) => m.key === prayer.method)?.label ?? prayer.method
 
   return (
-    <div className="mx-auto grid max-w-3xl gap-4 md:grid-cols-2">
+    <div className="grid gap-4 md:grid-cols-2">
       <section className="card overflow-hidden md:col-span-2">
         <div className="bg-gradient-to-br from-accent-500 to-accent-700 px-5 py-5 text-white">
           <p className="text-xs font-semibold tracking-wide text-white/75 uppercase">Next prayer</p>

@@ -8,15 +8,20 @@ self.addEventListener('push', (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : '' }
   }
+  // The number on the app icon (tasks due today and overdue), when the server sends it.
+  const badge =
+    typeof data.badge === 'number' && self.navigator.setAppBadge
+      ? (data.badge > 0 ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => {})
+      : Promise.resolve()
   // Every push must show a notification (iPhone stops delivering them otherwise).
   event.waitUntil(
-    self.registration.showNotification(data.title || 'Hub', {
+    Promise.all([badge, self.registration.showNotification(data.title || 'Hub', {
       body: data.body || '',
       tag: data.tag || undefined,
       icon: 'pwa-192x192.png',
       badge: 'pwa-64x64.png',
       data: { url: typeof data.url === 'string' && data.url.startsWith('#') ? data.url : '#/' },
-    }),
+    })]),
   )
 })
 

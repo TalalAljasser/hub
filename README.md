@@ -1,17 +1,22 @@
 # Hub
 
-A personal hub that works offline: tasks, calendar, prayer times and ideas, with a Face ID / Touch ID / PIN lock.
+A personal all-in-one hub that works offline: tasks, calendar, faith, school, health, money and life admin, with a Face ID / Touch ID / PIN lock.
 It installs on iPhone and Mac as an app (a PWA) and keeps everything on the device.
 
 ## What's in it
 
-- **Hub**: one home screen with a glimpse of everything: next prayer, what's on now or next, your top 3 tasks (tick them right there), the week ahead, your latest idea and a Whoop spot for v2. Add a task, event or idea from the box at the top. Tap any tile or shortcut to open that section over the hub
+- **Hub**: one home screen of tiles you choose and order (**Edit hub** at the bottom, per device): next prayer, up next, tasks, the week, weather, next exam, coming up (birthdays, renewals, exams), habits, Whoop recovery, money this month, journal mood, study timer, workout, Quran, music playlists, ideas, and a Ramadan tile in Ramadan. Quick add at the top; **search everything** with the magnifier or ⌘K; the app icon shows how many tasks are due
 - **Tasks**: natural-language quick add (`essay due fri 5pm #school !high`, `gym every weekday 6am`), lists, priorities, repeating tasks, and Today, Upcoming, All and Done views
-- **Calendar**: month grid and day view, repeating events (e.g. weekly classes), Hijri dates, and prayer times for each day
+- **Calendar**: month grid and day view, repeating events (e.g. weekly classes), Hijri dates, prayer times for each day, plus events from calendar links (Outlook, Google, school)
 - **Ideas**: quick capture, #tags, pin, star, search, archive, and "make it a task"
-- **Prayer**: today's and tomorrow's times with a countdown to the next one
-- **Reminders**: push notifications, even with Hub closed: when a task with a time is due, 10 minutes before events, a summary of the day at 8:00, and (per device) each prayer time
-- **Settings**: four colour themes (Clean, Warm, Forest, Bold) each with light and dark, prayer location and method (calculated on the device, so it works offline), app lock (PIN plus Face ID / Touch ID), backup export and restore, and storage protection
+- **Faith**: prayer times, Qibla compass, morning and evening adhkar and a tasbih, a Quran reading tracker (daily goal, khatma, streak), and fasting (Ramadan suhoor/iftar and days, make-up fasts)
+- **School**: courses with weekly class times (they show in the calendar and get reminders), exams with countdowns, grades and GPA (4 or 5 scale), and a focus timer that notifies you when done. Moodle deadlines arrive as tasks through a calendar link
+- **Health**: habits with streaks, a workout log with your split (sets, reps, weights, last time's numbers), and Whoop recovery, sleep, strain and workouts. Whoop's API is read-only, so workouts are logged in Hub and matched to Whoop's
+- **Money**: quick add ("coffee 18"), spending by category and month, budgets, subscriptions with renewal reminders, and bank-statement CSV import (Revolut detected automatically)
+- **Life**: a journal with mood and "on this day", lists (grocery, packing, watch, read), people with birthdays and gift ideas, and renewals for ID, passport, licence, car insurance and service
+- **Reminders**: push notifications even with Hub closed: tasks, events, a morning summary, exams, renewals, expiring documents, birthdays, bedtime, and (per device) prayer times and suhoor in Ramadan. Times are set in **Settings → Reminder times**
+- **Siri**: "Hey Siri, add to Hub" through an Apple Shortcut and the Hub server (Settings → Siri)
+- **Settings**: four colour themes each with light and dark, prayer location and method (calculated on the device, so it works offline), app lock (PIN plus Face ID / Touch ID), backup export and restore, storage protection, calendar links, music playlists
 - **Offline**: the whole app is cached; data lives in IndexedDB; new versions install on their own
 
 ## Running it
@@ -62,9 +67,23 @@ rings on the phone. Prayer reminders are worked out on, and sent to, each device
 - Tests: `npm test` covers the schedule and the push encryption. To run the app's reminder code against a
   local server, see `server/test/app.integration.test.ts`.
 
+## The Hub server's other jobs
+
+The same Worker also:
+
+- **Siri inbox**: `POST /capture/<secret>` adds a line to an inbox; the app turns lines into tasks. The secret
+  link is made in Settings → Siri (only its hash is stored).
+- **Calendar links**: `GET /ical?url=` fetches a calendar file for the app (calendar sites don't allow web
+  pages to read them). The app parses it with ical.js: Moodle deadlines become tasks, other calendars events.
+- **Whoop**: OAuth sign-in and reading recovery, sleep, cycles and workouts (Whoop API v2). Needs a Whoop
+  developer app with redirect URL `https://<worker>/whoop/callback` and the secrets `WHOOP_CLIENT_ID` and
+  `WHOOP_CLIENT_SECRET`; until then Hub shows "not set up yet".
+- **One-off reminders** for a device, e.g. the end of a focus session.
+
 ## Known limits
 
-- Reminder times are fixed for now (8:00 summary, 10 minutes before events).
+- Email (Outlook, Gmail) isn't connected yet.
+- Banks: Revolut / bank statements are imported as CSV for now; a live bank connection needs an open-banking provider for your country.
 - The lock is a privacy screen; it doesn't encrypt the data on the device.
 
 ## Code map
@@ -75,8 +94,11 @@ rings on the phone. Prayer reminders are worked out on, and sent to, each device
 - `src/lib/dates.ts`: recurrence, Hijri dates, formatting
 - `src/lib/prayer.ts`: prayer times (adhan library)
 - `src/lib/lock.ts`: PIN hashing and Face ID / Touch ID via passkeys
-- `src/pages/Hub.tsx`: the home screen; `src/components/Panel.tsx` opens sections over it
-- `src/pages/*`: Tasks, Calendar, Ideas, Prayer, Settings
+- `src/pages/Hub.tsx`: the home screen; `src/hubTiles.tsx`: which tiles exist and the Edit hub sheet; `src/components/Panel.tsx` opens sections over it
+- `src/pages/*`: one page per section; `src/features/<section>/`: each section's parts, logic (with tests) and hub tiles
+- `src/sections.tsx`: the section list (icons, colours); `src/components/Search.tsx`: search everything
+- `src/lib/prefs.ts`: settings that sync between devices (`useSetting` in `lib/hooks.ts` is per device)
+- `src/lib/connect.ts`: Siri inbox, calendar links (`lib/feeds.ts`) and the app icon badge; `src/lib/weather.ts`; `src/lib/whoop.ts`
 - `src/lib/palette.ts` + `src/index.css`: colour themes
 - `src/lib/reminders.ts`: what to remind about and when; `src/lib/push.ts`: turning reminders on and keeping the server's list current; `public/push-sw.js`: shows notifications
 - `server/`: the reminder server (Cloudflare Worker); `server/src/webpush.ts` does Web Push encryption and VAPID with WebCrypto

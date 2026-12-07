@@ -1,6 +1,31 @@
 import Dexie, { type EntityTable } from 'dexie'
 import dexieCloud from 'dexie-cloud-addon'
-import type { CalEvent, Idea, KV, Task, TaskList } from './types'
+import type {
+  Assessment,
+  CalEvent,
+  Checklist,
+  ChecklistItem,
+  Course,
+  Dhikr,
+  Exam,
+  Expense,
+  Expiry,
+  Fast,
+  Habit,
+  HabitLog,
+  Idea,
+  JournalEntry,
+  KV,
+  Person,
+  Pref,
+  QuranLog,
+  StudySession,
+  Subscription,
+  Task,
+  TaskList,
+  Workout,
+  WorkoutTemplate,
+} from './types'
 
 /** Dexie Cloud database used to sync between devices (set in .env). */
 export const SYNC_URL = (import.meta.env.VITE_DEXIE_CLOUD_URL as string | undefined) || undefined
@@ -16,6 +41,25 @@ export const db = new Dexie('hub', { addons: SYNC_URL ? [dexieCloud] : [] }) as 
   events: EntityTable<CalEvent, 'id'>
   ideas: EntityTable<Idea, 'id'>
   kv: EntityTable<KV, 'key'>
+  prefs: EntityTable<Pref, 'id'>
+  courses: EntityTable<Course, 'id'>
+  exams: EntityTable<Exam, 'id'>
+  assessments: EntityTable<Assessment, 'id'>
+  studySessions: EntityTable<StudySession, 'id'>
+  expenses: EntityTable<Expense, 'id'>
+  subscriptions: EntityTable<Subscription, 'id'>
+  journal: EntityTable<JournalEntry, 'id'>
+  checklists: EntityTable<Checklist, 'id'>
+  checklistItems: EntityTable<ChecklistItem, 'id'>
+  people: EntityTable<Person, 'id'>
+  expiries: EntityTable<Expiry, 'id'>
+  habits: EntityTable<Habit, 'id'>
+  habitLogs: EntityTable<HabitLog, 'id'>
+  workoutTemplates: EntityTable<WorkoutTemplate, 'id'>
+  workouts: EntityTable<Workout, 'id'>
+  quranLogs: EntityTable<QuranLog, 'id'>
+  fasts: EntityTable<Fast, 'id'>
+  adhkar: EntityTable<Dhikr, 'id'>
 }
 
 db.version(2).stores({
@@ -26,13 +70,65 @@ db.version(2).stores({
   kv: 'key',
 })
 
+// v0.4: school, money, life, health and faith sections, plus synced settings.
+db.version(3).stores({
+  tasks: 'id, done, due, listId, createdAt, feedId',
+  events: 'id, date, repeat, courseId, feedId',
+  prefs: 'id',
+  courses: 'id, name',
+  exams: 'id, date, courseId',
+  assessments: 'id, courseId',
+  studySessions: 'id, start, courseId',
+  expenses: 'id, date, category',
+  subscriptions: 'id, next',
+  journal: 'id, date',
+  checklists: 'id, name',
+  checklistItems: 'id, listId',
+  people: 'id, name, birthday',
+  expiries: 'id, date',
+  habits: 'id, order',
+  habitLogs: 'id, habitId, date',
+  workoutTemplates: 'id, name',
+  workouts: 'id, date',
+  quranLogs: 'id, date',
+  fasts: 'id, date',
+  adhkar: 'id, order',
+})
+
+/** Every table that syncs between devices and goes into backups (kv stays per device). */
+export const DATA_TABLES = [
+  'tasks',
+  'lists',
+  'events',
+  'ideas',
+  'prefs',
+  'courses',
+  'exams',
+  'assessments',
+  'studySessions',
+  'expenses',
+  'subscriptions',
+  'journal',
+  'checklists',
+  'checklistItems',
+  'people',
+  'expiries',
+  'habits',
+  'habitLogs',
+  'workoutTemplates',
+  'workouts',
+  'quranLogs',
+  'fasts',
+  'adhkar',
+] as const
+
 if (SYNC_URL) {
   db.cloud.configure({
     databaseUrl: SYNC_URL,
     // Works without signing in; sign in from Settings to start syncing.
     requireAuth: false,
-    // Settings stay per device: prayer location, the app lock (Face ID keys are
-    // tied to one device) and theme.
+    // kv stays per device: prayer location, the app lock (Face ID keys are tied to
+    // one device), theme and hub layout. Shared settings live in 'prefs'.
     unsyncedTables: ['kv'],
     socialAuth: false,
     // Keep using the existing 'hub' database (by default Dexie Cloud would open a
@@ -75,35 +171,35 @@ export async function requestPersistentStorage(): Promise<boolean> {
 
 export interface Backup {
   app: 'hub'
-  version: 1
+  version: 1 | 2
   exportedAt: string
   tasks: Task[]
   lists: TaskList[]
   events: CalEvent[]
   ideas: Idea[]
   settings: KV[]
+  /** v2: every other table, by name */
+  tables?: Record<string, unknown[]>
 }
 
-// Lock secrets never leave the device in a backup.
-const PRIVATE_KEYS = new Set(['lock'])
+// Secrets (lock, reminder device key, Siri link) never leave the device in a backup,
+// and things that only make sense right now (timers, caches) aren't restored.
+const PRIVATE_KEYS = new Set(['lock', 'push', 'push-once', 'capture-link', 'study-timer', 'workout-draft', 'whoop-cache', 'weather'])
 
 export async function exportBackup(): Promise<Backup> {
-  const [tasks, lists, events, ideas, kv] = await Promise.all([
-    db.tasks.toArray(),
-    db.lists.toArray(),
-    db.events.toArray(),
-    db.ideas.toArray(),
-    db.kv.toArray(),
-  ])
+  const all = await Promise.all(DATA_TABLES.map((t) => db.table(t).toArray()))
+  const tables = Object.fromEntries(DATA_TABLES.map((t, i) => [t, all[i]]))
+  const kv = await db.kv.toArray()
   return {
     app: 'hub',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
-    tasks,
-    lists,
-    events,
-    ideas,
+    tasks: tables.tasks as Task[],
+    lists: tables.lists as TaskList[],
+    events: tables.events as CalEvent[],
+    ideas: tables.ideas as Idea[],
     settings: kv.filter((r) => !PRIVATE_KEYS.has(r.key)),
+    tables,
   }
 }
 
@@ -112,11 +208,12 @@ export async function importBackup(data: unknown): Promise<void> {
   if (!b || b.app !== 'hub' || !Array.isArray(b.tasks)) {
     throw new Error('This file is not a Hub backup.')
   }
-  await db.transaction('rw', [db.tasks, db.lists, db.events, db.ideas, db.kv], async () => {
-    await db.tasks.bulkPut(stripSync(b.tasks))
-    await db.lists.bulkPut(stripSync(b.lists))
-    await db.events.bulkPut(stripSync(b.events))
-    await db.ideas.bulkPut(stripSync(b.ideas))
+  const tables: Record<string, unknown[]> = { tasks: b.tasks, lists: b.lists ?? [], events: b.events ?? [], ideas: b.ideas ?? [], ...b.tables }
+  await db.transaction('rw', [...DATA_TABLES.map((t) => db.table(t)), db.kv], async () => {
+    for (const t of DATA_TABLES) {
+      const rows = tables[t]
+      if (Array.isArray(rows)) await db.table(t).bulkPut(stripSync(rows as object[]))
+    }
     await db.kv.bulkPut((b.settings ?? []).filter((r) => !PRIVATE_KEYS.has(r.key)))
   })
 }

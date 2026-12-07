@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
+import { startConnections } from './lib/connect'
 import { startReminderSync } from './lib/push'
 import './index.css'
 import App from './App.tsx'
@@ -10,6 +11,7 @@ registerSW({ immediate: true })
 
 // Keep push reminders up to date (only does anything once reminders are on).
 startReminderSync()
+startConnections()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
