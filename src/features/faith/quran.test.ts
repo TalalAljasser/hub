@@ -84,6 +84,15 @@ describe('applyReading', () => {
     expect(applyReading({ pages: 0, lastPage: 100 }, 100, { add: -1 })).toEqual({ pages: 0, lastPage: 100 })
   })
 
+  it('goes back to nothing read when the first pages are taken away', () => {
+    expect(applyReading({ pages: 1, lastPage: 1 }, undefined, { add: -1 })).toEqual({ pages: 0, lastPage: undefined })
+    expect(applyReading({ pages: 2, lastPage: 2 }, undefined, { add: -1 })).toEqual({ pages: 1, lastPage: 1 })
+  })
+
+  it('goes back into the last khatma when taking away past page 1', () => {
+    expect(applyReading({ pages: 1, lastPage: 1 }, 604, { add: -1 })).toEqual({ pages: 0, lastPage: 604 })
+  })
+
   it('works out pages from the page reached', () => {
     expect(applyReading(undefined, 112, { reached: 120 })).toEqual({ pages: 8, lastPage: 120 })
     expect(applyReading({ pages: 3, lastPage: 115 }, 112, { reached: 120 })).toEqual({ pages: 8, lastPage: 120 })

@@ -50,8 +50,12 @@ export function applyReading(
     // With no page on record yet, assume reading from the start of the mushaf.
     const base = today?.lastPage ?? before ?? 0
     let lastPage: number | undefined
-    if (n >= 0) lastPage = base + n === 0 ? undefined : wrapPage(base + n)
-    else lastPage = base === 0 ? undefined : Math.max(1, base + n)
+    const target = base + n
+    if (n >= 0) lastPage = target === 0 ? undefined : wrapPage(target)
+    // Taking pages away: back past page 1 means back into the last khatma when there was
+    // reading before today, otherwise back to nothing read yet (0%).
+    else if (target >= 1) lastPage = target
+    else lastPage = before !== undefined ? wrapPage(target) : undefined
     return { pages: pages + n, lastPage }
   }
   const reached = Math.min(MUSHAF_PAGES, Math.max(1, Math.round(change.reached)))
