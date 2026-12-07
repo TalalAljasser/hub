@@ -1,4 +1,5 @@
 import { liveQuery } from 'dexie'
+import { DEFAULT_APPLE_PAY, pullPayments, type ApplePayPrefs } from './applepay'
 import { syncBankIfDue } from './bank'
 import { SYNC_URL, db, newId } from '../db'
 import { addTaskFromText, findOrCreateList } from '../store'
@@ -165,6 +166,8 @@ async function tick(force = false) {
   try {
     const capture = await getPref<CapturePrefs>('capture', { on: false })
     if (capture.on) await pullInbox().catch((e) => console.warn('Inbox:', e))
+    const applePay = await getPref<ApplePayPrefs>('applepay', DEFAULT_APPLE_PAY)
+    if (applePay.on) await pullPayments().catch((e) => console.warn('Apple Pay:', e))
     await syncDueFeeds(force)
     await syncBankIfDue().catch((e) => console.warn('Bank link:', e))
   } finally {

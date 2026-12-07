@@ -12,7 +12,7 @@ It installs on iPhone and Mac as an app (a PWA) and keeps everything on the devi
 - **Faith**: prayer times, Qibla compass, morning and evening adhkar and a tasbih, a Quran reading tracker (daily goal, khatma, streak), and fasting (Ramadan suhoor/iftar and days, make-up fasts)
 - **School**: courses with weekly class times (they show in the calendar and get reminders), exams with countdowns, grades and GPA (4 or 5 scale), and a focus timer that notifies you when done. Moodle deadlines arrive as tasks through a calendar link
 - **Health**: habits with streaks, a workout log with your split (sets, reps, weights, last time's numbers), and Whoop recovery, sleep, strain and workouts. Whoop's API is read-only, so workouts are logged in Hub and matched to Whoop's
-- **Money**: quick add ("coffee 18"), spending by category and month, budgets, subscriptions with renewal reminders, a live Revolut link, and bank-statement CSV import. Edit, delete or "don't count" any transaction, one at a time or several at once
+- **Money**: quick add ("coffee 18"), spending by category and month, budgets, subscriptions with renewal reminders, Apple Pay auto-log (every Wallet card tap lands in Money), and bank-statement CSV import. Edit, delete or "don't count" any transaction, one at a time or several at once
 - **Life**: a journal with mood and "on this day", lists (grocery, packing, watch, read), people with birthdays and gift ideas, and renewals for ID, passport, licence, car insurance and service
 - **Reminders**: push notifications even with Hub closed: tasks, events, a morning summary, exams, renewals, expiring documents, birthdays, bedtime, and (per device) prayer times and suhoor in Ramadan. Times are set in **Settings → Reminder times**
 - **Siri**: "Hey Siri, add to Hub" through an Apple Shortcut and the Hub server (Settings → Siri)
@@ -78,7 +78,10 @@ The same Worker also:
 - **Whoop**: OAuth sign-in and reading recovery, sleep, cycles and workouts (Whoop API v2). Needs a Whoop
   developer app with redirect URL `https://<worker>/whoop/callback` and the secrets `WHOOP_CLIENT_ID` and
   `WHOOP_CLIENT_SECRET`; until then Hub shows "not set up yet".
-- **Bank link (Revolut)**: read-only open banking through Enable Banking. Needs a production Enable Banking
+- **Apple Pay auto-log**: an iPhone Shortcuts automation (trigger: Transaction) posts each tap as JSON
+  `{merchant, amount, card}` to a secret link `https://<worker>/pay/<token>`, made in Money → Import. The app
+  adds waiting payments to Money; a zero or missing amount is kept as "amount missing" to fill in.
+- **Bank link (Revolut EU accounts only)**: Enable Banking's free tier covers EEA banks, not the UK. Needs a production Enable Banking
   application (restricted mode, linked to your own accounts) with redirect URL `https://<worker>/bank/callback`
   and the secrets `EB_APP_ID` and `EB_PRIVATE_KEY` (the application's `.pem`). The app syncs booked transactions
   every 6 hours, skips top-ups, exchanges, pocket moves and anything already imported or typed in, and reminds

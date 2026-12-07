@@ -9,6 +9,7 @@
  * Only the Hub owner can register a device: the app proves it with its Dexie Cloud
  * sign-in token, and each device then gets its own key for later requests.
  */
+import { ackPayments, deletePayLink, getPayments, newPayLink, pay, payLinkStatus } from './applepay'
 import { bankCallback, bankDisconnect, bankStart, bankStatus, bankTransactions } from './bank'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
 import { HttpError, MINUTE, allowedOrigins, json, parseJson, readBody, sha256hex, type Env } from './util'
@@ -57,7 +58,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const cors = corsHeaders(req, env)
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
-    const path = new URL(req.url).pathname.replace(/\/devices\/[\w-]+/, '/devices/:id').replace(/\/capture\/.+/, '/capture/:token')
+    const path = new URL(req.url).pathname.replace(/\/devices\/[\w-]+/, '/devices/:id').replace(/\/capture\/.+/, '/capture/:token').replace(/\/pay\/.+/, '/pay/:token')
     try {
       const res = await route(req, env)
       console.log(req.method, path, res.status)
@@ -94,6 +95,8 @@ async function route(req: Request, env: Env): Promise<Response> {
 
   // "Hey Siri, add to Hub": an Apple Shortcut posts to the secret capture link.
   if ((m === 'POST' || m === 'GET') && parts[0] === 'capture' && parts.length === 2) return capture(req, env, parts[1])
+  // Apple Pay auto-log: an iPhone automation posts each card tap to the secret pay link.
+  if ((m === 'POST' || m === 'GET') && parts[0] === 'pay' && parts.length === 2) return pay(req, env, parts[1])
 
   // Whoop sends the browser back here after you connect.
   if (m === 'GET' && pathname === '/whoop/callback') return whoopCallback(req, env)
@@ -137,6 +140,13 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (m === 'POST' && pathname === '/whoop/start') return whoopStart(env, origin, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/whoop/summary') return whoopSummary(env)
   if (m === 'DELETE' && pathname === '/whoop') return whoopDisconnect(env)
+  if (pathname === '/pay-link') {
+    if (m === 'GET') return payLinkStatus(env)
+    if (m === 'POST') return newPayLink(env, origin)
+    if (m === 'DELETE') return deletePayLink(env)
+  }
+  if (m === 'GET' && pathname === '/payments') return getPayments(env)
+  if (m === 'POST' && pathname === '/payments/ack') return ackPayments(env, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/bank/status') return bankStatus(env)
   if (m === 'POST' && pathname === '/bank/start') return bankStart(env, origin, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/bank/transactions') return bankTransactions(req, env)

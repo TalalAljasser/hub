@@ -31,3 +31,4 @@ server/.dev.vars
 server/.vapid.json
 server/.vapid-private.json
 server/.wrangler
+server/.eb*

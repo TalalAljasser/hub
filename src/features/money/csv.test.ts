@@ -223,4 +223,12 @@ describe('preview', () => {
     const hits = matchTyped(rows, typed)
     expect([...hits]).toEqual([rows[0].id])
   })
+
+  it('also spots rows logged from Apple Pay', () => {
+    const paid: Expense[] = [
+      { id: 'pay-x', amount: 120.5, currency: 'SAR', category: 'Groceries', date: '2026-11-05', source: 'import', via: 'Mada', createdAt: 0, updatedAt: 0 },
+    ]
+    const hit = rows.find((r) => r.amount === 120.5 && r.currency === 'SAR')!
+    expect([...matchTyped(rows, paid)]).toEqual([hit.id])
+  })
 })

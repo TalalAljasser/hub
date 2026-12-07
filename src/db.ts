@@ -184,7 +184,7 @@ export interface Backup {
 
 // Secrets (lock, reminder device key, Siri link) never leave the device in a backup,
 // and things that only make sense right now (timers, caches) aren't restored.
-const PRIVATE_KEYS = new Set(['lock', 'push', 'push-once', 'capture-link', 'study-timer', 'workout-draft', 'whoop-cache', 'weather'])
+const PRIVATE_KEYS = new Set(['lock', 'push', 'push-once', 'capture-link', 'pay-link', 'study-timer', 'workout-draft', 'whoop-cache', 'weather'])
 
 export async function exportBackup(): Promise<Backup> {
   const all = await Promise.all(DATA_TABLES.map((t) => db.table(t).toArray()))

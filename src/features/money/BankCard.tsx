@@ -1,6 +1,6 @@
 import { format, formatDistanceStrict } from 'date-fns'
 import { AlertTriangle, Check, Landmark, Link2, Loader2, RefreshCw, Unlink } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Button, Card, cx } from '../../components/ui'
 import { daysLeft, useBank } from '../../lib/bank'
 import { useNow } from '../../lib/hooks'
@@ -14,15 +14,12 @@ const RESULT: Record<string, { text: string; ok?: boolean }> = {
   noaccounts: { text: 'No accounts were shared. Link again and tick your accounts.' },
 }
 
-const REGIONS = [
-  { value: 'GB', label: 'UK account' },
-  { value: 'LT', label: 'EU account' },
-]
+/** Enable Banking's free tier covers EU banks only, so this is Revolut's EU entity (Lithuania). */
+const COUNTRY = 'LT'
 
-/** Live Revolut link: connect, see when it last synced, sync now, unlink. */
+/** Live Revolut link (EU accounts): connect, see when it last synced, sync now, unlink. */
 export function BankCard({ result, onSeeSpending }: { result: string | null; onSeeSpending: () => void }) {
   const { state, available, busy, error, sync, connect, disconnect } = useBank()
-  const [region, setRegion] = useState('GB')
   const banner = result ? RESULT[result] : undefined
   const startedSync = useRef(false)
   const now = useNow(30_000).getTime()
@@ -63,7 +60,7 @@ export function BankCard({ result, onSeeSpending }: { result: string | null; onS
           <Landmark size={20} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{linked ? `${name} is linked` : state.expired ? `${name} link ended` : 'Link Revolut'}</p>
+          <p className="font-medium">{linked ? `${name} is linked` : state.expired ? `${name} link ended` : 'Link Revolut (EU account)'}</p>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {linked
               ? state.syncedAt
@@ -71,7 +68,7 @@ export function BankCard({ result, onSeeSpending }: { result: string | null; onS
                 : 'Not synced yet.'
               : state.expired
                 ? 'Banks ask you to re-approve every few months. Link again to keep it syncing.'
-                : 'New spending shows up here by itself. Read-only: Hub can’t move money.'}
+                : 'For Revolut EU accounts (IBAN starting LT). New spending shows up by itself. Read-only.'}
           </p>
         </div>
       </div>
@@ -112,7 +109,7 @@ export function BankCard({ result, onSeeSpending }: { result: string | null; onS
               {busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Sync now
             </Button>
             {left !== undefined && left <= 7 && (
-              <Button disabled={busy} onClick={() => void connect(state.country ?? region)}>
+              <Button disabled={busy} onClick={() => void connect(state.country ?? COUNTRY)}>
                 <Link2 size={16} /> Link again
               </Button>
             )}
@@ -129,14 +126,7 @@ export function BankCard({ result, onSeeSpending }: { result: string | null; onS
           </>
         ) : (
           <>
-            <select className="field w-auto" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Which Revolut account">
-              {REGIONS.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-            <Button variant="primary" disabled={busy || !state.configured || !navigator.onLine} onClick={() => void connect(region)}>
+            <Button variant="primary" disabled={busy || !state.configured || !navigator.onLine} onClick={() => void connect(COUNTRY)}>
               {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} {state.expired ? 'Link again' : 'Connect Revolut'}
             </Button>
           </>

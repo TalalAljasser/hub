@@ -467,7 +467,8 @@ export function dayNumber(key: string): number {
  * currency and amount, within a day. Each typed expense matches one row at most.
  */
 export function matchTyped(rows: ImportRow[], existing: Expense[]): Set<string> {
-  const typed = existing.filter((e) => e.source === 'manual')
+  // Typed in by hand, or logged from an Apple Pay tap.
+  const typed = existing.filter((e) => e.source === 'manual' || e.id.startsWith('pay-'))
   const used = new Set<string>()
   const matched = new Set<string>()
   for (const r of rows) {

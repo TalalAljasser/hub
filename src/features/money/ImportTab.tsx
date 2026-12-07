@@ -3,8 +3,10 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, FileSpreadsheet, Upload } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Card, Field, Toggle, cx } from '../../components/ui'
+import { DEFAULT_BANK, BANK_KEY, type BankState } from '../../lib/bank'
 import { fromKey, toKey } from '../../lib/dates'
-import type { MoneyPrefs } from '../../lib/prefs'
+import { usePref, type MoneyPrefs } from '../../lib/prefs'
+import { ApplePayCard } from './ApplePayCard'
 import { BankCard } from './BankCard'
 import { monthOf } from './calc'
 import {
@@ -50,6 +52,9 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ count: number; month: string } | null>(null)
   const input = useRef<HTMLInputElement>(null)
+  const [bank] = usePref<BankState>(BANK_KEY, DEFAULT_BANK)
+  const [showBank, setShowBank] = useState(false)
+  const bankVisible = showBank || !!bankResult || bank.connected || !!bank.expired
 
   async function pick(f: File | undefined) {
     if (!f) return
@@ -107,7 +112,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
 
   return (
     <div className="space-y-4">
-      <BankCard result={bankResult} onSeeSpending={() => onDone(monthOf(new Date()))} />
+      <ApplePayCard onSeeSpending={() => onDone(monthOf(new Date()))} />
 
       <Card>
         <div className="flex flex-col items-center gap-3 py-3 text-center">
@@ -211,10 +216,10 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
           {typed.size > 0 && (
             <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
               <Row
-                title={`Skip ${typed.size} you already added by hand`}
-                hint="Same amount within a day of something you typed in."
+                title={`Skip ${typed.size} already in Hub`}
+                hint="Same amount within a day of something you typed in or paid with Apple Pay."
               >
-                <Toggle checked={skipTyped} onChange={setSkipTyped} label="Skip ones you already added by hand" />
+                <Toggle checked={skipTyped} onChange={setSkipTyped} label="Skip ones already in Hub" />
               </Row>
             </div>
           )}
@@ -223,7 +228,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
             <>
               <ul className="-mx-2 mt-3 border-t border-slate-100 pt-2 dark:border-slate-800">
                 {(showAll ? result.rows : result.rows.slice(0, 12)).map((r) => (
-                  <PreviewRow key={r.id} r={r} note={already?.has(r.id) ? 'Already imported' : skipTyped && typed.has(r.id) ? 'Added by hand' : ''} />
+                  <PreviewRow key={r.id} r={r} note={already?.has(r.id) ? 'Already imported' : skipTyped && typed.has(r.id) ? 'Already in Hub' : ''} />
                 ))}
               </ul>
               {result.rows.length > 12 && (
@@ -243,6 +248,13 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
             Categories are guessed from the description; you can change them in Spending.
           </p>
         </Card>
+      )}
+      {bankVisible ? (
+        <BankCard result={bankResult} onSeeSpending={() => onDone(monthOf(new Date()))} />
+      ) : (
+        <button className="w-full text-center text-xs text-slate-500 underline-offset-2 hover:underline dark:text-slate-400" onClick={() => setShowBank(true)}>
+          Have a Revolut EU account (IBAN starting LT)? Link it directly
+        </button>
       )}
     </div>
   )
