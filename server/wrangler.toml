@@ -10,7 +10,7 @@ crons = ["* * * * *"]
 
 [[kv_namespaces]]
 binding = "HUB"
-id = "local"
+id = "2d4fde2bc3244d1f8080c55d835d23c6"
 
 [vars]
 DEXIE_URL = "https://zhiam2td0.dexie.cloud"
