@@ -27,6 +27,14 @@ export function todayKey(now: Date = new Date()): string {
   return toKey(now)
 }
 
+/** A day ('yyyy-MM-dd') or a full time ('2026-12-07T06:12:00Z') -> the local day it falls on; null if it isn't a date. */
+export function dayKeyOf(value: string | undefined): string | null {
+  if (!value) return null
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return isValid(fromKey(value)) ? value : null
+  const d = new Date(value)
+  return isValid(d) ? toKey(d) : null
+}
+
 export function toTime(d: Date): string {
   return format(d, 'HH:mm')
 }
@@ -61,6 +69,8 @@ export function formatClock(d: Date): string {
 /** Short, friendly label for a due date: Today, Tomorrow, Fri, Dec 12 */
 export function relativeDay(key: string, now: Date = new Date()): string {
   const d = fromKey(key)
+  // A bad date shouldn't take the screen down with it.
+  if (!isValid(d)) return ''
   const diff = differenceInCalendarDays(d, now)
   if (diff === 0) return 'Today'
   if (diff === 1) return 'Tomorrow'

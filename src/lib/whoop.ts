@@ -25,6 +25,7 @@ export interface WhoopSummary {
   connected: boolean
   /** false: the server doesn't have Whoop app keys yet. */
   configured: boolean
+  /** `date` fields are ISO times from Whoop (use dayKeyOf for the day). */
   recovery?: { score: number; hrv: number; rhr: number; spo2?: number; skinTemp?: number; date: string }
   sleep?: { performance?: number; hours: number; efficiency?: number; needHours?: number; date: string }
   /** Today's (current cycle's) strain */

@@ -5,6 +5,7 @@ import { startConnections } from './lib/connect'
 import { startReminderSync } from './lib/push'
 import './index.css'
 import App from './App.tsx'
+import { AppCrashed, ErrorBoundary } from './components/ErrorBoundary'
 
 // Cache the app for offline use, and switch to a new version as soon as one is downloaded.
 registerSW({ immediate: true })
@@ -15,6 +16,8 @@ startConnections()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary fallback={(error) => <AppCrashed error={error} />}>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 )

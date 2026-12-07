@@ -1,7 +1,7 @@
 import { Activity, BedDouble, Flame, HeartPulse, Link2, Moon, RefreshCw, ServerOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button, Card, Field, IconButton, Segmented, Toggle, cx } from '../../components/ui'
-import { formatClock, formatTime, relativeDay, todayKey } from '../../lib/dates'
+import { dayKeyOf, formatClock, formatTime, relativeDay, todayKey } from '../../lib/dates'
 import { useNow, useOnline, type Go } from '../../lib/hooks'
 import { DEFAULT_REMINDER_PREFS, usePref, type ReminderPrefs } from '../../lib/prefs'
 import { connectWhoop, disconnectWhoop, useWhoop, type WhoopSummary } from '../../lib/whoop'
@@ -130,10 +130,11 @@ function updatedLabel(ms: number): string {
   return `Updated ${day}${formatClock(d)}`
 }
 
-/** A day label for Whoop's dates when they aren't today. */
+/** A day label for Whoop's dates (full times from the server) when they aren't today. */
 function fromDay(date: string | undefined): string | null {
-  if (!date || date === todayKey()) return null
-  return `From ${relativeDay(date).toLowerCase()}`
+  const day = dayKeyOf(date)
+  if (!day || day === todayKey()) return null
+  return `From ${relativeDay(day).toLowerCase()}`
 }
 
 function Notice({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { requestPersistentStorage } from './db'
+import { ErrorBoundary, SectionCrashed } from './components/ErrorBoundary'
 import { LockScreen } from './components/LockScreen'
 import { Panel } from './components/Panel'
 import { SearchOverlay } from './components/Search'
@@ -96,14 +97,21 @@ export default function App() {
       break
   }
 
+  const title = loc.route === 'home' ? '' : SECTION_BY_ROUTE[loc.route].title
+
   return (
     <>
       <div inert={loc.route !== "home"}>
         <HubPage go={go} lockEnabled={lock.enabled} onLock={lockNow} onSearch={() => setSearching(true)} />
       </div>
       {loc.route !== 'home' && (
-        <Panel title={SECTION_BY_ROUTE[loc.route].title} onClose={close}>
-          {section}
+        <Panel title={title} onClose={close}>
+          <ErrorBoundary
+            key={`${loc.route}:${loc.params.get('tab') ?? ''}`}
+            fallback={(error, retry) => <SectionCrashed name={title} error={error} retry={retry} onClose={close} />}
+          >
+            {section}
+          </ErrorBoundary>
         </Panel>
       )}
       <SearchOverlay open={searching} onClose={() => setSearching(false)} go={go} />
