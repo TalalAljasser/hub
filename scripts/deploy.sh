@@ -2,6 +2,10 @@
 # Builds Hub for https://talalaljasser.github.io/hub/ and publishes it to the gh-pages branch.
 set -e
 cd "$(dirname "$0")/.."
+if [ -f .env.local ]; then
+  echo "Remove .env.local first: it points the app at local test servers." >&2
+  exit 1
+fi
 REMOTE="$(git remote get-url origin)"
 NAME="$(git config user.name)"
 EMAIL="$(git config user.email)"

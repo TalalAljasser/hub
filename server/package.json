@@ -1,0 +1,15 @@
+{
+  "name": "hub-push",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Sends Hub's reminders as web push notifications (Cloudflare Worker).",
+  "scripts": {
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "vapid": "node scripts/vapid.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

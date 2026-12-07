@@ -1,0 +1,19 @@
+# Hub reminders: sends web push notifications for tasks, events and prayer times.
+# Deploy with: npx wrangler deploy   (secrets: VAPID_PRIVATE_JWK, OWNER_SUB_SHA256)
+name = "hub-push"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "HUB"
+id = "local"
+
+[vars]
+DEXIE_URL = "https://zhiam2td0.dexie.cloud"
+ALLOWED_ORIGINS = "https://talalaljasser.github.io,http://localhost:4173,http://localhost:5173"
+VAPID_SUBJECT = "https://talalaljasser.github.io/hub/"
+VAPID_PUBLIC_KEY = "BOVZ10pZvaCGsV7bhrMLQrtzosCp59C4jEawG7dwH2nORTXiNzv8PN4ll-qIO87lGefDeu-a3eUKVB0-CIxB1n4"

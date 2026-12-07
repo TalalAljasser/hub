@@ -10,6 +10,7 @@ It installs on iPhone and Mac as an app (a PWA) and keeps everything on the devi
 - **Calendar**: month grid and day view, repeating events (e.g. weekly classes), Hijri dates, and prayer times for each day
 - **Ideas**: quick capture, #tags, pin, star, search, archive, and "make it a task"
 - **Prayer**: today's and tomorrow's times with a countdown to the next one
+- **Reminders**: push notifications, even with Hub closed: when a task with a time is due, 10 minutes before events, a summary of the day at 8:00, and (per device) each prayer time
 - **Settings**: four colour themes (Clean, Warm, Forest, Bold) each with light and dark, prayer location and method (calculated on the device, so it works offline), app lock (PIN plus Face ID / Touch ID), backup export and restore, and storage protection
 - **Offline**: the whole app is cached; data lives in IndexedDB; new versions install on their own
 
@@ -44,9 +45,26 @@ The admin key is in `dexie-cloud.key` (git-ignored; keep it private). Allowed ad
 `https://talalaljasser.github.io`, `http://localhost:4173`, `http://localhost:5173`
 (add more with `npx dexie-cloud whitelist <origin>`).
 
+## Reminders
+
+Notifications come from a small Cloudflare Worker in `server/` (free plan). The app works out the next
+two weeks of reminders and uploads them; a cron trigger sends whatever is due each minute through Apple's
+or Google's push service. Any signed-in device keeps the list current, so a task added on the laptop still
+rings on the phone. Prayer reminders are worked out on, and sent to, each device separately.
+
+- Turn them on from **Settings → Reminders** (on iPhone, from the Home Screen app; needs iOS 16.4+).
+- Only you can register a device: the app proves it with its Dexie Cloud sign-in token.
+- Server setup (once): `cd server && npm install`, `npx wrangler login`, create the KV namespace
+  (`npx wrangler kv namespace create HUB`, put its id in `wrangler.toml`), then set the secrets
+  `VAPID_PRIVATE_JWK` (from `npm run vapid`, kept in the git-ignored `.vapid.json`) and
+  `OWNER_SUB_SHA256` (SHA-256 hex of your Dexie Cloud user id), and run `npx wrangler deploy`.
+  Put the Worker's address in `.env` as `VITE_PUSH_URL` and publish the app.
+- Tests: `npm test` covers the schedule and the push encryption. To run the app's reminder code against a
+  local server, see `server/test/app.integration.test.ts`.
+
 ## Known limits
 
-- No push reminders yet. iPhone web apps need a server to send notifications.
+- Reminder times are fixed for now (8:00 summary, 10 minutes before events).
 - The lock is a privacy screen; it doesn't encrypt the data on the device.
 
 ## Code map
@@ -60,3 +78,5 @@ The admin key is in `dexie-cloud.key` (git-ignored; keep it private). Allowed ad
 - `src/pages/Hub.tsx`: the home screen; `src/components/Panel.tsx` opens sections over it
 - `src/pages/*`: Tasks, Calendar, Ideas, Prayer, Settings
 - `src/lib/palette.ts` + `src/index.css`: colour themes
+- `src/lib/reminders.ts`: what to remind about and when; `src/lib/push.ts`: turning reminders on and keeping the server's list current; `public/push-sw.js`: shows notifications
+- `server/`: the reminder server (Cloudflare Worker); `server/src/webpush.ts` does Web Push encryption and VAPID with WebCrypto

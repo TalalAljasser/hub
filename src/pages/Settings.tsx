@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bell,
   Cloud,
   CloudOff,
   RefreshCw,
@@ -25,7 +26,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SYNC_URL, db, exportBackup, importBackup, requestPersistentStorage } from '../db'
 import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
-import { useSetting, type Theme } from '../lib/hooks'
+import { useOnline, useSetting, type Theme } from '../lib/hooks'
 import { PALETTES, type PaletteId } from '../lib/palette'
 import {
   DEFAULT_LOCK,
@@ -36,7 +37,20 @@ import {
   registerBiometric,
   type LockConfig,
 } from '../lib/lock'
-import { DEFAULT_PRAYER, METHODS, prayerTimesFor, type MethodKey, type PrayerSettings } from '../lib/prayer'
+import { DEFAULT_PRAYER, METHODS, hasLocation, prayerTimesFor, type MethodKey, type PrayerSettings } from '../lib/prayer'
+import {
+  DEFAULT_PUSH,
+  PUSH_CONFIGURED,
+  deviceName,
+  listDevices,
+  pushSupport,
+  sendTest,
+  setPrayerReminders,
+  turnOff,
+  turnOn,
+  type DeviceInfo,
+  type PushState,
+} from '../lib/push'
 
 export function SettingsPage({
   theme,
@@ -90,6 +104,7 @@ export function SettingsPage({
           </div>
         </Card>
         {SYNC_URL && <SyncCard />}
+        {PUSH_CONFIGURED && <RemindersCard />}
         <PrayerSettingsCard />
         <LockSettingsCard />
         <DataCard />
@@ -199,6 +214,102 @@ function SyncCard() {
   )
 }
 
+/* ---------- Reminders ---------- */
+
+function RemindersCard() {
+  const user = useObservable(db.cloud.currentUser)
+  const [st] = useSetting<PushState>('push', DEFAULT_PUSH)
+  const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+  const online = useOnline()
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null)
+  const [devices, setDevices] = useState<DeviceInfo[]>([])
+  const support = pushSupport()
+  const blocked = support === 'ok' && Notification.permission === 'denied'
+  const signedIn = !!user?.isLoggedIn
+  const located = hasLocation(prayer)
+
+  useEffect(() => {
+    if (!signedIn || !online || !st.deviceId) return
+    let live = true
+    listDevices()
+      .then((d) => live && setDevices(d))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [signedIn, online, st.deviceId, st.on, st.prayers])
+
+  // Called straight from the tap, so the iPhone shows its "Allow notifications" prompt.
+  function run(fn: () => Promise<void>, done: string) {
+    setBusy(true)
+    setMsg(null)
+    fn()
+      .then(() => setMsg({ text: done }))
+      .catch((e: unknown) => setMsg({ text: e instanceof Error ? e.message : 'Something went wrong.', error: true }))
+      .finally(() => setBusy(false))
+  }
+
+  const others = devices.filter((d) => d.subscribed && !d.me).map((d) => d.name)
+  const note = (text: string) => <p className="text-sm text-slate-500 dark:text-slate-400">{text}</p>
+
+  return (
+    <Card title="Reminders" icon={<Bell size={16} className="text-rose-500" />}>
+      <div className="space-y-3">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          A notification when a task is due, 10 minutes before events, and a summary of your day at 8:00, even when Hub is closed.
+        </p>
+        {!signedIn
+          ? note('Sign in to sync above first. Reminders use it so a task you add on one device can remind you on the other.')
+          : support === 'install'
+            ? note('On iPhone, reminders work in the Home Screen app: open Hub from your Home Screen and turn them on there.')
+            : support === 'unsupported'
+              ? note('This browser can’t show notifications. Use the installed app on your iPhone or Mac.')
+              : blocked
+                ? note('Notifications are blocked for Hub. On iPhone: Settings → Notifications → Hub. On Mac: System Settings → Notifications.')
+                : !st.on
+                  ? (
+                    <Button variant="primary" size="sm" disabled={busy || !online} onClick={() => run(turnOn, 'Reminders are on. A test notification is on its way.')}>
+                      <Bell size={14} /> Turn on reminders
+                    </Button>
+                  )
+                  : (
+                    <>
+                      <Row
+                        title="Reminders on this device"
+                        desc={`Notifications come to this ${deviceName()}.`}
+                        control={<Toggle label="Reminders on this device" checked disabled={busy || !online} onChange={(on) => !on && run(turnOff, 'Reminders are off on this device.')} />}
+                      />
+                      <Row
+                        title="Prayer times"
+                        desc={located ? `A reminder at each prayer${prayer.place ? ` in ${prayer.place}` : ''}.` : 'Set your location under Prayer times first.'}
+                        control={
+                          <Toggle
+                            label="Prayer time reminders"
+                            checked={st.prayers && located}
+                            disabled={busy || !online || !located}
+                            onChange={(on) => run(() => setPrayerReminders(on), on ? 'Prayer reminders are on.' : 'Prayer reminders are off.')}
+                          />
+                        }
+                      />
+                      <Button size="sm" disabled={busy || !online} onClick={() => run(sendTest, 'Test sent. It should arrive in a few seconds.')}>
+                        Send a test
+                      </Button>
+                    </>
+                  )}
+        {signedIn && !online && note('You’re offline. Turning reminders on or off needs a connection.')}
+        {msg && <p className={cx('text-sm', msg.error ? 'text-rose-600 dark:text-rose-400' : 'text-accent-700 dark:text-accent-400')}>{msg.text}</p>}
+        {(others.length > 0 || st.scheduleAt) && (
+          <p className="text-xs text-slate-400">
+            {others.length > 0 && <>Also on: {others.join(', ')}. </>}
+            {st.scheduleAt && <>Planned two weeks ahead, updated {formatClock(new Date(st.scheduleAt))}.</>}
+          </p>
+        )}
+      </div>
+    </Card>
+  )
+}
+
 /* ---------- Prayer ---------- */
 
 function PrayerSettingsCard() {
@@ -249,7 +360,7 @@ function PrayerSettingsCard() {
             <NumberInput value={s.lng} onChange={(lng) => setS({ lng })} placeholder="e.g. 46.6753" />
           </Field>
         </div>
-        <Field label="Place name (shown on Today)">
+        <Field label="Place name (shown on the hub)">
           <TextInput value={s.place ?? ''} onSave={(place) => setS({ place })} placeholder="e.g. Riyadh" />
         </Field>
         <Field label="Calculation method">
@@ -574,7 +685,7 @@ function ConnectionsCard() {
     [<BookOpen key="i" size={16} />, 'Moodle', 'Assignments and due dates become tasks; grades and announcements.'],
     [<Mail key="i" size={16} />, 'Outlook (school) & Gmail', 'One inbox, email-to-task, offline outbox.'],
     [<CalendarDays key="i" size={16} />, 'Google & Outlook calendars', 'Your existing calendars, two-way.'],
-    [<Activity key="i" size={16} />, 'Whoop', 'Recovery, sleep and strain on Today.'],
+    [<Activity key="i" size={16} />, 'Whoop', 'Recovery, sleep and strain on the hub.'],
     [<Music key="i" size={16} />, 'YouTube Music', 'Playlist buttons for study, gym and focus.'],
   ]
   return (
@@ -613,7 +724,7 @@ function InstallCard() {
           </li>
         </ul>
       )}
-      <p className="mt-3 text-xs text-slate-400">Hub v0.2.0 · works offline</p>
+      <p className="mt-3 text-xs text-slate-400">Hub v0.3.0 · works offline</p>
     </Card>
   )
 }

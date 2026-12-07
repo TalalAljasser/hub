@@ -1,0 +1,301 @@
+import { liveQuery } from 'dexie'
+import type { UserLogin } from 'dexie-cloud-addon'
+import { SYNC_URL, db, getSetting, setSetting } from '../db'
+import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from './prayer'
+import { toKey } from './dates'
+import { buildPrayerSchedule, buildSchedule, fingerprint } from './reminders'
+
+/**
+ * Push reminders. The app works out the next two weeks of reminders and uploads them
+ * to the reminder server (server/), which sends each one as a notification when it's
+ * due, even with the app closed. Any signed-in device keeps the list up to date, so a
+ * task added on the laptop still reminds you on the phone.
+ */
+
+export const PUSH_URL = (import.meta.env.VITE_PUSH_URL as string | undefined)?.replace(/\/+$/, '') || undefined
+const VAPID_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) || undefined
+export const PUSH_CONFIGURED = !!(PUSH_URL && VAPID_KEY && SYNC_URL)
+
+export interface PushState {
+  /** This device's id and key with the reminder server. */
+  deviceId?: string
+  deviceKey?: string
+  /** Notifications are on for this device. */
+  on: boolean
+  /** ...including the five prayer times. */
+  prayers: boolean
+  endpoint?: string
+  dataHash?: string
+  scheduleAt?: number
+  prayerHash?: string
+  prayerAt?: number
+}
+
+export const DEFAULT_PUSH: PushState = { on: false, prayers: true }
+
+export interface DeviceInfo {
+  id: string
+  name: string
+  subscribed: boolean
+  prayers: boolean
+  me: boolean
+}
+
+const KEY = 'push'
+const HOUR = 3_600_000
+
+export class PushError extends Error {}
+
+class ApiError extends PushError {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+/** 'install': iPhone/iPad Safari, where notifications only work in the Home Screen app. */
+export function pushSupport(): 'ok' | 'install' | 'unsupported' {
+  if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'ok'
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone
+  return ios && !standalone ? 'install' : 'unsupported'
+}
+
+export function deviceName(): string {
+  const ua = navigator.userAgent
+  if (/iPhone/.test(ua)) return 'iPhone'
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad'
+  if (/Macintosh/.test(ua)) return 'Mac'
+  if (/Android/.test(ua)) return 'Android'
+  if (/Windows/.test(ua)) return 'Windows PC'
+  return 'Device'
+}
+
+async function load(): Promise<PushState> {
+  return { ...DEFAULT_PUSH, ...(await getSetting<Partial<PushState>>(KEY, {})) }
+}
+
+async function save(patch: Partial<PushState>): Promise<PushState> {
+  return db.transaction('rw', db.kv, async () => {
+    const next = { ...(await load()), ...patch }
+    await setSetting(KEY, next)
+    return next
+  })
+}
+
+async function api<T>(path: string, auth: string, method = 'GET', body?: unknown): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(PUSH_URL + path, {
+      method,
+      headers: { Authorization: auth, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    })
+  } catch {
+    throw new PushError('Couldn’t reach the reminder server. Check your connection.')
+  }
+  const data = (await res.json().catch(() => ({}))) as { error?: string }
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `Reminder server error (${res.status})`)
+  return data as T
+}
+
+/** Calls the server as this device; forgets the device if the server no longer knows it. */
+async function deviceApi<T>(st: PushState, path: string, method = 'GET', body?: unknown): Promise<T> {
+  try {
+    return await api<T>(path.replace(':id', st.deviceId!), `Device ${st.deviceId}.${st.deviceKey}`, method, body)
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+    throw e
+  }
+}
+
+/** A current Dexie Cloud sign-in token, which proves to the server that this is you. */
+async function signInToken(): Promise<string> {
+  const fresh = (u?: Partial<UserLogin>) =>
+    !!u?.isLoggedIn && !!u.accessToken && (!u.accessTokenExpiration || new Date(u.accessTokenExpiration).getTime() > Date.now() + 60_000)
+  let user: Partial<UserLogin> | undefined = db.cloud.currentUser.value
+  if (!user?.isLoggedIn) throw new PushError('Sign in to sync first (Settings → Sync).')
+  if (!fresh(user)) {
+    // Syncing renews the sign-in token.
+    await db.cloud.sync({ wait: true, purpose: 'pull' })
+    const logins = (await db.table('$logins').toArray()) as UserLogin[]
+    user = logins.find((l) => l.isLoggedIn) ?? db.cloud.currentUser.value
+  }
+  if (!fresh(user)) throw new PushError('Couldn’t confirm your sign-in. Check your connection and try again.')
+  return user!.accessToken!
+}
+
+async function ensureDevice(st: PushState): Promise<PushState> {
+  if (st.deviceId && st.deviceKey) return st
+  const { id, key } = await api<{ id: string; key: string }>('/devices', `Bearer ${await signInToken()}`, 'POST', { name: deviceName() })
+  return save({ deviceId: id, deviceKey: key, dataHash: undefined, prayerHash: undefined })
+}
+
+function vapidBytes(): Uint8Array<ArrayBuffer> {
+  const b64 = VAPID_KEY!.replace(/-/g, '+').replace(/_/g, '/')
+  const bin = atob(b64 + '==='.slice((b64.length + 3) % 4))
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0))
+}
+
+async function registration(): Promise<ServiceWorkerRegistration> {
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 8000))])
+  if (!reg) throw new PushError('Hub’s offline helper isn’t running yet. Reload the app and try again.')
+  return reg
+}
+
+async function currentSubscription(): Promise<PushSubscription | null> {
+  const reg = await navigator.serviceWorker?.getRegistration()
+  return (await reg?.pushManager.getSubscription()) ?? null
+}
+
+/* ---------- What the Settings screen calls ---------- */
+
+/** Must be called straight from a tap: iPhone only asks for permission in response to one. */
+export async function turnOn(): Promise<void> {
+  if (!PUSH_CONFIGURED) throw new PushError('Reminders aren’t set up in this version of Hub.')
+  const permission = await Notification.requestPermission()
+  if (permission !== 'granted') {
+    throw new PushError(permission === 'denied' ? 'Notifications are blocked for Hub. Allow them in your device’s settings, then try again.' : 'Notifications weren’t allowed.')
+  }
+  const reg = await registration()
+  const key = vapidBytes()
+  let sub = await reg.pushManager.getSubscription()
+  const oldKey = sub?.options.applicationServerKey
+  if (sub && (!oldKey || new Uint8Array(oldKey).join() !== key.join())) {
+    await sub.unsubscribe()
+    sub = null
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+
+  const st = await ensureDevice(await load())
+  await deviceApi(st, '/devices/:id', 'PUT', { sub: sub.toJSON(), name: deviceName() })
+  const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+  await save({ on: true, prayers: hasLocation(prayer), endpoint: sub.endpoint, prayerHash: undefined })
+  await uploadReminders(true)
+  await sendTest()
+}
+
+export async function turnOff(): Promise<void> {
+  const sub = await currentSubscription()
+  await sub?.unsubscribe().catch(() => false)
+  const st = await load()
+  await save({ on: false, endpoint: undefined, prayerHash: undefined })
+  if (st.deviceId) await deviceApi(st, '/devices/:id', 'PUT', { sub: null, prayers: null })
+}
+
+export async function setPrayerReminders(on: boolean): Promise<void> {
+  await save({ prayers: on })
+  await uploadReminders(true)
+}
+
+export async function sendTest(): Promise<void> {
+  const st = await load()
+  if (!st.deviceId || !st.on) throw new PushError('Reminders are off on this device.')
+  const res = await deviceApi<{ ok: boolean; status: number; error?: string }>(st, '/devices/:id/test', 'POST')
+  if (!res.ok) throw new PushError(`The notification service refused the test (${res.status}). Try turning reminders off and on again.`)
+}
+
+export async function listDevices(): Promise<DeviceInfo[]> {
+  const st = await load()
+  if (!st.deviceId) return []
+  return deviceApi<DeviceInfo[]>(st, '/devices')
+}
+
+/* ---------- Keeping the server's list up to date ---------- */
+
+/**
+ * Uploads this device's view of what's coming up, if it changed (or every few hours,
+ * so the two-week window keeps moving). Only runs once this device is fully synced,
+ * so it never replaces a newer list with an older one.
+ */
+export async function uploadReminders(force = false): Promise<void> {
+  if (!PUSH_CONFIGURED || !navigator.onLine) return
+  if (!db.cloud.currentUser.value?.isLoggedIn) return
+  if (!force && db.cloud.syncState.value?.phase !== 'in-sync') return
+
+  let st = await load()
+  if (!st.deviceId) {
+    // Nobody has turned reminders on yet: nothing to upload.
+    const status = await fetch(`${PUSH_URL}/status`).then((r) => r.json() as Promise<{ active?: boolean }>)
+    if (!status.active) return
+    st = await ensureDevice(st)
+  }
+
+  if (st.on) {
+    // The browser can replace or drop a subscription; keep the server in step.
+    const sub = await currentSubscription()
+    if (!sub) {
+      st = await save({ on: false, endpoint: undefined })
+      await deviceApi(st, '/devices/:id', 'PUT', { sub: null, prayers: null })
+    } else if (sub.endpoint !== st.endpoint) {
+      await deviceApi(st, '/devices/:id', 'PUT', { sub: sub.toJSON() })
+      st = await save({ endpoint: sub.endpoint })
+    }
+  }
+
+  const stale = (t?: number) => !t || Date.now() - t > 6 * HOUR
+  const day = toKey(new Date())
+
+  const [tasks, events, lists] = await Promise.all([db.tasks.where('done').equals(0).toArray(), db.events.toArray(), db.lists.toArray()])
+  const dataHash = fingerprint([day, tasks, events, lists])
+  if (force || dataHash !== st.dataHash || stale(st.scheduleAt)) {
+    await deviceApi(st, '/schedule', 'PUT', { items: buildSchedule({ tasks, events, lists }) })
+    st = await save({ dataHash, scheduleAt: Date.now() })
+  }
+
+  if (st.on) {
+    const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+    const want = st.prayers && hasLocation(prayer)
+    const prayerHash = fingerprint([day, want, prayer])
+    if (force || prayerHash !== st.prayerHash || (want && stale(st.prayerAt))) {
+      await deviceApi(st, '/devices/:id', 'PUT', { prayers: want ? buildPrayerSchedule(prayer) : null })
+      await save({ prayerHash, prayerAt: Date.now() })
+    }
+  }
+}
+
+let running: Promise<void> | null = null
+let again = false
+let timer: ReturnType<typeof setTimeout> | undefined
+
+function runSoon(delay = 2000) {
+  clearTimeout(timer)
+  timer = setTimeout(() => {
+    if (running) {
+      again = true
+      return
+    }
+    running = uploadReminders()
+      .catch((e) => console.warn('Reminders:', e))
+      .finally(() => {
+        running = null
+        if (again) {
+          again = false
+          runSoon(0)
+        }
+      })
+  }, delay)
+}
+
+/** Keeps reminders current in the background whenever data, sync or the day changes. */
+export function startReminderSync(): void {
+  if (!PUSH_CONFIGURED) return
+  liveQuery(() => Promise.all([db.tasks.toArray(), db.events.toArray(), db.lists.toArray(), db.kv.get('prayer')])).subscribe({
+    next: () => runSoon(),
+    error: (e) => console.warn('Reminders:', e),
+  })
+  db.cloud.syncState.subscribe((s) => {
+    if (s.phase === 'in-sync') runSoon()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') runSoon(500)
+  })
+  addEventListener('online', () => runSoon())
+  setInterval(() => runSoon(0), HOUR / 2)
+
+  // Tapping a notification while Hub is open: go to what it's about.
+  navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<{ type?: string; url?: string }>) => {
+    if (e.data?.type === 'hub-open' && typeof e.data.url === 'string' && e.data.url.startsWith('#')) location.hash = e.data.url
+  })
+}

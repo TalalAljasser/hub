@@ -25,3 +25,9 @@ dist-ssr
 
 # Dexie Cloud admin credentials (secret, never commit)
 dexie-cloud.key
+
+# Reminder server secrets and local state
+server/.dev.vars
+server/.vapid.json
+server/.vapid-private.json
+server/.wrangler

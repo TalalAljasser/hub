@@ -41,6 +41,8 @@ export default defineConfig({
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
+        // Push notifications (reminders) are handled here.
+        importScripts: ['push-sw.js'],
       },
     }),
   ],
