@@ -6,7 +6,8 @@ import { db } from '../db'
 import { QuickAddEvent } from '../components/events'
 import { QuickAddTask } from '../components/tasks'
 import { Segmented } from '../components/ui'
-import { EditHubSheet, SectionPreview, useHubLayout } from '../hubTiles'
+import { MusicStrip, WeatherChip } from '../features/connect/tiles'
+import { EditHubSheet, TileBoundary, useHubLayout } from '../hubTiles'
 import { eventsOn, hijriDate, todayKey } from '../lib/dates'
 import { useNow, useOnline, type Go } from '../lib/hooks'
 import type { CalEvent, Task } from '../types'
@@ -30,7 +31,7 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
 
   const tasks = useLiveQuery(() => db.tasks.where('done').equals(0).toArray(), []) ?? NO_TASKS
   const events = useLiveQuery(() => db.events.toArray(), []) ?? NO_EVENTS
-  const [sections, layout] = useHubLayout()
+  const [squares, layout] = useHubLayout()
   const [editing, setEditing] = useState(false)
 
   const dueToday = tasks.filter((t) => t.due && t.due <= today).length
@@ -45,6 +46,9 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
           </p>
           <div className="-mr-2 flex items-center gap-1">
             {!online && <OfflineBadge />}
+            <span className="mr-1">
+              <WeatherChip />
+            </span>
             <HeaderButton label="Search (⌘K)" onClick={onSearch}>
               <Search size={18} />
             </HeaderButton>
@@ -69,12 +73,17 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
         </div>
       </header>
 
-      <div className="mt-4 md:mt-6 md:columns-2 md:gap-4">
-        {sections
-          .filter((sec) => !layout.hidden.includes(sec.id))
-          .map((sec) => (
-            <SectionPreview key={sec.id} section={sec} hidden={layout.hidden} go={go} now={now} />
+      <div className="mt-4 grid grid-cols-2 gap-3 md:mt-6 md:grid-cols-4 md:gap-4">
+        {squares
+          .filter((sq) => !layout.hidden.includes(sq.id))
+          .map(({ id, Component: Sq }) => (
+            <TileBoundary key={id}>
+              <Sq go={go} now={now} />
+            </TileBoundary>
           ))}
+      </div>
+      <div className="mt-4">
+        <MusicStrip />
       </div>
       <div className="flex justify-center pt-6 pb-10">
         <button

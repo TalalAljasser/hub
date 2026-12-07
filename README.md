@@ -5,7 +5,7 @@ It installs on iPhone and Mac as an app (a PWA) and keeps everything on the devi
 
 ## What's in it
 
-- **Hub**: one home screen of live section previews; tap a section's name to open it (Settings is the gear at the top). Faith (next prayer, Quran, Ramadan in Ramadan), Calendar (up next, weather, the week), Tasks, School (next exam, study timer), Health (habits, workout, Whoop recovery), Money (this month and the latest payments), Life (coming up, journal mood, music) and Ideas. Choose and order them with **Edit hub** at the bottom (per device). Your location sets itself on first run (from your internet connection; change it in Settings). Quick add at the top; **search everything** with the magnifier or ⌘K; the app icon shows how many tasks are due
+- **Hub**: one home screen, a grid of section squares (two across on a phone, four on a laptop), each a live glimpse; tap one to open it (Settings is the gear at the top, today's weather beside it). Faith (next prayer, Quran, iftar in Ramadan), Calendar (next event, the week), Tasks (tick them off right there), School (study timer or next exam), Health (habit rings you can tap, Whoop recovery), Money (this month and the latest payment), Life (coming up, today's mood) and Ideas. Music playlists show as buttons under the grid. Choose and order the squares with **Edit hub** at the bottom (per device). Your location sets itself on first run (from your internet connection; change it in Settings). Quick add at the top; **search everything** with the magnifier or ⌘K; the app icon shows how many tasks are due
 - **Tasks**: natural-language quick add (`essay due fri 5pm #school !high`, `gym every weekday 6am`), lists, priorities, repeating tasks, and Today, Upcoming, All and Done views
 - **Calendar**: month grid and day view, repeating events (e.g. weekly classes), Hijri dates, prayer times for each day, plus events from calendar links (Outlook, Google, school)
 - **Ideas**: quick capture, #tags, pin, star, search, archive, and "make it a task"
@@ -102,8 +102,8 @@ The same Worker also:
 - `src/lib/dates.ts`: recurrence, Hijri dates, formatting
 - `src/lib/prayer.ts`: prayer times (adhan library)
 - `src/lib/lock.ts`: PIN hashing and Face ID / Touch ID via passkeys
-- `src/pages/Hub.tsx`: the home screen; `src/hubTiles.tsx`: the section previews, which tiles each holds, and the Edit hub sheet; `src/components/Panel.tsx` opens sections over it
-- `src/pages/*`: one page per section; `src/features/<section>/`: each section's parts, logic (with tests) and hub tiles
+- `src/pages/Hub.tsx`: the home screen; `src/hubTiles.tsx`: which squares the hub grid shows and the Edit hub sheet; `src/components/Square.tsx` draws a square; `src/components/Panel.tsx` opens sections over it
+- `src/pages/*`: one page per section; `src/features/<section>/`: each section's parts, logic (with tests) and its hub square (`tiles.tsx`)
 - `src/sections.tsx`: the section list (icons, colours); `src/components/Search.tsx`: search everything
 - `src/lib/prefs.ts`: settings that sync between devices (`useSetting` in `lib/hooks.ts` is per device)
 - `src/lib/connect.ts`: Siri inbox, calendar links (`lib/feeds.ts`) and the app icon badge; `src/lib/weather.ts`; `src/lib/whoop.ts`; `src/lib/bank.ts`

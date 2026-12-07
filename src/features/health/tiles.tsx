@@ -1,20 +1,19 @@
-import { Activity, Check, Dumbbell, Plus, Repeat2 } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Tile } from '../../components/Tile'
+import { Activity, Check, Dumbbell, Plus } from 'lucide-react'
+import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
 import { todayKey } from '../../lib/dates'
 import { useWhoop } from '../../lib/whoop'
-import type { TileProps } from '../types'
+import type { SquareProps } from '../types'
 import { useHabitLogsOn, useHabits, useStoredDraft, useTemplates, useWorkouts } from './data'
 import { countMap, countsFor, isMet, progress, sortHabits } from './habits'
-import { BAND_RING, BAND_TEXT, formatHours, formatStrain, recoveryBand } from './recovery'
+import { BAND_TEXT, formatHours, recoveryBand } from './recovery'
 import { RING_TEXT } from './colors'
 import { Ring } from './Ring'
 import { bumpHabit } from './store'
-import { daysAgo, draftSets, nextTemplate, sortWorkouts } from './workouts'
+import { daysAgo, nextTemplate, sortWorkouts } from './workouts'
 
-/** Today's habits with a ring each; tap a ring to add one. Two columns wide. */
-export function HabitsTile({ go, now, className }: TileProps) {
+/** Health: today's habits as rings (tap one to add), then Whoop recovery or what to train next. */
+export function HealthSquare({ go, now }: SquareProps) {
   const today = todayKey(now)
   const habits = sortHabits(useHabits())
   const counts = countMap(useHabitLogsOn(today))
@@ -22,21 +21,11 @@ export function HabitsTile({ go, now, className }: TileProps) {
   const done = habits.filter((h) => isMet(countOn(h.id), h.target)).length
 
   return (
-    <Tile
-      label="Habits"
-      icon={<Repeat2 size={14} />}
-      tone="bg-teal-500"
-      meta={habits.length > 0 ? `${done} of ${habits.length} done` : undefined}
-      onOpen={() => go('health', { tab: 'habits' })}
-      className={className}
-    >
+    <Square section="health" go={go} params={{ tab: 'habits' }} meta={habits.length > 0 ? `${done}/${habits.length}` : undefined}>
       {habits.length === 0 ? (
-        <>
-          <p className="text-sm text-slate-500 dark:text-slate-400">Water, reading, a daily walk: tick off the small things.</p>
-          <p className="mt-auto pt-2 text-sm font-semibold text-teal-600 dark:text-teal-400">Add a habit</p>
-        </>
+        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Add a habit to tick off each day.</p>
       ) : (
-        <div className="-mx-1 grid flex-1 grid-cols-4 content-center gap-1">
+        <div className="-mx-1 grid grid-cols-4">
           {habits.slice(0, 4).map((h) => {
             const count = countOn(h.id)
             const met = isMet(count, h.target)
@@ -49,129 +38,70 @@ export function HabitsTile({ go, now, className }: TileProps) {
                   void bumpHabit(h.id, today, 1)
                 }}
                 aria-label={`Add one to ${h.name} (${count} of ${h.target})`}
-                className="flex min-w-0 flex-col items-center gap-1 rounded-xl px-0.5 py-1 transition hover:bg-slate-100 active:scale-95 dark:hover:bg-slate-800"
+                className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg py-0.5 transition active:scale-90"
               >
-                <Ring value={progress(count, h.target)} size={44} stroke={4.5} color={RING_TEXT[h.color]}>
+                <Ring value={progress(count, h.target)} size={30} stroke={3.5} color={RING_TEXT[h.color]}>
                   {met ? (
-                    <Check size={18} strokeWidth={3} className={RING_TEXT[h.color]} />
+                    <Check size={13} strokeWidth={3} className={RING_TEXT[h.color]} />
                   ) : h.target > 1 ? (
-                    <span className="text-xs font-semibold tabular-nums">{count}</span>
+                    <span className="text-[10px] font-semibold tabular-nums">{count}</span>
                   ) : (
-                    <Plus size={16} className="text-slate-400 dark:text-slate-500" />
+                    <Plus size={12} className="text-slate-400 dark:text-slate-500" />
                   )}
                 </Ring>
-                <span className={cx('w-full truncate text-center text-[11px] font-medium', met ? 'text-slate-400 dark:text-slate-500' : 'text-slate-600 dark:text-slate-300')}>
-                  {h.name}
-                </span>
+                <span className="w-full truncate text-center text-[10px] text-slate-500 dark:text-slate-400">{h.name}</span>
               </button>
             )
           })}
         </div>
       )}
-    </Tile>
+      <div className="mt-auto">
+        <HealthLine now={now} />
+      </div>
+    </Square>
   )
 }
 
-/** Whoop recovery, sleep and strain. Fits half a row. */
-export function RecoveryTile({ go, className }: TileProps) {
-  const { data, available } = useWhoop()
-  const linked = available && data.configured && data.connected
-  const r = data.recovery
-  const band = r ? recoveryBand(r.score) : null
-
-  return (
-    <Tile label="Recovery" icon={<Activity size={14} />} tone="bg-rose-500" onOpen={() => go('health', { tab: 'whoop' })} className={className}>
-      {linked ? (
-        <>
-          <div className="flex items-center gap-3">
-            <Ring value={r ? r.score / 100 : 0} size={56} stroke={6} color={band ? BAND_RING[band] : ''}>
-              <span className={cx('text-[15px] font-bold tabular-nums', band ? BAND_TEXT[band] : 'text-slate-400')}>
-                {r ? `${Math.round(r.score)}%` : '–'}
-              </span>
-            </Ring>
-            <dl className="min-w-0 space-y-1">
-              <div className="min-w-0">
-                <dt className="text-[11px] leading-none text-slate-500 dark:text-slate-400">Sleep</dt>
-                <dd className="truncate text-sm font-semibold tabular-nums">{data.sleep ? formatHours(data.sleep.hours) : '–'}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[11px] leading-none text-slate-500 dark:text-slate-400">Strain</dt>
-                <dd className="truncate text-sm font-semibold tabular-nums">{data.strain ? formatStrain(data.strain.score) : '–'}</dd>
-              </div>
-            </dl>
-          </div>
-          {r && (
-            <p className="mt-auto truncate pt-2 text-xs text-slate-400 tabular-nums dark:text-slate-500">
-              HRV {Math.round(r.hrv)} ms · RHR {Math.round(r.rhr)}
-            </p>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">
-            {!available ? 'Whoop needs the Hub server.' : !data.configured ? 'Whoop isn’t set up yet.' : 'Recovery, sleep and strain from Whoop.'}
-          </p>
-          {available && data.configured && <p className="mt-auto pt-2 text-sm font-semibold text-rose-600 dark:text-rose-400">Connect Whoop</p>}
-        </>
-      )}
-    </Tile>
-  )
-}
-
-/** What to train next and when you last did. One column wide. */
-export function WorkoutTile({ go, now, className }: TileProps) {
+/** One line under the habits: a workout in progress, Whoop recovery, a nudge to connect, or the next workout. */
+function HealthLine({ now }: { now: Date }) {
   const today = todayKey(now)
+  const { data, available } = useWhoop()
   const templates = useTemplates()
   const workouts = useWorkouts()
   const draft = useStoredDraft()
-  const next = nextTemplate(templates, workouts)
-  const last = sortWorkouts(workouts)[0]
+  const r = data.recovery
+  const band = r ? recoveryBand(r.score) : null
 
-  let body: ReactNode
   if (draft) {
-    const n = draftSets(draft).length
-    body = (
-      <>
-        <p className="text-xs font-semibold tracking-wide text-rose-600 uppercase dark:text-rose-400">In progress</p>
-        <p className="line-clamp-2 text-xl leading-tight font-bold">{draft.name}</p>
-        <p className="mt-auto pt-2 text-sm text-slate-500 dark:text-slate-400">
-          {n} set{n === 1 ? '' : 's'} · <span className="font-semibold text-rose-600 dark:text-rose-400">Continue</span>
-        </p>
-      </>
-    )
-  } else if (next || last) {
-    body = (
-      <>
-        {next && (
-          <>
-            <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">Next</p>
-            <p className="line-clamp-2 text-xl leading-tight font-bold">{dayName(next.name)}</p>
-          </>
-        )}
-        {last && (
-          <p className="mt-auto pt-2 text-xs leading-snug text-slate-500 dark:text-slate-400">
-            Last: {last.name} · {daysAgo(last.date, today)}
-          </p>
-        )}
-      </>
-    )
-  } else {
-    body = (
-      <>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Log your sets and see what to train next.</p>
-        <p className="mt-auto pt-2 text-sm font-semibold text-rose-600 dark:text-rose-400">Start a workout</p>
-      </>
+    return (
+      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+        <span className="font-semibold text-rose-600 dark:text-rose-400">Workout on</span> · {draft.name}
+      </p>
     )
   }
-
+  if (available && data.configured && data.connected) {
+    return (
+      <p className="flex items-center gap-1.5 truncate text-xs text-slate-500 dark:text-slate-400">
+        <Activity size={12} className="shrink-0" /> Recovery
+        <span className={cx('font-bold tabular-nums', band ? BAND_TEXT[band] : '')}>{r ? `${Math.round(r.score)}%` : '–'}</span>
+        {data.sleep && <span className="truncate">· {formatHours(data.sleep.hours)} sleep</span>}
+      </p>
+    )
+  }
+  if (available && data.configured) return <p className="truncate text-xs font-semibold text-rose-600 dark:text-rose-400">Connect Whoop</p>
+  const next = nextTemplate(templates, workouts)
+  const last = sortWorkouts(workouts)[0]
+  if (!next && !last) return null
   return (
-    <Tile label="Workout" icon={<Dumbbell size={14} />} tone="bg-rose-500" onOpen={() => go('health', { tab: 'workouts' })} className={className}>
-      {body}
-    </Tile>
+    <p className="flex items-center gap-1.5 truncate text-xs text-slate-500 dark:text-slate-400">
+      <Dumbbell size={12} className="shrink-0" />
+      {next ? (
+        <>
+          Next <span className="font-semibold text-slate-700 dark:text-slate-200">{next.name}</span>
+        </>
+      ) : (
+        `Last ${daysAgo(last!.date, today)}`
+      )}
+    </p>
   )
-}
-
-/** "Pull" -> "Pull day"; longer names ("Upper body", "Leg day") stay as they are. */
-function dayName(name: string): string {
-  return /\s/.test(name.trim()) || /day$/i.test(name.trim()) ? name : `${name} day`
 }

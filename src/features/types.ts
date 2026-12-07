@@ -6,9 +6,8 @@ export interface PageProps {
   params: URLSearchParams
 }
 
-/** Props every hub tile gets. Render a <Tile> (components/Tile), or null to hide. */
-export interface TileProps {
+/** Props every hub square gets. Render a <Square> (components/Square). */
+export interface SquareProps {
   go: Go
   now: Date
-  className?: string
 }
