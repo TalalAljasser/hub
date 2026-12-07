@@ -84,6 +84,7 @@ export function MoneyPage({ go, params }: PageProps) {
       {tab === 'import' && (
         <ImportTab
           prefs={prefs}
+          bankResult={params.get('bank')}
           onDone={(m) => {
             setMonth(m)
             setTab('spending')

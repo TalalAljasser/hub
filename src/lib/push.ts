@@ -47,7 +47,7 @@ const HOUR = 3_600_000
 
 export class PushError extends Error {}
 
-class ApiError extends PushError {
+export class ApiError extends PushError {
   status: number
   constructor(status: number, message: string) {
     super(message)
@@ -374,7 +374,9 @@ async function scheduleData(): Promise<ScheduleData> {
     db.expiries.toArray(),
     db.people.toArray(),
   ])
-  return { tasks, events, lists, exams, courses, subscriptions, expiries, people }
+  const bank = (await db.prefs.get('bank'))?.value as { connected?: boolean; expired?: boolean; bank?: string; validUntil?: string } | undefined
+  const bankLink = bank?.connected && !bank.expired && bank.validUntil ? { name: bank.bank ?? 'Bank', until: bank.validUntil } : undefined
+  return { tasks, events, lists, exams, courses, subscriptions, expiries, people, ...(bankLink ? { bankLink } : {}) }
 }
 
 let running: Promise<void> | null = null

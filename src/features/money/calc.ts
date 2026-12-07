@@ -51,6 +51,8 @@ export interface MonthSummary {
   others: OtherCurrency[]
   /** How many expenses are in other currencies */
   otherCount: number
+  /** How many are marked "don't count" (left out of everything above) */
+  excludedCount: number
 }
 
 /** Totals for a set of expenses (usually one month's). */
@@ -60,7 +62,12 @@ export function summarize(expenses: Expense[], currency: string): MonthSummary {
   const cats = new Map<string, CategoryTotal>()
   const others = new Map<string, OtherCurrency>()
   let otherCount = 0
+  let excludedCount = 0
   for (const e of expenses) {
+    if (e.excluded) {
+      excludedCount++
+      continue
+    }
     if (e.currency !== currency) {
       otherCount++
       const o = others.get(e.currency) ?? { currency: e.currency, spent: 0, income: 0, count: 0 }
@@ -90,6 +97,7 @@ export function summarize(expenses: Expense[], currency: string): MonthSummary {
       .map((o) => ({ ...o, spent: round(o.spent), income: round(o.income) }))
       .sort((a, b) => b.count - a.count || a.currency.localeCompare(b.currency)),
     otherCount,
+    excludedCount,
   }
 }
 
@@ -109,7 +117,7 @@ export function groupByDay(expenses: Expense[], currency: string): DayGroup[] {
     .map(([date, items]) => ({
       date,
       items: items.sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)),
-      spent: round(items.reduce((n, e) => (e.currency === currency && e.amount > 0 ? n + e.amount : n), 0)),
+      spent: round(items.reduce((n, e) => (!e.excluded && e.currency === currency && e.amount > 0 ? n + e.amount : n), 0)),
     }))
 }
 

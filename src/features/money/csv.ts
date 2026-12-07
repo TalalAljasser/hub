@@ -179,6 +179,11 @@ function hash(str: string, seed: number): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
 
+/** A stable id-safe hash of any text (about 21 characters). */
+export function stableHash(str: string): string {
+  return `${hash(str, 0)}${hash(str, 1)}`
+}
+
 /**
  * 'imp-' + a hash of date|amount|description|currency, so importing the same
  * statement again finds the rows it already has. `n` tells apart identical
@@ -452,7 +457,7 @@ export function previewStats(rows: ImportRow[]): PreviewStats {
   }
 }
 
-function dayNumber(key: string): number {
+export function dayNumber(key: string): number {
   const [y, m, d] = key.split('-').map(Number)
   return Date.UTC(y, m - 1, d) / 86_400_000
 }

@@ -23,6 +23,10 @@ export interface Env {
   /** Secrets from the Whoop developer app; Whoop stays off until both are set. */
   WHOOP_CLIENT_ID?: string
   WHOOP_CLIENT_SECRET?: string
+  /** Secrets from the Enable Banking application (bank link); off until both are set. */
+  EB_APP_ID?: string
+  /** The application's private key (.pem). */
+  EB_PRIVATE_KEY?: string
   /** '1' only for local testing: lets a fake push service on localhost receive pushes. */
   ALLOW_LOCAL_PUSH?: string
 }

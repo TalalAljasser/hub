@@ -23,8 +23,42 @@ export async function saveExpense(e: Expense): Promise<void> {
   await db.expenses.put(row)
 }
 
-export async function deleteExpense(id: string): Promise<void> {
-  await db.expenses.delete(id)
+/**
+ * Deletes expenses. Imported ones are remembered as deleted, so importing the same
+ * statement again (or the bank link syncing) doesn't bring them back.
+ */
+export async function deleteExpense(id: string | string[]): Promise<void> {
+  const ids = Array.isArray(id) ? id : [id]
+  const rows = (await db.expenses.bulkGet(ids)).filter((e): e is Expense => !!e)
+  const imported = rows.filter((e) => e.source === 'import').map((e) => e.id)
+  await db.transaction('rw', db.expenses, db.prefs, async () => {
+    if (imported.length) {
+      const cur = ((await db.prefs.get(IGNORED))?.value as IgnoredPrefs | undefined)?.ids ?? []
+      await db.prefs.put({ id: IGNORED, value: { ids: [...new Set([...cur, ...imported])].slice(-5000) } })
+    }
+    await db.expenses.bulkDelete(ids)
+  })
+}
+
+/** Count (or stop counting) expenses in totals. */
+export async function setExcluded(ids: string[], excluded: boolean): Promise<void> {
+  const now = Date.now()
+  await db.expenses.bulkUpdate(ids.map((key) => ({ key, changes: { excluded: excluded ? 1 : 0, updatedAt: now } })))
+}
+
+export async function setCategory(ids: string[], category: string): Promise<void> {
+  const now = Date.now()
+  await db.expenses.bulkUpdate(ids.map((key) => ({ key, changes: { category, updatedAt: now } })))
+}
+
+/** Imported expenses you deleted (synced), so they stay deleted. */
+const IGNORED = 'money-ignored'
+interface IgnoredPrefs {
+  ids: string[]
+}
+
+export async function ignoredIds(): Promise<Set<string>> {
+  return new Set(((await db.prefs.get(IGNORED))?.value as IgnoredPrefs | undefined)?.ids ?? [])
 }
 
 /** Every expense dated within [start, end] (inclusive 'yyyy-MM-dd'). */
@@ -79,12 +113,13 @@ export async function savedIds(ids: string[]): Promise<Set<string>> {
  * Adds statement rows that aren't saved yet. Rows imported before are left
  * as they are, so re-importing never undoes edits or creates duplicates.
  */
-export async function importRows(rows: ImportRow[]): Promise<number> {
-  return db.transaction('rw', db.expenses, async () => {
+export async function importRows(rows: ImportRow[], via?: string): Promise<number> {
+  return db.transaction('rw', db.expenses, db.prefs, async () => {
     const have = await savedIds(rows.map((r) => r.id))
+    const ignored = await ignoredIds()
     const now = Date.now()
     const fresh: Expense[] = rows
-      .filter((r) => !have.has(r.id))
+      .filter((r) => !have.has(r.id) && !ignored.has(r.id))
       .map((r, i) => ({
         id: r.id,
         amount: r.amount,
@@ -93,6 +128,7 @@ export async function importRows(rows: ImportRow[]): Promise<number> {
         ...(r.description ? { note: r.description } : {}),
         date: r.date,
         source: 'import' as const,
+        ...(via ? { via } : {}),
         createdAt: now + i,
         updatedAt: now + i,
       }))

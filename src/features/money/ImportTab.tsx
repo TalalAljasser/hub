@@ -1,10 +1,11 @@
 import { addDays, format } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, FileSpreadsheet, Landmark, Upload } from 'lucide-react'
+import { Check, FileSpreadsheet, Upload } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Card, Field, Toggle, cx } from '../../components/ui'
 import { fromKey, toKey } from '../../lib/dates'
 import type { MoneyPrefs } from '../../lib/prefs'
+import { BankCard } from './BankCard'
 import { monthOf } from './calc'
 import {
   guessMapping,
@@ -39,7 +40,7 @@ interface Loaded {
   revolut: boolean
 }
 
-export function ImportTab({ prefs, onDone }: { prefs: MoneyPrefs; onDone: (month: string) => void }) {
+export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPrefs; onDone: (month: string) => void; bankResult?: string | null }) {
   const [file, setFile] = useState<Loaded | null>(null)
   const [error, setError] = useState('')
   const [includeInternal, setIncludeInternal] = useState(false)
@@ -106,13 +107,7 @@ export function ImportTab({ prefs, onDone }: { prefs: MoneyPrefs; onDone: (month
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start gap-3 rounded-2xl border border-sky-200/70 bg-sky-50 p-3.5 text-sm text-sky-900 dark:border-sky-500/20 dark:bg-sky-500/10 dark:text-sky-100">
-        <Landmark size={18} className="mt-0.5 shrink-0" />
-        <p>
-          Live bank connection is coming — for now, export a CSV statement from the Revolut app (Statements → Excel/CSV) and
-          import it here.
-        </p>
-      </div>
+      <BankCard result={bankResult} onSeeSpending={() => onDone(monthOf(new Date()))} />
 
       <Card>
         <div className="flex flex-col items-center gap-3 py-3 text-center">
@@ -120,7 +115,7 @@ export function ImportTab({ prefs, onDone }: { prefs: MoneyPrefs; onDone: (month
             <FileSpreadsheet size={22} />
           </span>
           <div>
-            <p className="font-medium">{file ? file.name : 'Import a bank statement'}</p>
+            <p className="font-medium">{file ? file.name : 'Or import a statement'}</p>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {file
                 ? file.revolut

@@ -9,6 +9,7 @@
  * Only the Hub owner can register a device: the app proves it with its Dexie Cloud
  * sign-in token, and each device then gets its own key for later requests.
  */
+import { bankCallback, bankDisconnect, bankStart, bankStatus, bankTransactions } from './bank'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
 import { HttpError, MINUTE, allowedOrigins, json, parseJson, readBody, sha256hex, type Env } from './util'
 import { b64uDecode, b64uEncode, sendPush, type PushSubscriptionJSON, type Vapid } from './webpush'
@@ -96,6 +97,8 @@ async function route(req: Request, env: Env): Promise<Response> {
 
   // Whoop sends the browser back here after you connect.
   if (m === 'GET' && pathname === '/whoop/callback') return whoopCallback(req, env)
+  // …and the bank, after you approve the link.
+  if (m === 'GET' && pathname === '/bank/callback') return bankCallback(req, env)
 
   // The app reports why turning reminders on failed (no personal data), to the Worker logs.
   if (m === 'POST' && pathname === '/report') {
@@ -134,6 +137,10 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (m === 'POST' && pathname === '/whoop/start') return whoopStart(env, origin, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/whoop/summary') return whoopSummary(env)
   if (m === 'DELETE' && pathname === '/whoop') return whoopDisconnect(env)
+  if (m === 'GET' && pathname === '/bank/status') return bankStatus(env)
+  if (m === 'POST' && pathname === '/bank/start') return bankStart(env, origin, parseJson(await readBody(req)))
+  if (m === 'GET' && pathname === '/bank/transactions') return bankTransactions(req, env)
+  if (m === 'DELETE' && pathname === '/bank') return bankDisconnect(env)
 
   if (parts[0] === 'devices' && parts[1] === device.id) {
     if (m === 'PUT' && parts.length === 2) {

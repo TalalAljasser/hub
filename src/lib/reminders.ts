@@ -25,6 +25,8 @@ export interface ScheduleData {
   subscriptions?: Subscription[]
   expiries?: Expiry[]
   people?: Person[]
+  /** The bank link (Revolut): banks ask you to re-approve every few months. */
+  bankLink?: { name: string; until: string }
 }
 
 /** How far ahead the app plans reminders; it re-plans whenever it's opened. */
@@ -222,6 +224,22 @@ export function buildSchedule(
           tag: `expiry-${x.id}-${d}`,
         })
       }
+    }
+  }
+
+  // Bank link running out: 5 days and 1 day before
+  if (prefs.expiries && data.bankLink) {
+    const end = toKey(new Date(data.bankLink.until))
+    for (const d of [5, 1]) {
+      const day = toKey(addDays(fromKey(end), -d))
+      if (!within(day)) continue
+      add({
+        at: dateAt(day, morning),
+        title: `${data.bankLink.name} link ends ${inDays(d)}`,
+        body: 'Link it again in Money → Import to keep spending syncing.',
+        url: '#/money?tab=import',
+        tag: `bank-link-${end}-${d}`,
+      })
     }
   }
 

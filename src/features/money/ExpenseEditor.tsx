@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db } from '../../db'
-import { Button, Field, Segmented, Sheet } from '../../components/ui'
+import { Button, Field, Segmented, Sheet, Toggle } from '../../components/ui'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { Expense } from '../../types'
 import { INCOME, OTHER, findCategory } from './categories'
@@ -30,6 +30,7 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
   const [date, setDate] = useState(expense.date)
   const [currency, setCurrency] = useState(expense.currency)
   const [applyAll, setApplyAll] = useState(true)
+  const [counted, setCounted] = useState(!expense.excluded)
 
   const value = Math.abs(parseAmount(amountText))
   const valid = Number.isFinite(value) && value > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
@@ -60,6 +61,7 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
       category,
       date,
       currency,
+      excluded: counted ? 0 : 1,
     })
     if (applyAll && similar.length) {
       const now = Date.now()
@@ -69,7 +71,8 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
   }
 
   async function remove() {
-    if (confirm(`Delete ${expense.note ? `“${expense.note}”` : 'this expense'}?`)) {
+    const again = expense.source === 'import' ? ' It won’t come back if you import or sync again.' : ''
+    if (confirm(`Delete ${expense.note ? `“${expense.note}”` : 'this expense'}?${again}`)) {
       await deleteExpense(expense.id)
       onClose()
     }
@@ -170,8 +173,15 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
             </span>
           </label>
         )}
+        <div className="flex items-center justify-between gap-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Count in totals</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Turn off for transfers between your own accounts, refunds you’re owed, etc.</p>
+          </div>
+          <Toggle label="Count in totals" checked={counted} onChange={setCounted} />
+        </div>
         {expense.source === 'import' && (
-          <p className="text-xs text-slate-400 dark:text-slate-500">Imported from a bank statement.</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">{expense.via ? `From your ${expense.via} account.` : 'Imported from a bank statement.'}</p>
         )}
         <button type="submit" hidden />
       </form>

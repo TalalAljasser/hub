@@ -135,8 +135,12 @@ export interface Expense {
   note?: string
   /** yyyy-MM-dd */
   date: string
-  /** Where it came from: typed in, or imported from a bank statement. */
+  /** Where it came from: typed in, or imported from a bank statement / bank link. */
   source: 'manual' | 'import'
+  /** Which bank it came from, e.g. "Revolut" (bank link). */
+  via?: string
+  /** 1 = kept but not counted in totals (e.g. a transfer between your own accounts). */
+  excluded?: 0 | 1
   createdAt: number
   updatedAt: number
 }

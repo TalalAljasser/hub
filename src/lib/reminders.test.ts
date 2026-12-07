@@ -132,6 +132,14 @@ describe('buildSchedule extras', () => {
     expect(items.filter((i) => i.tag.startsWith('expiry-p')).map((i) => i.title)).toEqual(['Passport expires in 7 days', 'Passport expires today'])
   })
 
+  it('reminds before the bank link runs out', () => {
+    const items = buildSchedule({ ...base, bankLink: { name: 'Revolut', until: '2026-12-15T10:00:00Z' } }, now, 14)
+    expect(items.filter((i) => i.tag.startsWith('bank-link')).map((i) => [i.at, i.title, i.url])).toEqual([
+      [at(2026, 11, 10, 8), 'Revolut link ends in 5 days', '#/money?tab=import'],
+      [at(2026, 11, 14, 8), 'Revolut link ends tomorrow', '#/money?tab=import'],
+    ])
+  })
+
   it('reminds 3 days before a birthday and on the day', () => {
     const people = [{ id: 'm', name: 'Mona', birthday: '12-12', birthYear: 2000, ...stamp }]
     const items = buildSchedule({ ...base, people }, now, 14).filter((i) => i.tag.startsWith('bday'))

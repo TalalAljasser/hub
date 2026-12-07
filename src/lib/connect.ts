@@ -1,4 +1,5 @@
 import { liveQuery } from 'dexie'
+import { syncBankIfDue } from './bank'
 import { SYNC_URL, db, newId } from '../db'
 import { addTaskFromText, findOrCreateList } from '../store'
 import type { CalEvent, ColorName, Task } from '../types'
@@ -165,6 +166,7 @@ async function tick(force = false) {
     const capture = await getPref<CapturePrefs>('capture', { on: false })
     if (capture.on) await pullInbox().catch((e) => console.warn('Inbox:', e))
     await syncDueFeeds(force)
+    await syncBankIfDue().catch((e) => console.warn('Bank link:', e))
   } finally {
     busy = false
   }

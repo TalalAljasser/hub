@@ -1,6 +1,7 @@
 # Hub reminders: sends web push notifications for tasks, events and prayer times.
 # Deploy with: npx wrangler deploy
-# Secrets: VAPID_PRIVATE_JWK, OWNER_SUB_SHA256; optional WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET (Whoop)
+# Secrets: VAPID_PRIVATE_JWK, OWNER_SUB_SHA256; optional WHOOP_CLIENT_ID, WHOOP_CLIENT_SECRET (Whoop),
+# EB_APP_ID, EB_PRIVATE_KEY (bank link through Enable Banking)
 name = "hub-push"
 main = "src/index.ts"
 compatibility_date = "2026-12-01"

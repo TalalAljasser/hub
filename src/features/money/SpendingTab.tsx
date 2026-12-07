@@ -1,4 +1,4 @@
-import { Plus, Receipt, Settings2, X } from 'lucide-react'
+import { Check, CheckSquare, EyeOff, Plus, Receipt, Settings2, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button, Card, Empty, cx } from '../../components/ui'
 import { newId } from '../../db'
@@ -8,6 +8,7 @@ import type { Expense } from '../../types'
 import { groupByDay, monthBounds, monthLabel, monthOf, summarize } from './calc'
 import { INCOME, OTHER, findCategory } from './categories'
 import { ExpenseEditor } from './ExpenseEditor'
+import { deleteExpense, setCategory, setExcluded } from './store'
 import { formatExpense, formatMoney } from './format'
 import { useMonthExpenses } from './hooks'
 import { Bar, CategoryIcon, MonthSwitcher } from './ui'
@@ -33,6 +34,27 @@ export function SpendingTab({
   const [filter, setFilter] = useState<string | null>(null)
   const [showOthers, setShowOthers] = useState(false)
   const [editing, setEditing] = useState<Expense | null>(null)
+  // Select mode: tick several transactions, then delete them, stop counting them or re-file them.
+  const [selecting, setSelecting] = useState(false)
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const toggle = (id: string) =>
+    setPicked((s) => {
+      const n = new Set(s)
+      if (n.has(id)) n.delete(id)
+      else n.add(id)
+      return n
+    })
+  const stopSelecting = () => {
+    setSelecting(false)
+    setPicked(new Set())
+  }
+  const pickedRows = all.filter((e) => picked.has(e.id))
+  const allExcluded = pickedRows.length > 0 && pickedRows.every((e) => e.excluded)
+  async function bulkDelete() {
+    if (!confirm(`Delete ${picked.size} ${picked.size === 1 ? 'transaction' : 'transactions'}?`)) return
+    await deleteExpense([...picked])
+    stopSelecting()
+  }
 
   const summary = useMemo(() => summarize(all, cur), [all, cur])
   const shown = filter ? all.filter((e) => e.category === filter) : all
@@ -82,6 +104,9 @@ export function SpendingTab({
             Money in{' '}
             <span className="font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">{formatMoney(summary.income, cur)}</span>
           </span>
+          {summary.excludedCount > 0 && (
+            <span className="text-xs text-slate-400 dark:text-slate-500">{summary.excludedCount} not counted</span>
+          )}
           {summary.otherCount > 0 && (
             <button
               type="button"
@@ -147,7 +172,17 @@ export function SpendingTab({
       <Card
         title={filter ? `${filter} in ${monthLabel(month).split(' ')[0]}` : 'Transactions'}
         action={
+          selecting ? (
+            <Button size="sm" variant="ghost" onClick={stopSelecting}>
+              Done
+            </Button>
+          ) : (
           <div className="flex items-center gap-1">
+            {days.length > 0 && (
+              <Button size="sm" variant="ghost" onClick={() => setSelecting(true)}>
+                <CheckSquare size={14} /> Select
+              </Button>
+            )}
             {filter && (
               <Button size="sm" variant="ghost" onClick={() => setFilter(null)}>
                 <X size={14} /> Show all
@@ -157,6 +192,7 @@ export function SpendingTab({
               <Plus size={14} /> Add
             </Button>
           </div>
+          )
         }
       >
         {expenses === undefined ? (
@@ -175,7 +211,13 @@ export function SpendingTab({
                 </h3>
                 <ul className="mt-0.5">
                   {d.items.map((e) => (
-                    <ExpenseRow key={e.id} e={e} onOpen={() => setEditing(e)} />
+                    <ExpenseRow
+                      key={e.id}
+                      e={e}
+                      selecting={selecting}
+                      picked={picked.has(e.id)}
+                      onOpen={() => (selecting ? toggle(e.id) : setEditing(e))}
+                    />
                   ))}
                 </ul>
               </div>
@@ -184,12 +226,40 @@ export function SpendingTab({
         )}
       </Card>
 
+      {selecting && (
+        <div className="pb-safe sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:mx-0 md:rounded-2xl md:border dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-auto text-sm font-medium">{picked.size} selected</span>
+            <select
+              aria-label="Move to category"
+              disabled={!picked.size}
+              value=""
+              onChange={(ev) => ev.target.value && void setCategory([...picked], ev.target.value).then(stopSelecting)}
+              className="field w-auto py-1.5 text-sm"
+            >
+              <option value="">Category…</option>
+              {[...new Set([...prefs.categories, INCOME])].map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <Button size="sm" disabled={!picked.size} onClick={() => void setExcluded([...picked], !allExcluded).then(stopSelecting)}>
+              {allExcluded ? <Check size={14} /> : <EyeOff size={14} />} {allExcluded ? 'Count' : 'Don’t count'}
+            </Button>
+            <Button size="sm" variant="danger" disabled={!picked.size} onClick={() => void bulkDelete()}>
+              <Trash2 size={14} /> Delete
+            </Button>
+          </div>
+        </div>
+      )}
+
       <ExpenseEditor expense={editing} prefs={prefs} onClose={() => setEditing(null)} />
     </div>
   )
 }
 
-function ExpenseRow({ e, onOpen }: { e: Expense; onOpen: () => void }) {
+function ExpenseRow({ e, onOpen, selecting, picked }: { e: Expense; onOpen: () => void; selecting: boolean; picked: boolean }) {
   const income = e.amount < 0
   const title = e.note?.trim() || e.category
   return (
@@ -197,14 +267,30 @@ function ExpenseRow({ e, onOpen }: { e: Expense; onOpen: () => void }) {
       <button
         type="button"
         onClick={onOpen}
-        className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/40"
+        aria-pressed={selecting ? picked : undefined}
+        className={cx(
+          'flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/40',
+          picked && 'bg-accent-50 dark:bg-accent-500/10',
+        )}
       >
+        {selecting && (
+          <span
+            className={cx(
+              'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2',
+              picked ? 'border-accent-600 bg-accent-600 text-white' : 'border-slate-300 dark:border-slate-600',
+            )}
+          >
+            {picked && <Check size={13} strokeWidth={3} />}
+          </span>
+        )}
+        <span className={cx('contents', e.excluded && '[&>*]:opacity-50')}>
         <CategoryIcon category={e.category} income={income && e.category === INCOME} />
         <span className="min-w-0 flex-1">
           <span className="block truncate leading-snug first-letter:uppercase">{title}</span>
           <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
             {e.category}
-            {e.source === 'import' && ' · Imported'}
+            {e.source === 'import' && ` · ${e.via ?? 'Imported'}`}
+            {e.excluded ? ' · Not counted' : ''}
           </span>
         </span>
         <span
@@ -213,7 +299,8 @@ function ExpenseRow({ e, onOpen }: { e: Expense; onOpen: () => void }) {
             income ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-slate-100',
           )}
         >
-          {formatExpense(e.amount, e.currency)}
+          <span className={cx(e.excluded && 'line-through')}>{formatExpense(e.amount, e.currency)}</span>
+        </span>
         </span>
       </button>
     </li>

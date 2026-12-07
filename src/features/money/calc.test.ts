@@ -39,6 +39,15 @@ describe('months', () => {
 })
 
 describe('summarize', () => {
+  it('leaves out expenses marked "don\'t count"', () => {
+    const s = summarize([exp({ amount: 18, category: 'Coffee' }), exp({ amount: 500, category: 'Other', excluded: 1 }), exp({ amount: -300, category: 'Income', excluded: 1 })], 'SAR')
+    expect(s.spent).toBe(18)
+    expect(s.income).toBe(0)
+    expect(s.excludedCount).toBe(2)
+    expect(s.byCategory.map((c) => c.category)).toEqual(['Coffee'])
+    expect(groupByDay([exp({ amount: 18 }), exp({ amount: 500, excluded: 1 })], 'SAR')[0].spent).toBe(18)
+  })
+
   it('totals spending and income in the main currency, by category, and counts other currencies', () => {
     const s = summarize(
       [
