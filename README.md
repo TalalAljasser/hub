@@ -5,7 +5,7 @@ It installs on iPhone and Mac as an app (a PWA) and keeps everything on the devi
 
 ## What's in it
 
-- **Hub**: one home screen of tiles you choose and order (**Edit hub** at the bottom, per device): next prayer, up next, tasks, the week, weather, next exam, coming up (birthdays, renewals, exams), habits, Whoop recovery, money this month, journal mood, study timer, workout, Quran, music playlists, ideas, and a Ramadan tile in Ramadan. Quick add at the top; **search everything** with the magnifier or ⌘K; the app icon shows how many tasks are due
+- **Hub**: one home screen of live section previews; tap a section's name to open it (Settings is the gear at the top). Faith (next prayer, Quran, Ramadan in Ramadan), Calendar (up next, weather, the week), Tasks, School (next exam, study timer), Health (habits, workout, Whoop recovery), Money (this month and the latest payments), Life (coming up, journal mood, music) and Ideas. Choose and order them with **Edit hub** at the bottom (per device). Your location sets itself on first run (from your internet connection; change it in Settings). Quick add at the top; **search everything** with the magnifier or ⌘K; the app icon shows how many tasks are due
 - **Tasks**: natural-language quick add (`essay due fri 5pm #school !high`, `gym every weekday 6am`), lists, priorities, repeating tasks, and Today, Upcoming, All and Done views
 - **Calendar**: month grid and day view, repeating events (e.g. weekly classes), Hijri dates, prayer times for each day, plus events from calendar links (Outlook, Google, school)
 - **Ideas**: quick capture, #tags, pin, star, search, archive, and "make it a task"
@@ -102,7 +102,7 @@ The same Worker also:
 - `src/lib/dates.ts`: recurrence, Hijri dates, formatting
 - `src/lib/prayer.ts`: prayer times (adhan library)
 - `src/lib/lock.ts`: PIN hashing and Face ID / Touch ID via passkeys
-- `src/pages/Hub.tsx`: the home screen; `src/hubTiles.tsx`: which tiles exist and the Edit hub sheet; `src/components/Panel.tsx` opens sections over it
+- `src/pages/Hub.tsx`: the home screen; `src/hubTiles.tsx`: the section previews, which tiles each holds, and the Edit hub sheet; `src/components/Panel.tsx` opens sections over it
 - `src/pages/*`: one page per section; `src/features/<section>/`: each section's parts, logic (with tests) and hub tiles
 - `src/sections.tsx`: the section list (icons, colours); `src/components/Search.tsx`: search everything
 - `src/lib/prefs.ts`: settings that sync between devices (`useSetting` in `lib/hooks.ts` is per device)

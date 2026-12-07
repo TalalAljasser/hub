@@ -72,7 +72,7 @@ export function HabitsTile({ go, now, className }: TileProps) {
   )
 }
 
-/** Whoop recovery, sleep and strain. Two columns wide. */
+/** Whoop recovery, sleep and strain. Fits half a row. */
 export function RecoveryTile({ go, className }: TileProps) {
   const { data, available } = useWhoop()
   const linked = available && data.configured && data.connected
@@ -82,46 +82,37 @@ export function RecoveryTile({ go, className }: TileProps) {
   return (
     <Tile label="Recovery" icon={<Activity size={14} />} tone="bg-rose-500" onOpen={() => go('health', { tab: 'whoop' })} className={className}>
       {linked ? (
-        <div className="flex flex-1 items-center gap-4">
-          <Ring value={r ? r.score / 100 : 0} size={64} stroke={7} color={band ? BAND_RING[band] : ''}>
-            <span className={cx('text-lg font-bold tabular-nums', band ? BAND_TEXT[band] : 'text-slate-400')}>
-              {r ? `${Math.round(r.score)}%` : '–'}
-            </span>
-          </Ring>
-          <div className="min-w-0 flex-1">
-            <dl className="grid grid-cols-2 gap-x-3">
+        <>
+          <div className="flex items-center gap-3">
+            <Ring value={r ? r.score / 100 : 0} size={56} stroke={6} color={band ? BAND_RING[band] : ''}>
+              <span className={cx('text-[15px] font-bold tabular-nums', band ? BAND_TEXT[band] : 'text-slate-400')}>
+                {r ? `${Math.round(r.score)}%` : '–'}
+              </span>
+            </Ring>
+            <dl className="min-w-0 space-y-1">
               <div className="min-w-0">
-                <dt className="text-xs text-slate-500 dark:text-slate-400">Sleep</dt>
-                <dd className="truncate font-semibold tabular-nums">{data.sleep ? formatHours(data.sleep.hours) : '–'}</dd>
+                <dt className="text-[11px] leading-none text-slate-500 dark:text-slate-400">Sleep</dt>
+                <dd className="truncate text-sm font-semibold tabular-nums">{data.sleep ? formatHours(data.sleep.hours) : '–'}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-xs text-slate-500 dark:text-slate-400">Strain</dt>
-                <dd className="truncate font-semibold tabular-nums">{data.strain ? formatStrain(data.strain.score) : '–'}</dd>
+                <dt className="text-[11px] leading-none text-slate-500 dark:text-slate-400">Strain</dt>
+                <dd className="truncate text-sm font-semibold tabular-nums">{data.strain ? formatStrain(data.strain.score) : '–'}</dd>
               </div>
             </dl>
-            {r && (
-              <p className="mt-1 truncate text-xs text-slate-400 tabular-nums dark:text-slate-500">
-                HRV {Math.round(r.hrv)} ms · RHR {Math.round(r.rhr)}
-              </p>
-            )}
           </div>
-        </div>
-      ) : (
-        <div className="flex flex-1 items-center gap-3">
-          <Ring value={0} size={44} stroke={5} color="">
-            <span className="text-xs font-semibold text-slate-400">–</span>
-          </Ring>
-          <div className="min-w-0">
-            <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">
-              {!available
-                ? 'Whoop needs the Hub server.'
-                : !data.configured
-                  ? 'Whoop isn’t set up yet.'
-                  : 'See recovery, sleep and strain here.'}
+          {r && (
+            <p className="mt-auto truncate pt-2 text-xs text-slate-400 tabular-nums dark:text-slate-500">
+              HRV {Math.round(r.hrv)} ms · RHR {Math.round(r.rhr)}
             </p>
-            {available && data.configured && <p className="mt-0.5 text-sm font-semibold text-rose-600 dark:text-rose-400">Connect Whoop</p>}
-          </div>
-        </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">
+            {!available ? 'Whoop needs the Hub server.' : !data.configured ? 'Whoop isn’t set up yet.' : 'Recovery, sleep and strain from Whoop.'}
+          </p>
+          {available && data.configured && <p className="mt-auto pt-2 text-sm font-semibold text-rose-600 dark:text-rose-400">Connect Whoop</p>}
+        </>
       )}
     </Tile>
   )

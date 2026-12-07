@@ -137,6 +137,15 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (m === 'GET' && pathname === '/inbox') return getInbox(env)
   if (m === 'POST' && pathname === '/inbox/ack') return ackInbox(env, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/ical') return proxyCalendar(new URL(req.url).searchParams.get('url'))
+  // Roughly where this device is (Cloudflare's guess from its IP), so Hub can set prayer
+  // times and weather without asking. The app lets you switch to exact GPS.
+  if (m === 'GET' && pathname === '/whereami') {
+    const cf = (req as Request & { cf?: Record<string, unknown> }).cf ?? {}
+    const lat = Number(cf.latitude)
+    const lng = Number(cf.longitude)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new HttpError(404, 'Location unknown')
+    return json({ lat, lng, city: typeof cf.city === 'string' ? cf.city : '', country: typeof cf.country === 'string' ? cf.country : '', timezone: typeof cf.timezone === 'string' ? cf.timezone : '' })
+  }
   if (m === 'POST' && pathname === '/whoop/start') return whoopStart(env, origin, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/whoop/summary') return whoopSummary(env)
   if (m === 'DELETE' && pathname === '/whoop') return whoopDisconnect(env)

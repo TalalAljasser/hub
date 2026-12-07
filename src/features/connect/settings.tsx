@@ -362,9 +362,9 @@ export function WhoopCard({ go }: { go: Go }) {
 export function HubTilesCard() {
   const [open, setOpen] = useState(false)
   return (
-    <Card title="Hub tiles" icon={<LayoutGrid size={16} className="text-accent-500" />}>
+    <Card title="Hub" icon={<LayoutGrid size={16} className="text-accent-500" />}>
       <Row
-        title="Choose and order tiles"
+        title="Choose and order sections"
         desc="Show what matters on this device's hub."
         control={
           <Button size="sm" onClick={() => setOpen(true)}>

@@ -1,12 +1,19 @@
 import { ChevronRight } from 'lucide-react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import { createContext, useContext, type KeyboardEvent, type ReactNode } from 'react'
 import { cx } from './ui'
 
 /**
- * A hub tile: a card with a coloured icon, a label and a glimpse of a section.
- * Tapping it opens the section. Put it in a grid cell; `className` can add
- * `col-span-2` etc. Tiles are a div, not a button, so they can hold their own
- * buttons (call e.stopPropagation() in those).
+ * How tiles draw themselves. 'card': a card of its own. 'part': one part of a
+ * section preview on the hub (the section card draws the frame and title);
+ * 'solo': the only part of its section, so it shows no label of its own.
+ */
+export type TileLook = 'card' | 'part' | 'solo'
+export const TileLookContext = createContext<TileLook>('card')
+
+/**
+ * A hub tile: a glimpse of a section with a label. Tapping it opens the section.
+ * Tiles are a div, not a button, so they can hold their own buttons (call
+ * e.stopPropagation() in those).
  */
 export function Tile({
   label,
@@ -25,12 +32,36 @@ export function Tile({
   className?: string
   children: ReactNode
 }) {
+  const look = useContext(TileLookContext)
   // A div, not a button, so tiles can hold their own buttons (like task ticks).
   const onKey = (e: KeyboardEvent) => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault()
       onOpen()
     }
+  }
+  if (look !== 'card') {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={`Open ${label}`}
+        onClick={onOpen}
+        onKeyDown={onKey}
+        className="flex min-w-0 flex-1 cursor-pointer flex-col px-4 pt-3 pb-4 text-left transition outline-none hover:bg-slate-50 focus-visible:bg-slate-50 active:bg-slate-100 dark:hover:bg-slate-800/40 dark:focus-visible:bg-slate-800/40 dark:active:bg-slate-800/70"
+      >
+        {look === 'part' ? (
+          <div className="mb-2 flex items-center gap-2">
+            <span className="truncate text-[11px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500">{label}</span>
+            {meta && <span className="ml-auto shrink-0 text-xs text-slate-400 dark:text-slate-500">{meta}</span>}
+          </div>
+        ) : (
+          // Alone in its section: the meta sits up by the section's title (the section card is `relative`).
+          meta && <span className="absolute top-5 right-11 text-xs leading-4 text-slate-400 dark:text-slate-500">{meta}</span>
+        )}
+        <div className="flex flex-1 flex-col">{children}</div>
+      </div>
+    )
   }
   return (
     <div

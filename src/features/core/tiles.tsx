@@ -240,7 +240,8 @@ export function WeekTile({ now, go, className }: TileProps) {
 
 export function IdeasTile({ go, className }: TileProps) {
   const ideas = useLiveQuery(() => db.ideas.orderBy('createdAt').reverse().filter((i) => !i.archived).toArray(), []) ?? NO_IDEAS
-  const pick = ideas.find((i) => i.pinned) ?? ideas[0]
+  // Pinned first, then the newest.
+  const shown = [...ideas.filter((i) => i.pinned), ...ideas.filter((i) => !i.pinned)].slice(0, 3)
   return (
     <Tile
       label="Ideas"
@@ -250,8 +251,14 @@ export function IdeasTile({ go, className }: TileProps) {
       onOpen={() => go('ideas')}
       className={className}
     >
-      {pick ? (
-        <IdeaText text={pick.text} className="line-clamp-4 text-sm leading-relaxed text-slate-700 dark:text-slate-200" />
+      {shown.length > 0 ? (
+        <ul className="-my-1 divide-y divide-slate-100 dark:divide-slate-800/80">
+          {shown.map((idea) => (
+            <li key={idea.id} className="py-2">
+              <IdeaText text={idea.text} className="line-clamp-2 text-sm leading-snug text-slate-700 dark:text-slate-200" />
+            </li>
+          ))}
+        </ul>
       ) : (
         <p className="text-sm text-slate-500 dark:text-slate-400">No ideas yet. Jot one down above.</p>
       )}

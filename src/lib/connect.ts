@@ -1,4 +1,5 @@
 import { liveQuery } from 'dexie'
+import { autoLocate } from './autolocate'
 import { DEFAULT_APPLE_PAY, pullPayments, type ApplePayPrefs } from './applepay'
 import { syncBankIfDue } from './bank'
 import { SYNC_URL, db, newId } from '../db'
@@ -164,6 +165,7 @@ async function tick(force = false) {
   if (!db.cloud.currentUser.value?.isLoggedIn) return
   busy = true
   try {
+    await autoLocate().catch((e) => console.warn('Location:', e))
     const capture = await getPref<CapturePrefs>('capture', { on: false })
     if (capture.on) await pullInbox().catch((e) => console.warn('Inbox:', e))
     const applePay = await getPref<ApplePayPrefs>('applepay', DEFAULT_APPLE_PAY)
