@@ -224,8 +224,10 @@ async function authDevice(req: Request, env: Env): Promise<{ device: Device; dev
 
 /** Sends everything due in the minute up to `now` (cron runs once a minute). */
 export async function sendDue(env: Env, now: number): Promise<{ sent: number; failed: number }> {
-  const from = now - MINUTE
-  const isDue = (r: Reminder) => r.at > from && r.at <= now
+  // Runs can start a few seconds into the minute; reminders are on whole minutes, so
+  // each run covers exactly the minute that just started and none is sent twice.
+  const minute = Math.floor(now / MINUTE) * MINUTE
+  const isDue = (r: Reminder) => r.at > minute - MINUTE && r.at <= minute
   const [schedule, devices] = await Promise.all([getSchedule(env), getDevices(env)])
   const shared = (schedule?.items ?? []).filter(isDue)
   const keys = vapid(env)
