@@ -70,7 +70,7 @@ export function QuickAddTask({
         {preview && (
           <>
             {due && (
-              <Chip className="bg-teal-50 text-teal-800 dark:bg-teal-500/15 dark:text-teal-200">
+              <Chip className="bg-accent-50 text-accent-800 dark:bg-accent-500/15 dark:text-accent-200">
                 <CalendarDays size={12} /> {relativeDay(due)}
                 {preview.dueTime && ` · ${formatTime(preview.dueTime)}`}
               </Chip>
@@ -92,7 +92,7 @@ export function QuickAddTask({
             )}
           </>
         )}
-        {!preview && flash && <span className="text-teal-700 dark:text-teal-400">✓ {flash}</span>}
+        {!preview && flash && <span className="text-accent-700 dark:text-accent-400">✓ {flash}</span>}
       </div>
     </div>
   )
@@ -124,14 +124,14 @@ export function TaskRow({ task, lists, onOpen }: { task: Task; lists: TaskList[]
         </p>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
           {rolled ? (
-            <span className="text-teal-700 dark:text-teal-400">✓ Next: {relativeDay(rolled)}</span>
+            <span className="text-accent-700 dark:text-accent-400">✓ Next: {relativeDay(rolled)}</span>
           ) : (
             task.due && (
               <span
                 className={cx(
                   'inline-flex items-center gap-1',
                   overdue && 'font-medium text-rose-600 dark:text-rose-400',
-                  task.due === today && !task.done && 'font-medium text-teal-700 dark:text-teal-400',
+                  task.due === today && !task.done && 'font-medium text-accent-700 dark:text-accent-400',
                 )}
               >
                 <CalendarDays size={12} />

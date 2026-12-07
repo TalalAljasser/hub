@@ -47,6 +47,7 @@ export function EventRow({ ev, onOpen, now }: { ev: CalEvent; onOpen: (e: CalEve
 
 export function QuickAddEvent({ date }: { date: string }) {
   const [text, setText] = useState('')
+  const [flash, setFlash] = useState('')
   const preview = useMemo(() => (text.trim() ? parseEvent(text) : null), [text])
 
   async function submit() {
@@ -54,7 +55,11 @@ export function QuickAddEvent({ date }: { date: string }) {
     const value = text
     if (!value.trim()) return
     setText('')
-    await addEventFromText(value, date)
+    const ev = await addEventFromText(value, date)
+    if (ev) {
+      setFlash(`Added for ${relativeDay(ev.date)}`)
+      setTimeout(() => setFlash(''), 1600)
+    }
   }
 
   return (
@@ -84,6 +89,7 @@ export function QuickAddEvent({ date }: { date: string }) {
           {preview.repeat && ` · ${REPEAT_LABELS[preview.repeat].toLowerCase()}`}
         </p>
       )}
+      {!preview && flash && <p className="mt-1 px-1 text-xs text-accent-700 dark:text-accent-400">✓ {flash}</p>}
     </div>
   )
 }

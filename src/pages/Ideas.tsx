@@ -45,13 +45,13 @@ export function IdeaComposer({ compact }: { compact?: boolean }) {
       />
       {!compact && (
         <div className="mt-2 flex items-center justify-between">
-          <span className="text-xs text-teal-700 dark:text-teal-400">{saved && '✓ Saved'}</span>
+          <span className="text-xs text-accent-700 dark:text-accent-400">{saved && '✓ Saved'}</span>
           <Button type="submit" variant="primary" size="sm" disabled={!text.trim()}>
             Save idea
           </Button>
         </div>
       )}
-      {compact && saved && <p className="mt-1 text-xs text-teal-700 dark:text-teal-400">✓ Saved to Ideas</p>}
+      {compact && saved && <p className="mt-1 text-xs text-accent-700 dark:text-accent-400">✓ Saved to Ideas</p>}
     </form>
   )
 }
@@ -63,7 +63,7 @@ export function IdeaText({ text, className }: { text: string; className?: string
     <p className={cx('break-words whitespace-pre-wrap', className)}>
       {parts.map((p, i) =>
         /#[\p{L}\p{N}_-]+/u.test(p) && i % 2 === 1 ? (
-          <span key={i} className="font-medium text-teal-700 dark:text-teal-400">
+          <span key={i} className="font-medium text-accent-700 dark:text-accent-400">
             {p}
           </span>
         ) : (
@@ -163,7 +163,7 @@ function FilterChip({ active, onClick, children }: { active: boolean; onClick: (
       className={cx(
         'inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-sm font-medium transition',
         active
-          ? 'border-teal-600 bg-teal-600 text-white'
+          ? 'border-accent-600 bg-accent-600 text-white'
           : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300',
       )}
     >
@@ -187,7 +187,7 @@ function IdeaGrid({ ideas, onOpen }: { ideas: Idea[]; onOpen: (i: Idea) => void 
             <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
               <IconButton
                 label={i.pinned ? 'Unpin' : 'Pin'}
-                className={cx('h-7 w-7', i.pinned && 'text-teal-600 dark:text-teal-400')}
+                className={cx('h-7 w-7', i.pinned && 'text-accent-600 dark:text-accent-400')}
                 onClick={() => updateIdea(i.id, { pinned: i.pinned ? 0 : 1 })}
               >
                 <Pin size={14} fill={i.pinned ? 'currentColor' : 'none'} />
@@ -264,7 +264,7 @@ function IdeaEditor({ idea, onClose }: { idea: Idea; onClose: () => void }) {
           {idea.archived ? 'Restore' : 'Archive'}
         </Button>
       </div>
-      {done && <p className="mt-2 text-sm text-teal-700 dark:text-teal-400">✓ {done}</p>}
+      {done && <p className="mt-2 text-sm text-accent-700 dark:text-accent-400">✓ {done}</p>}
       <p className="mt-4 text-xs text-slate-400">
         Created {new Date(idea.createdAt).toLocaleString()}
         {idea.updatedAt !== idea.createdAt && ` · edited ${formatDistanceToNowStrict(idea.updatedAt, { addSuffix: true })}`}

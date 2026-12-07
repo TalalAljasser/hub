@@ -67,7 +67,7 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
   })
 
   return (
-    <div className="pt-safe pb-safe fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-50 px-6 dark:bg-[#0b1120]">
+    <div className="pt-safe pb-safe fixed inset-0 z-[100] flex flex-col items-center justify-center bg-slate-50 px-6 dark:bg-slate-950">
       <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mb-4 h-14 w-14 rounded-2xl" />
       <h1 className="text-lg font-semibold">Hub is locked</h1>
       <p className="mt-1 h-5 text-sm text-rose-500">
@@ -80,7 +80,7 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
             key={i}
             className={cx(
               'h-3.5 w-3.5 rounded-full border-2 border-slate-400 transition dark:border-slate-500',
-              i < pin.length && 'border-teal-600 bg-teal-600 dark:border-teal-500 dark:bg-teal-500',
+              i < pin.length && 'border-accent-600 bg-accent-600 dark:border-accent-500 dark:bg-accent-500',
             )}
           />
         ))}
@@ -108,7 +108,7 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
       </div>
 
       {config.credentialId && (
-        <button onClick={tryBiometric} className="mt-8 text-sm font-medium text-teal-700 dark:text-teal-400">
+        <button onClick={tryBiometric} className="mt-8 text-sm font-medium text-accent-700 dark:text-accent-400">
           Use Face ID / Touch ID
         </button>
       )}

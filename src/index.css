@@ -6,13 +6,141 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', system-ui, sans-serif;
 }
 
+/* Colour themes: `slate` is the neutral scale and `accent` the highlight.
+   Both point at per-palette variables so Settings can switch them live. */
+@theme inline {
+  --color-slate-50: var(--n-50);
+  --color-slate-100: var(--n-100);
+  --color-slate-200: var(--n-200);
+  --color-slate-300: var(--n-300);
+  --color-slate-400: var(--n-400);
+  --color-slate-500: var(--n-500);
+  --color-slate-600: var(--n-600);
+  --color-slate-700: var(--n-700);
+  --color-slate-800: var(--n-800);
+  --color-slate-900: var(--n-900);
+  --color-slate-950: var(--n-950);
+  --color-accent-50: var(--a-50);
+  --color-accent-100: var(--a-100);
+  --color-accent-200: var(--a-200);
+  --color-accent-300: var(--a-300);
+  --color-accent-400: var(--a-400);
+  --color-accent-500: var(--a-500);
+  --color-accent-600: var(--a-600);
+  --color-accent-700: var(--a-700);
+  --color-accent-800: var(--a-800);
+  --color-accent-900: var(--a-900);
+  --color-accent-950: var(--a-950);
+}
+
+:root,
+[data-palette='ios'] {
+  --n-50: #F2F2F7;
+  --n-100: #E5E5EA;
+  --n-200: #D1D1D6;
+  --n-300: #C7C7CC;
+  --n-400: #AEAEB2;
+  --n-500: #8E8E93;
+  --n-600: #636366;
+  --n-700: #48484A;
+  --n-800: #2C2C2E;
+  --n-900: #1C1C1E;
+  --n-950: #000000;
+  --a-50: #EAF3FF;
+  --a-100: #D3E6FF;
+  --a-200: #A8CEFF;
+  --a-300: #74B2FF;
+  --a-400: #4097FF;
+  --a-500: #0A84FF;
+  --a-600: #007AFF;
+  --a-700: #0062CC;
+  --a-800: #004A99;
+  --a-900: #003366;
+  --a-950: #001F3F;
+}
+
+[data-palette='warm'] {
+  --n-50: #F6F1E9;
+  --n-100: #EDE5D8;
+  --n-200: #DDD2C2;
+  --n-300: #C9BBA7;
+  --n-400: #A89A87;
+  --n-500: #8A7F74;
+  --n-600: #6B6158;
+  --n-700: #4F4741;
+  --n-800: #352F2B;
+  --n-900: #24201C;
+  --n-950: #1A1714;
+  --a-50: #FBF0EA;
+  --a-100: #F6DDD0;
+  --a-200: #EDBBA2;
+  --a-300: #E19673;
+  --a-400: #D5784F;
+  --a-500: #C8643B;
+  --a-600: #B4552F;
+  --a-700: #944527;
+  --a-800: #743722;
+  --a-900: #5A2C1C;
+  --a-950: #33170D;
+}
+
+[data-palette='forest'] {
+  --n-50: #F4F1E8;
+  --n-100: #E7E5DA;
+  --n-200: #D2D4C8;
+  --n-300: #B4BBAE;
+  --n-400: #8C988D;
+  --n-500: #5E7A6E;
+  --n-600: #4A6158;
+  --n-700: #374A43;
+  --n-800: #22332D;
+  --n-900: #15241F;
+  --n-950: #0E1A16;
+  --a-50: #FBF6E9;
+  --a-100: #F5EACB;
+  --a-200: #EBD596;
+  --a-300: #DFBD62;
+  --a-400: #D4AD52;
+  --a-500: #C9A24A;
+  --a-600: #9C7A2B;
+  --a-700: #7E6224;
+  --a-800: #654D1F;
+  --a-900: #4A3918;
+  --a-950: #2A200C;
+}
+
+[data-palette='bold'] {
+  --n-50: #FAFAFA;
+  --n-100: #F4F4F5;
+  --n-200: #E4E4E7;
+  --n-300: #D4D4D8;
+  --n-400: #A1A1AA;
+  --n-500: #71717A;
+  --n-600: #52525B;
+  --n-700: #3F3F46;
+  --n-800: #27272A;
+  --n-900: #16161D;
+  --n-950: #0B0B0F;
+  --a-50: #F3F0FF;
+  --a-100: #E8E1FF;
+  --a-200: #D3C6FF;
+  --a-300: #B6A1FF;
+  --a-400: #9878FF;
+  --a-500: #7C5CFF;
+  --a-600: #6845F0;
+  --a-700: #5634CC;
+  --a-800: #4429A3;
+  --a-900: #35207E;
+  --a-950: #1E1149;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-slate-50 text-slate-900 antialiased dark:bg-[#0b1120] dark:text-slate-100;
+    @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
     overscroll-behavior-y: none;
   }
   button,
@@ -33,7 +161,7 @@
     }
   }
   ::selection {
-    @apply bg-teal-500/25;
+    @apply bg-accent-500/25;
   }
 }
 
@@ -45,11 +173,11 @@
 }
 
 @utility field {
-  @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500;
+  @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700/70 dark:bg-slate-800/60 dark:text-slate-100 dark:placeholder:text-slate-500;
 }
 
 @utility card {
-  @apply rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800 dark:bg-slate-900/60 dark:shadow-none;
+  @apply rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/60 dark:bg-slate-900 dark:shadow-none;
 }
 
 @keyframes sheet-in {
@@ -70,9 +198,29 @@
     opacity: 1;
   }
 }
+@keyframes panel-in {
+  from {
+    transform: translateY(18px) scale(0.985);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.animate-panel {
+  animation: panel-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 .animate-sheet {
   animation: sheet-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .animate-fade {
   animation: fade-in 150ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-panel,
+  .animate-sheet,
+  .animate-fade {
+    animation: none;
+  }
 }

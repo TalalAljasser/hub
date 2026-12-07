@@ -25,11 +25,12 @@ const WEEK_STARTS_ON = 0 // Sunday
 const NO_EVENTS: CalEvent[] = []
 const NO_TASKS: Task[] = []
 
-export function CalendarPage() {
+export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
   const now = useNow()
   const today = todayKey(now)
-  const [month, setMonth] = useState(() => startOfMonth(now))
-  const [selected, setSelected] = useState(today)
+  const start = initialDay && /^\d{4}-\d{2}-\d{2}$/.test(initialDay) ? initialDay : today
+  const [month, setMonth] = useState(() => startOfMonth(fromKey(start)))
+  const [selected, setSelected] = useState(start)
   const [editingEvent, setEditingEvent] = useState<CalEvent | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
   const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
@@ -124,13 +125,13 @@ export function CalendarPage() {
                   className={cx(
                     'flex min-h-14 flex-col items-stretch p-1 text-left transition md:min-h-24',
                     inMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 text-slate-400 dark:bg-slate-900/50 dark:text-slate-600',
-                    isSel && 'ring-2 ring-teal-500 ring-inset',
+                    isSel && 'ring-2 ring-accent-500 ring-inset',
                   )}
                 >
                   <span
                     className={cx(
                       'mx-auto flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium md:mx-0',
-                      k === today && 'bg-teal-600 text-white',
+                      k === today && 'bg-accent-600 text-white',
                     )}
                   >
                     {format(d, 'd')}

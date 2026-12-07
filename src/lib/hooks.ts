@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useState } from 'react'
 import { db } from '../db'
+import { PALETTES, readPalette, type PaletteId } from './palette'
 
 /**
  * A settings object stored on the device, merged over its defaults so new
@@ -51,45 +52,83 @@ export function useOnline(): boolean {
   return online
 }
 
-export type Route = 'today' | 'tasks' | 'calendar' | 'ideas' | 'settings'
-const ROUTES: Route[] = ['today', 'tasks', 'calendar', 'ideas', 'settings']
+export type Route = 'home' | 'tasks' | 'calendar' | 'ideas' | 'prayer' | 'settings'
+const ROUTES: Route[] = ['home', 'tasks', 'calendar', 'ideas', 'prayer', 'settings']
 
-function readRoute(): Route {
-  const r = location.hash.replace(/^#\/?/, '').split('?')[0] as Route
-  return ROUTES.includes(r) ? r : 'today'
+export interface RouteState {
+  route: Route
+  params: URLSearchParams
 }
 
-export function useRoute(): [Route, (r: Route) => void] {
-  const [route, setRoute] = useState<Route>(readRoute)
+function parse(hash: string): RouteState {
+  const [path, query = ''] = hash.replace(/^#\/?/, '').split('?')
+  const route = ROUTES.includes(path as Route) ? (path as Route) : 'home'
+  return { route, params: new URLSearchParams(query) }
+}
+
+function hashFor(r: Route, params?: Record<string, string>): string {
+  const q = params && Object.keys(params).length ? `?${new URLSearchParams(params)}` : ''
+  return `#/${r === 'home' ? '' : r}${q}`
+}
+
+/**
+ * Hash routing for the hub. Sections open over the hub; `close` returns to it.
+ * Opening a section from the hub adds a history entry (so Back closes it);
+ * moving between sections replaces it, so Back always lands on the hub.
+ */
+export function useRoute(): { loc: RouteState; go: (r: Route, params?: Record<string, string>) => void; close: () => void } {
+  const [loc, setLoc] = useState<RouteState>(() => parse(location.hash))
   useEffect(() => {
-    const onHash = () => setRoute(readRoute())
-    window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    const on = () => setLoc(parse(location.hash))
+    window.addEventListener('hashchange', on)
+    window.addEventListener('popstate', on)
+    return () => {
+      window.removeEventListener('hashchange', on)
+      window.removeEventListener('popstate', on)
+    }
   }, [])
-  const go = useCallback((r: Route) => {
-    location.hash = `/${r}`
+  const go = useCallback((r: Route, params?: Record<string, string>) => {
+    const hash = hashFor(r, params)
+    const fromHub = parse(location.hash).route === 'home'
+    if (r !== 'home' && fromHub) history.pushState({ fromHub: true }, '', hash)
+    else history.replaceState(r === 'home' ? null : { fromHub: !!history.state?.fromHub }, '', hash)
+    setLoc(parse(hash))
   }, [])
-  return [route, go]
+  const close = useCallback(() => {
+    if (history.state?.fromHub) {
+      history.back()
+    } else {
+      history.replaceState(null, '', hashFor('home'))
+      setLoc(parse(''))
+    }
+  }, [])
+  return { loc, go, close }
 }
 
 export type Theme = 'system' | 'light' | 'dark'
 
-export function applyTheme(t: Theme) {
+/** Applies light/dark and the colour palette, and matches the browser bar to the background. */
+export function applyTheme(t: Theme, palette: PaletteId = readPalette()) {
   localStorage.setItem('hub-theme', t)
+  localStorage.setItem('hub-palette', palette)
   const dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
-  document.documentElement.classList.toggle('dark', dark)
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0b1120' : '#f8fafc')
+  const root = document.documentElement
+  root.classList.toggle('dark', dark)
+  root.dataset.palette = palette
+  const p = PALETTES.find((x) => x.id === palette) ?? PALETTES[0]
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', (dark ? p.dark : p.light)[0])
 }
 
-export function useTheme(): [Theme, (t: Theme) => void] {
+export function useTheme(): [Theme, (t: Theme) => void, PaletteId, (p: PaletteId) => void] {
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('hub-theme') as Theme) || 'system')
+  const [palette, setPalette] = useState<PaletteId>(readPalette)
   useEffect(() => {
-    applyTheme(theme)
+    applyTheme(theme, palette)
     if (theme !== 'system') return
     const mq = matchMedia('(prefers-color-scheme: dark)')
-    const on = () => applyTheme('system')
+    const on = () => applyTheme('system', palette)
     mq.addEventListener('change', on)
     return () => mq.removeEventListener('change', on)
-  }, [theme])
-  return [theme, setTheme]
+  }, [theme, palette])
+  return [theme, setTheme, palette, setPalette]
 }

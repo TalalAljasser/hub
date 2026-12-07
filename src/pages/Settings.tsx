@@ -13,6 +13,7 @@ import {
   Monitor,
   Moon,
   Music,
+  Palette,
   ScanFace,
   Share,
   Sun,
@@ -22,9 +23,10 @@ import {
 import { useObservable } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { SYNC_URL, db, exportBackup, importBackup, requestPersistentStorage } from '../db'
-import { Button, Card, Field, PageHeader, Segmented, Sheet, Toggle } from '../components/ui'
+import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
 import { useSetting, type Theme } from '../lib/hooks'
+import { PALETTES, type PaletteId } from '../lib/palette'
 import {
   DEFAULT_LOCK,
   biometricsAvailable,
@@ -36,21 +38,56 @@ import {
 } from '../lib/lock'
 import { DEFAULT_PRAYER, METHODS, prayerTimesFor, type MethodKey, type PrayerSettings } from '../lib/prayer'
 
-export function SettingsPage({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
+export function SettingsPage({
+  theme,
+  setTheme,
+  palette,
+  setPalette,
+}: {
+  theme: Theme
+  setTheme: (t: Theme) => void
+  palette: PaletteId
+  setPalette: (p: PaletteId) => void
+}) {
   return (
     <div className="mx-auto max-w-2xl">
-      <PageHeader title="Settings" />
       <div className="flex flex-col gap-4">
-        <Card title="Appearance" icon={<Sun size={16} className="text-amber-500" />}>
-          <Segmented
-            value={theme}
-            onChange={setTheme}
-            options={[
-              { value: 'system', label: <span className="flex items-center gap-1.5"><Monitor size={14} /> Auto</span> },
-              { value: 'light', label: <span className="flex items-center gap-1.5"><Sun size={14} /> Light</span> },
-              { value: 'dark', label: <span className="flex items-center gap-1.5"><Moon size={14} /> Dark</span> },
-            ]}
-          />
+        <Card title="Appearance" icon={<Palette size={16} className="text-accent-500" />}>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {PALETTES.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setPalette(p.id)}
+                aria-pressed={palette === p.id}
+                className={cx(
+                  'rounded-xl border p-2 text-left transition',
+                  palette === p.id
+                    ? 'border-accent-500 ring-2 ring-accent-500/30'
+                    : 'border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600',
+                )}
+              >
+                <span className="flex h-14 overflow-hidden rounded-lg">
+                  <Swatch colors={p.light} />
+                  <Swatch colors={p.dark} />
+                </span>
+                <span className="mt-1.5 block text-sm font-semibold">{p.name}</span>
+                <span className="block text-xs leading-snug text-slate-500 dark:text-slate-400">{p.blurb}</span>
+              </button>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm text-slate-600 dark:text-slate-300">Light or dark</span>
+            <Segmented
+              value={theme}
+              onChange={setTheme}
+              options={[
+                { value: 'system', label: <span className="flex items-center gap-1.5"><Monitor size={14} /> Auto</span> },
+                { value: 'light', label: <span className="flex items-center gap-1.5"><Sun size={14} /> Light</span> },
+                { value: 'dark', label: <span className="flex items-center gap-1.5"><Moon size={14} /> Dark</span> },
+              ]}
+            />
+          </div>
         </Card>
         {SYNC_URL && <SyncCard />}
         <PrayerSettingsCard />
@@ -60,6 +97,17 @@ export function SettingsPage({ theme, setTheme }: { theme: Theme; setTheme: (t: 
         <InstallCard />
       </div>
     </div>
+  )
+}
+
+/** Half of a palette preview: background, a card, and an accent dot. */
+function Swatch({ colors: [bg, card, accent] }: { colors: [string, string, string] }) {
+  return (
+    <span className="flex flex-1 items-center justify-center" style={{ background: bg }}>
+      <span className="flex h-7 w-9 items-center justify-center rounded-md shadow-sm" style={{ background: card }}>
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />
+      </span>
+    </span>
   )
 }
 
@@ -98,7 +146,7 @@ function SyncCard() {
   const signedIn = !!user?.isLoggedIn
   const lic = user?.license
   return (
-    <Card title="Sync" icon={<Cloud size={16} className="text-teal-500" />}>
+    <Card title="Sync" icon={<Cloud size={16} className="text-accent-500" />}>
       {!signedIn ? (
         <div className="space-y-3">
           <p className="text-sm text-slate-500 dark:text-slate-400">
@@ -145,7 +193,7 @@ function SyncCard() {
           </Button>
         </div>
       )}
-      {msg && <p className="mt-2 text-sm text-teal-700 dark:text-teal-400">{msg}</p>}
+      {msg && <p className="mt-2 text-sm text-accent-700 dark:text-accent-400">{msg}</p>}
       <p className="mt-3 text-xs text-slate-400">Prayer location, app lock and theme stay separate on each device.</p>
     </Card>
   )
@@ -352,7 +400,7 @@ function LockSettingsCard() {
               </Button>
             </>
           )}
-          {msg && <p className="text-sm text-teal-700 dark:text-teal-400">{msg}</p>}
+          {msg && <p className="text-sm text-accent-700 dark:text-accent-400">{msg}</p>}
           <p className="flex items-start gap-1.5 text-xs text-slate-400">
             <ScanFace size={14} className="mt-px shrink-0" />
             This keeps people who pick up your phone or laptop out of Hub. It isn’t encryption of the data stored on the device.
@@ -472,7 +520,7 @@ function DataCard() {
           desc={persisted ? 'On: the browser won’t clear Hub’s data when space runs low.' : 'Ask the browser not to clear Hub’s data when space runs low.'}
           control={
             persisted ? (
-              <span className="text-sm font-medium text-teal-700 dark:text-teal-400">On</span>
+              <span className="text-sm font-medium text-accent-700 dark:text-accent-400">On</span>
             ) : (
               <Button size="sm" onClick={async () => setPersisted(await requestPersistentStorage())}>
                 Turn on
@@ -513,7 +561,7 @@ function DataCard() {
             <Trash2 size={14} /> Erase everything
           </Button>
         </div>
-        {msg && <p className="text-sm text-teal-700 dark:text-teal-400">{msg}</p>}
+        {msg && <p className="text-sm text-accent-700 dark:text-accent-400">{msg}</p>}
       </div>
     </Card>
   )
@@ -530,7 +578,7 @@ function ConnectionsCard() {
     [<Music key="i" size={16} />, 'YouTube Music', 'Playlist buttons for study, gym and focus.'],
   ]
   return (
-    <Card title="Connections" icon={<Share size={16} className="text-teal-500" />}>
+    <Card title="Connections" icon={<Share size={16} className="text-accent-500" />}>
       <ul className="divide-y divide-slate-100 dark:divide-slate-800">
         {items.map(([icon, name, desc]) => (
           <li key={name} className="flex items-center gap-3 py-2.5">
@@ -565,7 +613,7 @@ function InstallCard() {
           </li>
         </ul>
       )}
-      <p className="mt-3 text-xs text-slate-400">Hub v0.1.0 · works offline</p>
+      <p className="mt-3 text-xs text-slate-400">Hub v0.2.0 · works offline</p>
     </Card>
   )
 }

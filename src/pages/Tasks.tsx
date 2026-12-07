@@ -106,7 +106,7 @@ export function TasksPage() {
     <div>
       <PageHeader
         title={activeList ? activeList.name : 'Tasks'}
-        subtitle={`${counts.today} due today · ${counts.all} open`}
+        subtitle={activeList ? `#${activeList.name}` : `${counts.today} due today · ${counts.all} open`}
         action={
           activeList && (
             <Button size="sm" variant="ghost" onClick={() => setListSheet(activeList)}>
@@ -191,13 +191,13 @@ function Tab({
       className={cx(
         'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition',
         active
-          ? 'border-teal-600 bg-teal-600 text-white'
+          ? 'border-accent-600 bg-accent-600 text-white'
           : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300',
       )}
     >
       {children}
       {count !== undefined && count > 0 && (
-        <span className={cx('text-xs', active ? 'text-teal-100' : 'text-slate-400')}>{count}</span>
+        <span className={cx('text-xs', active ? 'text-accent-100' : 'text-slate-400')}>{count}</span>
       )}
     </button>
   )

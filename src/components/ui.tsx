@@ -10,7 +10,7 @@ export function cx(...c: (string | false | 0 | null | undefined)[]): string {
 type BtnVariant = 'primary' | 'ghost' | 'subtle' | 'danger'
 
 const VARIANTS: Record<BtnVariant, string> = {
-  primary: 'bg-teal-600 text-white hover:bg-teal-700 active:bg-teal-800 disabled:bg-teal-600/50',
+  primary: 'bg-accent-600 text-white hover:bg-accent-700 active:bg-accent-800 disabled:bg-accent-600/50',
   subtle:
     'bg-slate-100 text-slate-800 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
   ghost: 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
@@ -85,13 +85,12 @@ export function Card({
   )
 }
 
-export function PageHeader({ title, subtitle, action }: { title: string; subtitle?: ReactNode; action?: ReactNode }) {
+/** The row under a section's title bar: a short summary and the section's main action. */
+export function PageHeader({ subtitle, action }: { title?: string; subtitle?: ReactNode; action?: ReactNode }) {
+  if (!subtitle && !action) return null
   return (
-    <div className="mb-5 flex items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
-      </div>
+    <div className="mb-4 flex min-h-9 items-center justify-between gap-3">
+      {subtitle ? <p className="text-sm text-slate-500 dark:text-slate-400">{subtitle}</p> : <span />}
       {action}
     </div>
   )
@@ -175,7 +174,7 @@ export function Toggle({
       onClick={() => onChange(!checked)}
       className={cx(
         'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition disabled:opacity-50',
-        checked ? 'bg-teal-600' : 'bg-slate-300 dark:bg-slate-700',
+        checked ? 'bg-accent-600' : 'bg-slate-300 dark:bg-slate-700',
       )}
     >
       <span
@@ -248,7 +247,7 @@ export function CheckCircle({
       }}
       className={cx(
         'group mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition',
-        checked ? 'border-teal-600 bg-teal-600 text-white' : RING[priority],
+        checked ? 'border-accent-600 bg-accent-600 text-white' : RING[priority],
       )}
     >
       <Check
