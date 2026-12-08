@@ -100,7 +100,7 @@ export async function mailStart(env: Env, origin: string, p: Provider, body: Rec
     }
   }
   const state = randomToken(16)
-  await putJson(env, `mail-state:${state}`, { returnTo, p }, { expirationTtl: 900 })
+  await putJson(env, `mail-state:${state}`, { returnTo, p }, { expirationTtl: 3600 })
   const redirect = `${origin}/mail/${p}/callback`
   if (p === 'google') {
     const q = new URLSearchParams({
