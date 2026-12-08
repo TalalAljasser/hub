@@ -12,7 +12,7 @@ import { PUSH_CONFIGURED, serverApi } from './push'
 
 export type Provider = 'google' | 'microsoft'
 export const PROVIDERS: Provider[] = ['google', 'microsoft']
-export const PROVIDER_NAME: Record<Provider, string> = { google: 'Gmail', microsoft: 'UCL Outlook' }
+export const PROVIDER_NAME: Record<Provider, string> = { google: 'Gmail', microsoft: 'Outlook' }
 
 export interface Address {
   name: string

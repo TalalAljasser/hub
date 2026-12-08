@@ -5,7 +5,7 @@ import { useOnline } from '../../lib/hooks'
 import { DEFAULT_MAIL, PROVIDERS, PROVIDER_NAME, connectMail, disconnectMail, useMailStatus, type MailPrefs, type Provider } from '../../lib/mail'
 import { usePref } from '../../lib/prefs'
 
-/** Settings: connect Gmail / UCL Outlook, the name emails are signed with, AI status. */
+/** Settings: connect Gmail / Outlook, the name emails are signed with, AI status. */
 export function EmailCard() {
   const { status, refresh, error } = useMailStatus()
   const [prefs, setPrefs] = usePref<MailPrefs>('mail', DEFAULT_MAIL)
@@ -41,7 +41,13 @@ export function EmailCard() {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">{PROVIDER_NAME[p]}</p>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-                  {a.connected ? a.email || 'Connected' : a.configured ? 'Not connected' : 'Not set up on the Hub server yet'}
+                  {a.connected
+                    ? a.email || 'Connected'
+                    : a.configured
+                      ? 'Not connected'
+                      : p === 'microsoft'
+                        ? 'Write and polish in Hub, then it opens in Outlook to send'
+                        : 'Not set up on the Hub server yet'}
                 </p>
               </div>
               {a.configured &&

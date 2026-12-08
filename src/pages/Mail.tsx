@@ -23,6 +23,7 @@ import type { Go } from '../lib/hooks'
 import { useOnline } from '../lib/hooks'
 import {
   DEFAULT_MAIL,
+  PROVIDERS,
   PROVIDER_NAME,
   connectMail,
   connectedProviders,
@@ -60,7 +61,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something wen
 const LINK_RESULT: Record<string, { text: string; ok?: boolean }> = {
   connected: { text: 'Connected. Loading your inbox…', ok: true },
   denied: { text: 'Not connected: you cancelled or didn’t allow access.' },
-  admin: { text: 'Your university only lets its IT team approve apps that read email, so UCL Outlook can’t connect. UCL emails you write here open in Outlook to send.' },
+  admin: { text: 'Your university only lets its IT team approve apps that read email, so Outlook can’t connect. Outlook emails you write here open in Outlook to send.' },
   error: { text: 'Couldn’t finish connecting. Try again.' },
   expired: { text: 'That took too long. Try connecting again.' },
 }
@@ -178,7 +179,7 @@ export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
           options={[
             { value: 'all', label: 'All' },
             { value: 'google', label: 'Gmail' },
-            { value: 'microsoft', label: 'UCL' },
+            { value: 'microsoft', label: 'Outlook' },
           ]}
         />
       )}
@@ -309,7 +310,7 @@ function MailRow({ m, tag, onOpen }: { m: MailItem; tag: boolean; onOpen: () => 
             <span className={cx('min-w-0 flex-1 truncate text-[15px]', m.unread ? 'font-semibold' : 'font-medium text-slate-700 dark:text-slate-200')}>
               {displayName(m.from)}
             </span>
-            {tag && <span className="shrink-0 text-[10px] font-semibold tracking-wide text-slate-400 uppercase">{m.provider === 'google' ? 'Gmail' : 'UCL'}</span>}
+            {tag && <span className="shrink-0 text-[10px] font-semibold tracking-wide text-slate-400 uppercase">{m.provider === 'google' ? 'Gmail' : 'Outlook'}</span>}
             <span className="shrink-0 text-xs text-slate-400 tabular-nums">{shortDate(m.date)}</span>
           </span>
           <span className={cx('block truncate text-sm', m.unread ? 'font-medium' : 'text-slate-600 dark:text-slate-300')}>{m.subject || '(no subject)'}</span>
@@ -481,7 +482,7 @@ function ComposeSheet({
 }) {
   const [d, setD] = useState<Draft>(initial)
   const [mailPrefs, setMailPrefs] = usePref<MailPrefs>('mail', DEFAULT_MAIL)
-  const providers = connectedProviders(status)
+  const connected = connectedProviders(status)
   const online = useOnline()
   const [busy, setBusy] = useState<'polish' | 'send' | null>(null)
   const [err, setErr] = useState('')
@@ -510,7 +511,7 @@ function ComposeSheet({
     setD((cur) => ({ ...cur, body: cur.body ? `${cur.body.replace(/\s+$/, '')} ${text}` : text }))
   })
 
-  const canSendHere = providers.includes(d.provider)
+  const canSendHere = connected.includes(d.provider)
   const toList = splitAddresses(d.to)
   const badTo = toList.filter((a) => !isEmail(a))
   const name = mailPrefs.signName || status[d.provider].name.split(/\s+/)[0] || ''
@@ -619,13 +620,13 @@ function ComposeSheet({
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <span className="w-12 shrink-0 text-xs font-medium text-slate-500">From</span>
-          {d.replyTo || providers.length < 2 ? (
+          {d.replyTo ? (
             <span className="text-sm">{status[d.provider].email || PROVIDER_NAME[d.provider]}</span>
           ) : (
             <Segmented
               value={d.provider}
               onChange={(provider) => update({ provider })}
-              options={providers.map((p) => ({ value: p, label: p === 'google' ? 'Gmail' : 'UCL' }))}
+              options={PROVIDERS.map((p) => ({ value: p, label: PROVIDER_NAME[p] }))}
             />
           )}
         </div>
