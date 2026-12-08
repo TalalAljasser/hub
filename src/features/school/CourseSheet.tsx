@@ -173,7 +173,8 @@ export function CourseSheet({
                         <X size={18} />
                       </IconButton>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    {/* On a phone the times get their own row so "10:00 AM" isn't cut off. */}
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       <input
                         type="time"
                         className="field px-2"
@@ -192,7 +193,7 @@ export function CourseSheet({
                         onChange={(e) => e.target.value && setSession(i, { end: e.target.value })}
                       />
                       <input
-                        className="field px-2"
+                        className="field col-span-2 px-2 sm:col-span-1"
                         value={s.room}
                         onChange={(e) => setSession(i, { room: e.target.value })}
                         placeholder={room.trim() || 'Room'}

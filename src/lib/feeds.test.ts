@@ -79,3 +79,30 @@ describe('calendar links', () => {
     expect(new Set(evs.map((e) => e.id)).size).toBe(4)
   })
 })
+
+describe('calendar links: older series and odd all-day ends', () => {
+  const cal = (body: string) => `BEGIN:VCALENDAR\nVERSION:2.0\n${body}\nEND:VCALENDAR`
+
+  it('still shows a daily series that started years ago', () => {
+    const text = cal(`BEGIN:VEVENT
+UID:standup
+SUMMARY:Standup
+DTSTART:20200106T090000Z
+DTEND:20200106T091500Z
+RRULE:FREQ=DAILY
+END:VEVENT`)
+    const occ = readCalendar(text, new Date(Date.UTC(2026, 11, 1)), new Date(Date.UTC(2026, 11, 3)))
+    expect(occ.map((o) => o.start.toISOString())).toEqual(['2026-12-01T09:00:00.000Z', '2026-12-02T09:00:00.000Z'])
+  })
+
+  it('reads an all-day event whose end equals its start as one day', () => {
+    const text = cal(`BEGIN:VEVENT
+UID:holiday
+SUMMARY:Holiday
+DTSTART;VALUE=DATE:20261225
+DTEND;VALUE=DATE:20261225
+END:VEVENT`)
+    const [ev] = toEvents(feed('events'), readCalendar(text, from, to), 0)
+    expect(ev).toMatchObject({ title: 'Holiday', date: '2026-12-25', start: undefined })
+  })
+})

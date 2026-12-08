@@ -282,7 +282,7 @@ export async function sendDue(env: Env, now: number): Promise<{ sent: number; fa
   const keys = vapid(env)
   let sent = 0
   let failed = 0
-  let changed = false
+  const gone = new Set<string>()
 
   await Promise.all(
     Object.values(devices).map(async (d) => {
@@ -295,8 +295,7 @@ export async function sendDue(env: Env, now: number): Promise<{ sent: number; fa
         try {
           const res = await sendPush(sub, { title: r.title, body: r.body, url: r.url, tag: r.tag, badge: r.badge }, keys, { ttl: 1800 })
           if (res.gone) {
-            d.sub = null
-            changed = true
+            gone.add(sub.endpoint)
             return
           }
           if (res.status < 300) sent++
@@ -311,7 +310,13 @@ export async function sendDue(env: Env, now: number): Promise<{ sent: number; fa
       }
     }),
   )
-  if (changed) await putDevices(env, devices)
+  if (gone.size) {
+    // Read again: a device may have registered or changed its settings while the pushes went
+    // out, and writing back the copy from the start would undo that (or drop the new device).
+    const fresh = await getDevices(env)
+    for (const d of Object.values(fresh)) if (d.sub && gone.has(d.sub.endpoint)) d.sub = null
+    await putDevices(env, fresh)
+  }
   if (sent || failed) console.log('cron', { sent, failed })
   return { sent, failed }
 }

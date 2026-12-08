@@ -1,6 +1,6 @@
-import { addDays, addMonths, addWeeks, addYears, differenceInCalendarDays, format, isLeapYear } from 'date-fns'
+import { addDays, addMonths, addWeeks, addYears, differenceInCalendarDays, format, getDaysInMonth, isLeapYear } from 'date-fns'
 import type { CalEvent, Course, Cycle, Exam, Expiry, Person, Subscription, Task, TaskList } from '../types'
-import { eventsOn, formatClock, formatTime, fromKey, hijriMonth, toKey } from './dates'
+import { dayKeyOf, eventsOn, formatClock, formatTime, fromKey, hijriMonth, toKey } from './dates'
 import { DEFAULT_REMINDER_PREFS, type ReminderPrefs } from './prefs'
 import { prayerTimesFor, type PrayerSettings } from './prayer'
 
@@ -35,6 +35,13 @@ export const EVENT_LEAD_MINUTES = 10
 export const MORNING_TIME = '08:00'
 export const SUHOOR_LEAD = 45
 
+/**
+ * Reminders from the last couple of minutes are still uploaded: the server sends each
+ * one from the cron run for its own minute only (never twice), and a run can start a few
+ * seconds late, so dropping them could lose e.g. an 08:00 summary uploaded at 07:59:45.
+ */
+const KEEP_PAST_MS = 2 * 60_000
+
 function dateAt(key: string, time: string): number {
   const d = fromKey(key)
   const [h, m] = time.split(':').map(Number)
@@ -42,12 +49,21 @@ function dateAt(key: string, time: string): number {
   return d.getTime()
 }
 
-/** The next renewal on or after `today`, moving a past date forward by its cycle. */
-export function nextRenewal(next: string, cycle: Cycle, today: string): string {
-  let d = fromKey(next)
-  const step = (x: Date) => (cycle === 'weekly' ? addWeeks(x, 1) : cycle === 'yearly' ? addYears(x, 1) : addMonths(x, 1))
-  for (let i = 0; i < 600 && toKey(d) < today; i++) d = step(d)
-  return toKey(d)
+/**
+ * The next renewal on or after `today`, moving a past date forward by its cycle. Counted
+ * from the start so the 31st doesn't drift to the 28th; `day` (the day of the month it
+ * renews on, if known) puts it back on the 31st after a short month.
+ */
+export function nextRenewal(next: string, cycle: Cycle, today: string, day?: number): string {
+  const start = fromKey(next)
+  const at = (n: number) => {
+    const d = cycle === 'weekly' ? addWeeks(start, n) : cycle === 'yearly' ? addYears(start, n) : addMonths(start, n)
+    if (cycle !== 'weekly' && day && day > d.getDate()) d.setDate(Math.min(day, getDaysInMonth(d)))
+    return toKey(d)
+  }
+  let key = next
+  for (let i = 1; i <= 600 && key < today; i++) key = at(i)
+  return key
 }
 
 /** Is `key` (yyyy-MM-dd) this person's birthday? 29 Feb counts as 28 Feb in other years. */
@@ -88,7 +104,7 @@ export function buildSchedule(
 ): Reminder[] {
   const { tasks, events, lists } = data
   const out: Reminder[] = []
-  const after = now.getTime() + 30_000
+  const after = now.getTime() - KEEP_PAST_MS
   const add = (r: Reminder) => {
     if (r.at > after) out.push(r)
   }
@@ -194,7 +210,7 @@ export function buildSchedule(
   if (prefs.renewals) {
     for (const sub of data.subscriptions ?? []) {
       if (!sub.active) continue
-      const next = nextRenewal(sub.next, sub.cycle, today)
+      const next = nextRenewal(sub.next, sub.cycle, today, (sub as Subscription & { renewDay?: number }).renewDay)
       const n = Math.max(0, sub.remindDays)
       const day = toKey(addDays(fromKey(next), -n))
       if (!within(day)) continue
@@ -228,8 +244,9 @@ export function buildSchedule(
   }
 
   // Bank link running out: 5 days and 1 day before
-  if (prefs.expiries && data.bankLink) {
-    const end = toKey(new Date(data.bankLink.until))
+  // dayKeyOf: a bad date from the bank shouldn't stop every other reminder.
+  const end = data.bankLink ? dayKeyOf(data.bankLink.until) : null
+  if (prefs.expiries && data.bankLink && end) {
     for (const d of [5, 1]) {
       const day = toKey(addDays(fromKey(end), -d))
       if (!within(day)) continue
@@ -277,7 +294,7 @@ export function buildSchedule(
 /** A reminder at each of the five prayers (worked out on this device, for this device). */
 export function buildPrayerSchedule(s: PrayerSettings, now: Date = new Date(), days: number = REMINDER_DAYS): Reminder[] {
   const out: Reminder[] = []
-  const after = now.getTime() + 30_000
+  const after = now.getTime() - KEEP_PAST_MS
   for (let i = 0; i < days; i++) {
     const day = addDays(now, i)
     const times = prayerTimesFor(s, day)

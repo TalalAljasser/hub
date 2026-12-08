@@ -131,12 +131,21 @@ export function addCycles(date: string, cycle: Cycle, n: number): string {
   return toKey(addYears(d, n))
 }
 
-/** A subscription's next renewal on or after today, rolling a stale date forward by its cycle. */
-export function nextRenewal(next: string, cycle: Cycle, today: string): string {
+/**
+ * A subscription's next renewal on or after today, rolling a stale date forward by its cycle.
+ * `day` is the day of the month it renews on, if saved (Money keeps it), so a 31st moved to
+ * 28 Feb goes back to the 31st.
+ */
+export function nextRenewal(next: string, cycle: Cycle, today: string, day?: number): string {
   if (!next || next >= today) return next
+  const at = (n: number) => {
+    const d = addCycles(next, cycle, n)
+    if (cycle === 'weekly' || !day || day <= Number(d.slice(8, 10))) return d
+    return `${d.slice(0, 8)}${String(Math.min(day, daysInMonth(Number(d.slice(5, 7)), Number(d.slice(0, 4))))).padStart(2, '0')}`
+  }
   let n = 1
-  let d = addCycles(next, cycle, n)
-  while (d < today && n < 5000) d = addCycles(next, cycle, ++n)
+  let d = at(n)
+  while (d < today && n < 5000) d = at(++n)
   return d
 }
 
@@ -182,7 +191,7 @@ export function comingUp(
   }
   for (const s of data.subscriptions ?? []) {
     if (!s.active || !s.next) continue
-    const date = nextRenewal(s.next, s.cycle, today)
+    const date = nextRenewal(s.next, s.cycle, today, (s as { renewDay?: number }).renewDay)
     const days = daysBetween(today, date)
     if (inRange(days)) {
       out.push({

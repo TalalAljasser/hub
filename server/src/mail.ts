@@ -7,7 +7,7 @@
  * Outlook needs an app registration (Microsoft Entra): MS_CLIENT_ID, MS_CLIENT_SECRET and
  * MS_TENANT_ID, redirect URL https://<this worker>/mail/microsoft/callback.
  */
-import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, type Env } from './util'
+import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
 
 export type Provider = 'google' | 'microsoft'
 export const PROVIDERS: Provider[] = ['google', 'microsoft']
@@ -41,6 +41,8 @@ export interface MailSummary {
 export interface MailMessage extends MailSummary {
   to: Address[]
   cc: Address[]
+  /** The Reply-To header: where replies should go instead of From (lists, Moodle, no-reply senders). */
+  replyToAddresses: Address[]
   text: string
   html?: string
   webLink?: string
@@ -161,7 +163,14 @@ export async function mailDisconnect(env: Env, p: Provider): Promise<Response> {
   const t = await getJson<Tokens>(env, key(p))
   await env.HUB.delete(key(p))
   // Google lets an app hand its access back; Microsoft's is removed in your account settings.
-  if (t && p === 'google') await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(t.refresh || t.access)}`, { method: 'POST' }).catch(() => {})
+  // (In the body, not the URL, so the token doesn't end up in request logs.)
+  if (t && p === 'google') {
+    await fetch('https://oauth2.googleapis.com/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token: t.refresh || t.access }),
+    }).catch(() => {})
+  }
   return json({ ok: true })
 }
 
@@ -208,10 +217,15 @@ async function accessToken(env: Env, p: Provider, force = false): Promise<string
   if (!t.refresh) throw new HttpError(409, `Connect ${NAMES[p]} again.`)
   try {
     const next = await tokenRequest(env, p, { grant_type: 'refresh_token', refresh_token: t.refresh })
-    await putJson(env, key(p), { ...t, ...next, refreshedAt: Date.now() } satisfies Tokens)
+    // The new token works even if saving it fails (KV allows one write a second per key and
+    // side-by-side requests can all refresh), so don't fail this request over it.
+    await putJson(env, key(p), { ...t, ...next, refreshedAt: Date.now() } satisfies Tokens).catch((e) => console.warn(`${p} token save failed`, e instanceof Error ? e.message : e))
     return next.access
   } catch (e) {
     if (e instanceof HttpError && e.status === 401) {
+      // Another request may have just refreshed (Microsoft hands out a new refresh token each time).
+      const cur = await getJson<Tokens>(env, key(p))
+      if (cur && cur.refresh !== t.refresh && cur.expiresAt - MINUTE > Date.now()) return cur.access
       // Access was removed, or the sign-in lapsed: connect again.
       await env.HUB.delete(key(p))
       throw new HttpError(409, `${NAMES[p]} needs connecting again.`)
@@ -315,6 +329,7 @@ async function gmailMessage(env: Env, id: string): Promise<MailMessage> {
     ...gmailSummary(m),
     to: parseAddressList(h.to ?? ''),
     cc: parseAddressList(h.cc ?? ''),
+    replyToAddresses: parseAddressList(h['reply-to'] ?? ''),
     text: (bodies.text ?? (bodies.html ? htmlToText(bodies.html) : m.snippet ?? '')).slice(0, MAX_TEXT),
     html,
     webLink: `https://mail.google.com/mail/u/0/#all/${m.threadId}`,
@@ -326,8 +341,10 @@ function collectBodies(part: GmailPart | undefined, out: { text?: string; html?:
   // Attachments that happen to be text aren't the message.
   if (part.filename) return
   const data = part.body?.data
-  if (data && part.mimeType === 'text/plain' && out.text === undefined) out.text = decodeB64u(data)
-  if (data && part.mimeType === 'text/html' && out.html === undefined) out.html = decodeB64u(data)
+  // Gmail gives the part's bytes in its own charset (often windows-1252 / ISO-8859-1 in older systems).
+  const charset = /charset\s*=\s*"?([\w.:-]+)/i.exec(headerMap(part.headers)['content-type'] ?? '')?.[1]
+  if (data && part.mimeType === 'text/plain' && out.text === undefined) out.text = decodeB64u(data, charset)
+  if (data && part.mimeType === 'text/html' && out.html === undefined) out.html = decodeB64u(data, charset)
   for (const p of part.parts ?? []) collectBodies(p, out)
 }
 
@@ -341,6 +358,7 @@ interface GraphMsg {
   from?: GraphAddress
   toRecipients?: GraphAddress[]
   ccRecipients?: GraphAddress[]
+  replyTo?: GraphAddress[]
   receivedDateTime?: string
   bodyPreview?: string
   isRead?: boolean
@@ -381,7 +399,7 @@ async function graphList(env: Env, page: string | null): Promise<{ messages: Mai
 }
 
 async function graphMessage(env: Env, id: string): Promise<MailMessage> {
-  const q = new URLSearchParams({ $select: 'id,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,isRead,body,webLink' })
+  const q = new URLSearchParams({ $select: 'id,conversationId,subject,from,toRecipients,ccRecipients,replyTo,receivedDateTime,bodyPreview,isRead,body,webLink' })
   const m = await api<GraphMsg>(env, 'microsoft', `${GRAPH}/me/messages/${encodeURIComponent(id)}?${q}`)
   const content = m.body?.content ?? ''
   const isHtml = m.body?.contentType?.toLowerCase() === 'html'
@@ -389,6 +407,7 @@ async function graphMessage(env: Env, id: string): Promise<MailMessage> {
     ...graphSummary(m),
     to: (m.toRecipients ?? []).map(graphAddr),
     cc: (m.ccRecipients ?? []).map(graphAddr),
+    replyToAddresses: (m.replyTo ?? []).map(graphAddr).filter((a) => a.email),
     text: (isHtml ? htmlToText(content) : content).slice(0, MAX_TEXT),
     html: isHtml && content.length <= MAX_HTML ? content : undefined,
     webLink: m.webLink,
@@ -434,54 +453,82 @@ function addressList(v: unknown, field: string, required: boolean): string[] {
 export async function mailSend(env: Env, p: Provider, body: Record<string, unknown>): Promise<Response> {
   const to = addressList(body.to, 'To', true)
   const cc = addressList(body.cc, 'Cc', false)
-  const subject = String(body.subject ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, 300)
+  // Cut by characters, not UTF-16 units, so an emoji at the end isn't split in half.
+  const subject = Array.from(String(body.subject ?? '').replace(/[\r\n]+/g, ' ').trim()).slice(0, 300).join('')
   const text = String(body.body ?? '').slice(0, 50_000)
   if (!text.trim()) throw new HttpError(400, 'The email is empty.')
   const replyTo = typeof body.replyTo === 'string' && body.replyTo ? body.replyTo : undefined
 
-  if (p === 'google') {
-    let threadId: string | undefined
-    let inReplyTo: string | undefined
-    let references: string | undefined
-    if (replyTo) {
-      const orig = await api<GmailMsg>(
-        env,
-        'google',
-        `${GMAIL}/messages/${encodeURIComponent(replyTo)}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References`,
-      )
+  // The app sends its draft id as `key`: if the answer to a send that worked got lost (phone
+  // went to sleep, signal dropped) and you tap Send again, the same email isn't sent twice.
+  const sentKey = typeof body.key === 'string' && body.key ? `mail-sent:${await sha256hex(JSON.stringify([p, body.key, to, cc, subject, text, replyTo ?? '']))}` : ''
+  if (sentKey && (await env.HUB.get(sentKey))) return json({ ok: true, repeat: true })
+
+  const id = p === 'google' ? await gmailSend(env, { to, cc, subject, text, replyTo }) : await graphSend(env, { to, cc, subject, text, replyTo })
+  if (sentKey) await env.HUB.put(sentKey, '1', { expirationTtl: 86400 }).catch(() => {})
+  return json({ ok: true, id })
+}
+
+interface Outgoing {
+  to: string[]
+  cc: string[]
+  subject: string
+  text: string
+  replyTo?: string
+}
+
+const gone = (e: unknown) => e instanceof HttpError && e.status === 404
+
+async function gmailSend(env: Env, m: Outgoing): Promise<string | undefined> {
+  let threadId: string | undefined
+  let inReplyTo: string | undefined
+  let references: string | undefined
+  if (m.replyTo) {
+    // If the email being answered has since been deleted, send the reply on its own rather than not at all.
+    const orig = await api<GmailMsg>(
+      env,
+      'google',
+      `${GMAIL}/messages/${encodeURIComponent(m.replyTo)}?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References`,
+    ).catch((e) => {
+      if (gone(e)) return null
+      throw e
+    })
+    if (orig) {
       const h = headerMap(orig.payload?.headers)
       threadId = orig.threadId
       inReplyTo = h['message-id']
       references = [h.references, h['message-id']].filter(Boolean).join(' ')
     }
-    const raw = buildMime({ to, cc, subject, text, inReplyTo, references })
-    const sent = await api<{ id?: string }>(env, 'google', `${GMAIL}/messages/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ raw, threadId }),
-    })
-    return json({ ok: true, id: sent.id })
   }
+  const raw = buildMime({ ...m, inReplyTo, references })
+  const sent = await api<{ id?: string }>(env, 'google', `${GMAIL}/messages/send`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ raw, threadId }),
+  })
+  return sent.id
+}
 
+async function graphSend(env: Env, m: Outgoing): Promise<undefined> {
   const recipients = (list: string[]) => list.map((address) => ({ emailAddress: { address } }))
-  if (replyTo) {
-    // Outlook adds the earlier messages below the reply, like replying in Outlook itself.
-    await api(env, p, `${GRAPH}/me/messages/${encodeURIComponent(replyTo)}/reply`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: { toRecipients: recipients(to), ccRecipients: recipients(cc) }, comment: textToHtml(text) }),
-    })
-  } else {
-    await api(env, p, `${GRAPH}/me/sendMail`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        message: { subject, body: { contentType: 'Text', content: text }, toRecipients: recipients(to), ccRecipients: recipients(cc) },
-        saveToSentItems: true,
-      }),
-    })
+  const post = (url: string, body: unknown) => api(env, 'microsoft', url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (m.replyTo) {
+    try {
+      // Outlook adds the earlier messages below the reply, like replying in Outlook itself.
+      await post(`${GRAPH}/me/messages/${encodeURIComponent(m.replyTo)}/reply`, {
+        message: { toRecipients: recipients(m.to), ccRecipients: recipients(m.cc) },
+        comment: textToHtml(m.text),
+      })
+      return
+    } catch (e) {
+      // The email being answered was deleted: send the reply as a new email instead.
+      if (!gone(e)) throw e
+    }
   }
-  return json({ ok: true })
+  await post(`${GRAPH}/me/sendMail`, {
+    message: { subject: m.subject, body: { contentType: 'Text', content: m.text }, toRecipients: recipients(m.to), ccRecipients: recipients(m.cc) },
+    saveToSentItems: true,
+  })
 }
 
 /** A plain-text email as base64url RFC 822, the way Gmail's API takes it. */
@@ -507,14 +554,36 @@ function b64(bytes: Uint8Array): string {
   return btoa(s)
 }
 
-function decodeB64u(data: string): string {
-  const s = atob(data.replace(/-/g, '+').replace(/_/g, '/'))
-  return new TextDecoder().decode(Uint8Array.from(s, (c) => c.charCodeAt(0)))
+export function decodeB64u(data: string, charset = 'utf-8'): string {
+  const bytes = Uint8Array.from(atob(data.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))
+  try {
+    return new TextDecoder(charset).decode(bytes)
+  } catch {
+    // Unknown charset name: UTF-8 is the best guess.
+    return new TextDecoder().decode(bytes)
+  }
 }
 
-/** Subject lines outside plain ASCII need RFC 2047 encoding. */
+/**
+ * Subject lines outside plain ASCII need RFC 2047 encoding: encoded words of at most 75
+ * characters that never split a character, on folded lines (a 300-character Chinese or
+ * Arabic subject as one word would pass the 998-character header line limit).
+ */
 export function encodeWord(s: string): string {
-  return /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(new TextEncoder().encode(s))}?=`
+  if (/^[\x20-\x7e]*$/.test(s)) return s
+  const enc = new TextEncoder()
+  const words: string[] = []
+  let chunk = ''
+  for (const ch of s) {
+    // 45 bytes is 60 base64 characters: 72 with the =?UTF-8?B?…?= around them.
+    if (chunk && enc.encode(chunk + ch).length > 45) {
+      words.push(chunk)
+      chunk = ''
+    }
+    chunk += ch
+  }
+  if (chunk) words.push(chunk)
+  return words.map((w) => `=?UTF-8?B?${b64(enc.encode(w))}?=`).join('\r\n ')
 }
 
 /** Decodes RFC 2047 words (=?UTF-8?B?…?= / =?…?Q?…?=) in headers. */

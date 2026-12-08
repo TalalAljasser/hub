@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { buildMime, decodeWords, encodeWord, htmlToText, parseAddress, parseAddressList } from './mail'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { buildMime, decodeB64u, decodeWords, encodeWord, htmlToText, mailSend, parseAddress, parseAddressList } from './mail'
+import type { Env } from './util'
 
 const fromB64u = (s: string) => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8')
 
@@ -46,5 +47,78 @@ describe('htmlToText', () => {
     expect(htmlToText('<style>p{color:red}</style><p>Hello&nbsp;there</p><p>See <a href="x">this</a> &amp; that<br>Bye</p>')).toBe(
       'Hello there\nSee this & that\nBye',
     )
+  })
+})
+
+describe('long subjects', () => {
+  it('folds a long non-English subject into short encoded words that decode back', () => {
+    const subject = '关于下周二研讨会的安排'.repeat(25) + ' 🎓'
+    const mime = fromB64u(buildMime({ to: ['a@x.com'], cc: [], subject, text: 'x' }))
+    const header = /\r\nSubject: ([\s\S]*?)\r\n(?! )/.exec('\r\n' + mime)![1]
+    for (const line of header.split('\r\n')) expect(line.length).toBeLessThanOrEqual(80)
+    for (const word of header.match(/=\?[^?]+\?B\?[^?]*\?=/g)!) expect(word.length).toBeLessThanOrEqual(75)
+    expect(decodeWords(header)).toBe(subject)
+  })
+})
+
+describe('body charsets', () => {
+  it('reads a Latin-1 body as Latin-1', () => {
+    const data = Buffer.from([0x43, 0x61, 0x66, 0xe9]).toString('base64url')
+    expect(decodeB64u(data, 'iso-8859-1')).toBe('Café')
+    expect(decodeB64u(Buffer.from('Café').toString('base64url'))).toBe('Café')
+    expect(decodeB64u(Buffer.from('ok').toString('base64url'), 'no-such-charset')).toBe('ok')
+  })
+})
+
+describe('mailSend', () => {
+  const kv = new Map<string, string>()
+  const env = {
+    HUB: {
+      get: async (k: string) => kv.get(k) ?? null,
+      put: async (k: string, v: string) => void kv.set(k, v),
+      delete: async (k: string) => void kv.delete(k),
+    },
+  } as unknown as Env
+  const sends: { raw: string; threadId?: string }[] = []
+
+  function fakeGmail(original: 'found' | 'gone') {
+    kv.clear()
+    sends.length = 0
+    kv.set('mail:google', JSON.stringify({ access: 'tok', refresh: 'r', expiresAt: Date.now() + 3_600_000 }))
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/messages/send')) {
+        sends.push(JSON.parse(String(init?.body)))
+        return Response.json({ id: `sent${sends.length}` })
+      }
+      if (url.includes('/messages/orig1?')) {
+        if (original === 'gone') return Response.json({ error: { message: 'Not Found' } }, { status: 404 })
+        return Response.json({ id: 'orig1', threadId: 't1', payload: { headers: [{ name: 'Message-ID', value: '<m1@x>' }] } })
+      }
+      throw new Error(`unexpected fetch ${url}`)
+    })
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('sends a draft once even if Send is tapped again', async () => {
+    fakeGmail('found')
+    const body = { to: ['a@x.com'], subject: 'Hi', body: 'Hello', key: 'draft1' }
+    expect((await mailSend(env, 'google', body)).status).toBe(200)
+    expect(await (await mailSend(env, 'google', body)).json()).toMatchObject({ ok: true, repeat: true })
+    expect(sends).toHaveLength(1)
+    // An edited draft is a different email.
+    await mailSend(env, 'google', { ...body, body: 'Hello again' })
+    expect(sends).toHaveLength(2)
+  })
+
+  it('threads replies, and still sends one whose original was deleted', async () => {
+    fakeGmail('found')
+    await mailSend(env, 'google', { to: ['a@x.com'], subject: 'Re: Hi', body: 'Yes', replyTo: 'orig1' })
+    expect(sends[0].threadId).toBe('t1')
+    expect(fromB64u(sends[0].raw)).toContain('In-Reply-To: <m1@x>\r\n')
+
+    fakeGmail('gone')
+    await mailSend(env, 'google', { to: ['a@x.com'], subject: 'Re: Hi', body: 'Yes', replyTo: 'orig1' })
+    expect(sends).toHaveLength(1)
+    expect(sends[0].threadId).toBeUndefined()
   })
 })

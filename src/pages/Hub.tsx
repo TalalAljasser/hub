@@ -142,25 +142,34 @@ function Capture({ today, go }: { today: string; go: Go }) {
 function QuickEmail({ go }: { go: Go }) {
   const [text, setText] = useState('')
   const { status } = useMailStatus()
+  const [error, setError] = useState('')
   const dictation = useDictation((t) => setText((cur) => (cur ? `${cur.replace(/\s+$/, '')} ${t}` : t)))
+  // While talking, the words still being recognised count too, so the last phrase isn't lost.
+  const shown = dictation.listening && dictation.interim ? `${text} ${dictation.interim}`.trim() : text
   async function start() {
+    const said = shown
     dictation.stop()
-    const id = await draftFromText(text, connectedProviders(status)[0] ?? 'google')
-    setText('')
-    go('mail', { draft: id })
+    setError('')
+    try {
+      const id = await draftFromText(said, connectedProviders(status)[0] ?? 'google')
+      setText('')
+      go('mail', { draft: id })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t start the email. Try again.')
+    }
   }
   return (
     <form
-      className="flex items-center gap-2"
+      className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault()
-        if (text.trim()) void start()
+        if (shown.trim()) void start()
       }}
     >
-      <div className="relative flex-1">
+      <div className="relative min-w-0 flex-1">
         <input
           className="field w-full pr-11"
-          value={dictation.listening && dictation.interim ? `${text} ${dictation.interim}`.trim() : text}
+          value={shown}
           onChange={(e) => setText(e.target.value)}
           placeholder="Email: “tell dr smith I’ll miss tuesday, I’m ill”"
           aria-label="What the email should say"
@@ -179,9 +188,10 @@ function QuickEmail({ go }: { go: Go }) {
           </button>
         )}
       </div>
-      <Button type="submit" variant="primary" disabled={!text.trim()}>
+      <Button type="submit" variant="primary" disabled={!shown.trim()}>
         <PenLine size={16} /> Write
       </Button>
+      {error && <p className="w-full text-sm text-rose-600 dark:text-rose-400">{error}</p>}
     </form>
   )
 }

@@ -35,6 +35,7 @@ import {
   mailAction,
   newDraft,
   polish,
+  replyRecipients,
   saveDraft,
   sendMail,
   splitAddresses,
@@ -82,8 +83,10 @@ export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
   const [compose, setCompose] = useState<{ draft: Draft; replyText?: string } | null>(null)
   const [note, setNote] = useState('')
   const link = params.get('link')
-  const [linkProvider, linkResult] = (link ?? '').split('-') as [Provider | '', string]
-  const banner = linkResult ? LINK_RESULT[linkResult] : undefined
+  const [linkWho, linkResult] = (link ?? '').split('-')
+  // From the address bar: only known values (a made-up ?link= mustn't reach Object.prototype).
+  const linkProvider = PROVIDERS.find((p) => p === linkWho)
+  const banner = linkResult && Object.hasOwn(LINK_RESULT, linkResult) ? LINK_RESULT[linkResult] : undefined
   const defaultProvider: Provider = providers[0] ?? 'google'
 
   // Coming back from connecting: check what's connected now.
@@ -219,7 +222,7 @@ export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
             const subject = /^re:/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`
             setCompose({
               draft: newDraft(open.provider, {
-                to: msg.from.email,
+                to: replyRecipients(msg),
                 subject,
                 replyTo: { id: msg.id, from: `${displayName(msg.from)} <${msg.from.email}>`, subject: msg.subject },
               }),
@@ -445,7 +448,15 @@ function HtmlBody({ html }: { html: string }) {
   const csp = images
     ? "default-src 'none'; img-src https: data:; style-src 'unsafe-inline' https:; font-src https: data:"
     : "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
-  const doc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;font:14px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#0f172a;background:#fff;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%!important}</style></head><body>${html}</body></html>`
+  // The email's own <meta> and <base> go: a meta refresh would load the sender's page in the
+  // frame (CSP doesn't cover navigation, so that's a read receipt even with pictures off).
+  let body = html
+  // Repeat so "<me<meta>ta …>" can't put one back together.
+  for (let prev = ''; prev !== body; ) {
+    prev = body
+    body = body.replace(/<(meta|base)\b[^>]*>/gi, '')
+  }
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;font:14px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#0f172a;background:#fff;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%!important}</style></head><body>${body}</body></html>`
   return (
     <div>
       {remote && !images && (
@@ -502,7 +513,8 @@ function ComposeSheet({
   useEffect(() => {
     if (!dirty.current) return
     const t = setTimeout(() => {
-      if (d.body.trim() || d.subject.trim() || d.to.trim()) void saveDraft(d)
+      // Not while it's being sent: a save landing after sendMail deletes the draft would bring it back.
+      if (dirty.current && (d.body.trim() || d.subject.trim() || d.to.trim())) void saveDraft(d)
     }, 700)
     return () => clearTimeout(t)
   }, [d])
@@ -518,6 +530,9 @@ function ComposeSheet({
   const name = mailPrefs.signName || status[d.provider].name.split(/\s+/)[0] || ''
 
   async function runPolish(change?: string) {
+    // Tapping this right after talking is normal: stop listening, and keep what's still on its way (below).
+    dictation.stop()
+    const sentBody = d.body
     setBusy('polish')
     setErr('')
     try {
@@ -534,7 +549,19 @@ function ComposeSheet({
         name,
       })
       setBefore((b) => b ?? d)
-      update({ to: d.to.trim() ? d.to : res.to.join(', '), subject: res.subject || d.subject, body: res.body })
+      dirty.current = true
+      setConfirm(false)
+      setD((cur) => {
+        // Words dictated after the notes went to Claude go under its version instead of being lost.
+        const extra = cur.body.startsWith(sentBody) ? cur.body.slice(sentBody.length).trim() : ''
+        return {
+          ...cur,
+          to: cur.to.trim() ? cur.to : res.to.join(', '),
+          // A reply keeps its "Re: …" subject: Gmail only threads a reply whose subject matches.
+          subject: cur.replyTo ? cur.subject || res.subject : res.subject || cur.subject,
+          body: extra ? `${res.body}\n\n${extra}` : res.body,
+        }
+      })
       setAsk('')
     } catch (e) {
       setErr(errText(e))
@@ -550,10 +577,12 @@ function ComposeSheet({
     }
     setBusy('send')
     setErr('')
+    dirty.current = false
     try {
       await sendMail(d)
       onClose(`Sent to ${toList.join(', ')}.`)
     } catch (e) {
+      dirty.current = true
       setErr(errText(e))
       setConfirm(false)
       setBusy(null)
@@ -669,6 +698,7 @@ function ComposeSheet({
           <textarea
             className="field min-h-48 w-full resize-y pb-12 leading-relaxed"
             value={d.body}
+            readOnly={busy === 'polish'}
             onChange={(e) => update({ body: e.target.value })}
             placeholder={'Type or tap the mic and say what you want, e.g.\n“tell dr smith I’ll miss tuesday’s seminar, I’m ill, ask if the slides will be on moodle”'}
           />

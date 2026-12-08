@@ -126,6 +126,20 @@ describe('buildSchedule extras', () => {
     expect(nextRenewal('2025-03-01', 'yearly', '2026-12-07')).toBe('2027-03-01')
   })
 
+  it('keeps a renewal on the 31st instead of drifting to the 28th', () => {
+    expect(nextRenewal('2026-01-31', 'monthly', '2026-04-05')).toBe('2026-04-30')
+    expect(nextRenewal('2026-01-31', 'monthly', '2026-05-05')).toBe('2026-05-31')
+    // Stored as 28 Feb but renews on the 31st.
+    expect(nextRenewal('2026-02-28', 'monthly', '2026-03-05', 31)).toBe('2026-03-31')
+    expect(nextRenewal('2026-12-20', 'monthly', '2026-12-07', 31)).toBe('2026-12-20')
+  })
+
+  it('still sends what is due in the next few seconds when uploaded just before it', () => {
+    const justBefore = new Date(2026, 11, 7, 7, 59, 45)
+    const items = buildSchedule({ ...base, tasks: [task({ id: 'a', due: '2026-12-07' })] }, justBefore, 1)
+    expect(items.find((i) => i.tag === 'day-2026-12-07')?.at).toBe(at(2026, 11, 7, 8))
+  })
+
   it('reminds before things expire, and on the day', () => {
     const expiries = [{ id: 'p', name: 'Passport', kind: 'passport' as const, date: '2026-12-17', remindDays: 7, ...stamp }]
     const items = buildSchedule({ ...base, expiries }, now, 14)

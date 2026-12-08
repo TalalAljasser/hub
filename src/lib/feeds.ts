@@ -21,6 +21,12 @@ export interface Feed {
   lastSync?: number
   lastError?: string
   count?: number
+  /**
+   * Tasks links: each deadline already brought in (task id → what the link said: title, date,
+   * time), so one you delete (or clear once done) doesn't come back, and your own changes to
+   * a task stay until the link itself changes it.
+   */
+  seen?: Record<string, string>
 }
 
 export interface FeedPrefs {
@@ -109,13 +115,19 @@ export function readCalendar(text: string, from: Date, to: Date, max = 1500): Oc
     })
   }
 
+  // Repeats are walked from their first date, so a daily series that began years ago
+  // needs thousands of steps to reach the window; ones well before it are skipped cheaply
+  // (a month's slack keeps an occurrence that was moved into the window).
+  const early = fromT - 31 * 86_400_000
   for (const ev of byUid.values()) {
     if (out.length >= max) break
     if (!ev.startDate) continue
     if (ev.isRecurring()) {
       const it = ev.iterator()
-      for (let i = 0, next = it.next(); next && i < 1000 && out.length < max; i++, next = it.next()) {
-        if (next.toJSDate().getTime() > toT) break
+      for (let i = 0, next = it.next(); next && i < 20_000 && out.length < max; i++, next = it.next()) {
+        const t = next.toJSDate().getTime()
+        if (t > toT) break
+        if (t < early) continue
         const d = ev.getOccurrenceDetails(next)
         add(d.item, d.startDate, d.endDate)
       }
@@ -150,7 +162,7 @@ export function toEvents(feed: Feed, occ: Occurrence[], now: number): CalEvent[]
     const date = toKey(o.start)
     const sameDay = o.end && toKey(o.end) === date
     // An all-day event's end is the next day (exclusive).
-    const multiDay = o.allDay && o.end && toKey(addDays(o.end, -1)) !== date
+    const multiDay = o.allDay && o.end && toKey(addDays(o.end, -1)) > date
     return {
       id: `feed-${hash(`${feed.id}|${o.uid}|${o.start.getTime()}`)}`,
       title: multiDay ? `${o.title} (until ${toKey(addDays(o.end!, -1)).slice(5).replace('-', '/')})` : o.title,

@@ -1,5 +1,5 @@
 import * as chrono from 'chrono-node/en'
-import { addMinutesToTime, firstOccurrenceFrom, toKey, toTime } from './dates'
+import { addMinutesToTime, firstOccurrenceFrom, fromKey, isWeekday, nextOccurrence, toKey, toTime } from './dates'
 import type { Priority, Repeat } from '../types'
 
 export interface ParsedTask {
@@ -13,6 +13,11 @@ export interface ParsedTask {
 }
 
 const WEEKDAY = '(mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(day)?'
+
+/** The day itself if it's Monday to Friday, else the next Monday. */
+function onWeekday(key: string): string {
+  return isWeekday(fromKey(key)) ? key : nextOccurrence(key, 'weekdays')
+}
 
 function squash(s: string): string {
   return s.replace(/\s+/g, ' ').trim()
@@ -52,27 +57,9 @@ export function parseTask(input: string, now: Date = new Date()): ParsedTask {
     return sp
   })
 
-  // "every monday" -> weekly, keep "monday" so the date parser picks the day
-  const everyDay = new RegExp(`\\bevery\\s+(${WEEKDAY})\\b`, 'i')
-  if (everyDay.test(text)) {
-    repeat = 'weekly'
-    text = text.replace(everyDay, (_m, day: string) => day)
-  } else {
-    const rules: [RegExp, Repeat][] = [
-      [/\bevery\s*weekdays?\b|\bweekdays\b/i, 'weekdays'],
-      [/\bevery\s*day\b|\bdaily\b/i, 'daily'],
-      [/\bevery\s*week\b|\bweekly\b/i, 'weekly'],
-      [/\bevery\s*month\b|\bmonthly\b/i, 'monthly'],
-      [/\bevery\s*year\b|\byearly\b|\bannually\b/i, 'yearly'],
-    ]
-    for (const [re, r] of rules) {
-      if (re.test(text)) {
-        repeat = r
-        text = text.replace(re, ' ')
-        break
-      }
-    }
-  }
+  const rep = takeRepeat(text)
+  text = rep.text
+  repeat = rep.repeat
 
   let due: string | undefined
   let dueTime: string | undefined
@@ -85,6 +72,8 @@ export function parseTask(input: string, now: Date = new Date()): ParsedTask {
   }
 
   if (repeat && !due) due = firstOccurrenceFrom(now, repeat)
+  // "gym every weekday 6am" typed on a Saturday: the time is tomorrow (Sunday), but the first gym day is Monday.
+  if (repeat === 'weekdays' && due) due = onWeekday(due)
 
   const title = squash(text) || squash(input)
   return { title, due, dueTime, priority, repeat, listName }
@@ -108,17 +97,9 @@ export interface ParsedEvent {
 export function parseEvent(input: string, now: Date = new Date()): ParsedEvent {
   let text = ` ${input} `
   let repeat: Repeat | undefined
-  const everyDay = new RegExp(`\\bevery\\s+(${WEEKDAY})\\b`, 'i')
-  if (everyDay.test(text)) {
-    repeat = 'weekly'
-    text = text.replace(everyDay, (_m, day: string) => day)
-  } else if (/\bevery\s*weekdays?\b/i.test(text)) {
-    repeat = 'weekdays'
-    text = text.replace(/\bevery\s*weekdays?\b/i, ' ')
-  } else if (/\bevery\s*day\b|\bdaily\b/i.test(text)) {
-    repeat = 'daily'
-    text = text.replace(/\bevery\s*day\b|\bdaily\b/i, ' ')
-  }
+  const rep = takeRepeat(text)
+  text = rep.text
+  repeat = rep.repeat
 
   let date = toKey(now)
   let hasDate = false
@@ -132,14 +113,35 @@ export function parseEvent(input: string, now: Date = new Date()): ParsedEvent {
     if (r.start.isCertain('hour')) {
       start = toTime(r.start.date())
       end = r.end && r.end.isCertain('hour') ? toTime(r.end.date()) : addMinutesToTime(start, 60)
+      // "dinner 7pm-1am": events end on the day they start, so run it to midnight.
+      if (end <= start) end = '23:59'
     }
     text = cutDatePhrase(text, r.index, r.text)
   }
   if (repeat) {
     hasDate = true
     if (results.length === 0) date = firstOccurrenceFrom(now, repeat)
+    if (repeat === 'weekdays') date = onWeekday(date)
   }
   return { title: squash(text) || squash(input), date, start, end, repeat, hasDate }
+}
+
+/**
+ * Repeat words, shared by tasks and events: "every monday" (keeps "monday" so the date
+ * parser picks the day), "every weekday", "daily", "every week"/"weekly", "monthly", "yearly".
+ */
+function takeRepeat(input: string): { text: string; repeat?: Repeat } {
+  const everyDay = new RegExp(`\\bevery\\s+(${WEEKDAY})\\b`, 'i')
+  if (everyDay.test(input)) return { text: input.replace(everyDay, (_m, day: string) => day), repeat: 'weekly' }
+  const rules: [RegExp, Repeat][] = [
+    [/\bevery\s*weekdays?\b|\bweekdays\b/i, 'weekdays'],
+    [/\bevery\s*day\b|\bdaily\b/i, 'daily'],
+    [/\bevery\s*week\b|\bweekly\b/i, 'weekly'],
+    [/\bevery\s*month\b|\bmonthly\b/i, 'monthly'],
+    [/\bevery\s*year\b|\byearly\b|\bannually\b/i, 'yearly'],
+  ]
+  for (const [re, repeat] of rules) if (re.test(input)) return { text: input.replace(re, ' '), repeat }
+  return { text: input }
 }
 
 /** "#tags" inside an idea's text */

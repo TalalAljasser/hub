@@ -9,6 +9,7 @@ import { fmtGpa, fmtNumber, fmtPct, fmtPoints } from './format'
 import {
   DEFAULT_GOAL,
   SCALES,
+  convertPoints,
   courseGrade,
   coursePoints,
   gpa,
@@ -59,6 +60,15 @@ export function GradesTab({
     )
   }
 
+  // Final grades set by hand move to the new scale with it (an A stays an A).
+  const switchScale = async (to: GpaScale) => {
+    if (to === scale) return
+    for (const c of courses) {
+      if (typeof c.gradePoints === 'number' && Number.isFinite(c.gradePoints)) await setGradePoints(c.id, convertPoints(c.gradePoints, scale, to))
+    }
+    await setPref({ scale: to })
+  }
+
   const newItem = (c: Course) => {
     const left = 100 - courseGrade(items(c)).totalWeight
     setEditing({ id: newId(), courseId: c.id, name: '', weight: left > 0 ? Math.min(left, 20) : 10, createdAt: 0, updatedAt: 0 })
@@ -88,7 +98,7 @@ export function GradesTab({
           </div>
           <Segmented
             value={String(scale) as '4' | '5'}
-            onChange={(v) => void setPref({ scale: Number(v) as GpaScale })}
+            onChange={(v) => void switchScale(Number(v) as GpaScale)}
             options={[
               { value: '4', label: '4.0' },
               { value: '5', label: '5.0' },
@@ -217,7 +227,7 @@ function CourseGrades({
                 >
                   <span className="truncate">{a.name}</span>
                   <span className="text-right text-slate-500 tabular-nums dark:text-slate-400">{fmtNumber(a.weight)}%</span>
-                  <span className={cx('text-right tabular-nums', a.score !== undefined ? 'font-semibold' : 'text-slate-300 dark:text-slate-600')}>
+                  <span className={cx('text-right tabular-nums', a.score !== undefined ? 'font-semibold' : 'text-slate-400 dark:text-slate-500')}>
                     {a.score !== undefined ? fmtPct(a.score) : '—'}
                   </span>
                 </button>

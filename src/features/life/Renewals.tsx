@@ -53,7 +53,7 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
       subs
         .filter((s) => s.active && s.next)
         .map((s) => {
-          const date = nextRenewal(s.next, s.cycle, today)
+          const date = nextRenewal(s.next, s.cycle, today, (s as { renewDay?: number }).renewDay)
           return { s, date, days: daysBetween(today, date) }
         })
         .sort((a, b) => a.date.localeCompare(b.date) || a.s.name.localeCompare(b.s.name)),

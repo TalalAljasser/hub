@@ -312,7 +312,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
         </Field>
         {draft.dueTime && (
           <p className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Clock size={12} /> Reminders arrive with notifications in a later version.
+            <Clock size={12} /> With reminders on (Settings → Reminders), you get a notification at this time.
           </p>
         )}
         <button type="submit" hidden />

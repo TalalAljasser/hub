@@ -15,8 +15,9 @@ import { DEFAULT_MUSIC, type MusicPrefs } from './tiles'
 
 /* Settings for the connected bits: reminder times, Siri, calendar links, music, Whoop, hub tiles. */
 
+// 16px on phones: iOS zooms the page into any smaller input when it's tapped.
 const input =
-  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700 dark:bg-slate-900'
+  'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base outline-none md:text-sm focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20 dark:border-slate-700 dark:bg-slate-900'
 
 function Row({ title, desc, control }: { title: string; desc?: ReactNode; control: ReactNode }) {
   return (

@@ -86,22 +86,31 @@ export async function syncFeed(feed: Feed): Promise<number> {
     const occ = readCalendar(text, from, to)
     const stamp = Date.now()
     let count = 0
+    let seen: Record<string, string> | undefined
     if (feed.kind === 'tasks') {
       const today = todayKey(now)
       const tasks = toTasks(feed, occ, stamp)
+      const before = feed.seen ?? {}
+      seen = {}
       for (const [i, t] of tasks.entries()) {
         const existing = await db.tasks.get(t.id)
         // Course short name (Moodle category) → a list, e.g. "MATH101".
         const course = occ[i].categories
+        const said = `${t.title}|${t.due ?? ''}|${t.dueTime ?? ''}`
+        seen[t.id] = said
         if (existing) {
+          // Only when the link changed it (e.g. a new deadline): your own edits stay otherwise.
           const next: Task = { ...existing, title: t.title, due: t.due, dueTime: t.dueTime }
-          if (!same(existing, next, ['title', 'due', 'dueTime'])) await db.tasks.put({ ...next, updatedAt: stamp })
-        } else if (t.due && t.due >= today) {
+          if (before[t.id] !== said && !same(existing, next, ['title', 'due', 'dueTime'])) await db.tasks.put({ ...next, updatedAt: stamp })
+        } else if (!(t.id in before) && t.due && t.due >= today) {
+          // Not brought in before; one that was has been deleted (or ticked and cleared), so it stays gone.
           const listId = course ? (await findOrCreateList(course)).id : undefined
           await db.tasks.put({ ...t, listId })
         }
         count++
       }
+      // Switched from "As events": its events go.
+      await db.events.where('feedId').equals(feed.id).delete()
     } else {
       const events = toEvents(feed, occ, stamp)
       const keep = new Set(events.map((e) => e.id))
@@ -116,9 +125,15 @@ export async function syncFeed(feed: Feed): Promise<number> {
         })
         if (changed.length) await db.events.bulkPut(changed.map((e) => ({ ...e, createdAt: byId.get(e.id)?.createdAt ?? e.createdAt })))
       })
+      // Switched from "As tasks": its unfinished tasks go (ticked ones stay, as when a link is removed).
+      await db.tasks
+        .where('feedId')
+        .equals(feed.id)
+        .filter((t) => !t.done)
+        .delete()
       count = events.length
     }
-    await updateFeed(feed.id, { lastSync: Date.now(), lastError: undefined, count })
+    await updateFeed(feed.id, { lastSync: Date.now(), lastError: undefined, count, seen })
     return count
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Couldn’t read that calendar.'
@@ -152,7 +167,8 @@ function startBadge(): void {
     last = n
     await (n > 0 ? nav.setAppBadge!(n) : nav.clearAppBadge?.())?.catch(() => {})
   }
-  liveQuery(() => db.tasks.where('done').equals(0).count()).subscribe({ next: () => void update() })
+  // Whole rows, not a count: moving a task to another day changes the badge but not the number of open tasks.
+  liveQuery(() => db.tasks.where('done').equals(0).toArray()).subscribe({ next: () => void update() })
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void update())
 }
 

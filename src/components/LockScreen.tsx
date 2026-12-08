@@ -6,12 +6,33 @@ import { cx } from './ui'
 const MAX_TRIES = 5
 const COOLDOWN_MS = 30_000
 
+// Wrong tries and the wait are kept across reloads, so reloading doesn't skip the wait.
+const WAIT_KEY = 'hub-lock-wait'
+
+function readWait(): { tries: number; until: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(WAIT_KEY) ?? 'null') as { tries?: number; until?: number } | null
+    return { tries: Number(v?.tries) || 0, until: Math.min(Number(v?.until) || 0, Date.now() + COOLDOWN_MS) }
+  } catch {
+    return { tries: 0, until: 0 }
+  }
+}
+
+function writeWait(tries: number, until: number) {
+  try {
+    if (tries || until) localStorage.setItem(WAIT_KEY, JSON.stringify({ tries, until }))
+    else localStorage.removeItem(WAIT_KEY)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock: () => void }) {
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
   const [shake, setShake] = useState(false)
-  const [tries, setTries] = useState(0)
-  const [blockedUntil, setBlockedUntil] = useState(0)
+  const [tries, setTries] = useState(() => readWait().tries)
+  const [blockedUntil, setBlockedUntil] = useState(() => readWait().until)
   const [now, setNow] = useState(Date.now())
   const len = config.pinLength ?? 4
   const blocked = blockedUntil > now
@@ -25,26 +46,32 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
   async function tryBiometric() {
     if (!config.credentialId) return
     setError('')
-    if (await verifyBiometric(config.credentialId)) onUnlock()
-    else setError('Face ID / Touch ID didn’t work. Use your PIN.')
+    if (await verifyBiometric(config.credentialId)) {
+      writeWait(0, 0)
+      onUnlock()
+    } else setError('Face ID / Touch ID didn’t work. Use your PIN.')
   }
 
   async function submit(value: string) {
     if (await checkPin(value, config)) {
+      writeWait(0, 0)
       onUnlock()
       return
     }
     const t = tries + 1
-    setTries(t)
     setShake(true)
     setTimeout(() => setShake(false), 400)
     setPin('')
     if (t >= MAX_TRIES) {
-      setBlockedUntil(Date.now() + COOLDOWN_MS)
+      const until = Date.now() + COOLDOWN_MS
+      setBlockedUntil(until)
       setNow(Date.now())
       setTries(0)
+      writeWait(0, until)
       setError('Too many tries. Wait 30 seconds.')
     } else {
+      setTries(t)
+      writeWait(t, 0)
       setError('Wrong PIN')
     }
   }

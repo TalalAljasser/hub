@@ -48,16 +48,17 @@ export function SpendingTab({
     setSelecting(false)
     setPicked(new Set())
   }
-  const pickedRows = all.filter((e) => picked.has(e.id))
-  const allExcluded = pickedRows.length > 0 && pickedRows.every((e) => e.excluded)
-  async function bulkDelete() {
-    if (!confirm(`Delete ${picked.size} ${picked.size === 1 ? 'transaction' : 'transactions'}?`)) return
-    await deleteExpense([...picked])
-    stopSelecting()
-  }
-
   const summary = useMemo(() => summarize(all, cur), [all, cur])
   const shown = filter ? all.filter((e) => e.category === filter) : all
+  // Only ticked rows still on screen: after switching month or category, hidden ones aren't touched.
+  const pickedRows = shown.filter((e) => picked.has(e.id))
+  const pickedIds = pickedRows.map((e) => e.id)
+  const allExcluded = pickedRows.length > 0 && pickedRows.every((e) => e.excluded)
+  async function bulkDelete() {
+    if (!confirm(`Delete ${pickedIds.length} ${pickedIds.length === 1 ? 'transaction' : 'transactions'}?`)) return
+    await deleteExpense(pickedIds)
+    stopSelecting()
+  }
   const days = useMemo(() => groupByDay(shown, cur), [shown, cur])
   const max = summary.byCategory[0]?.amount ?? 0
 
@@ -229,12 +230,12 @@ export function SpendingTab({
       {selecting && (
         <div className="pb-safe sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:mx-0 md:rounded-2xl md:border dark:border-slate-800 dark:bg-slate-900/95">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-auto text-sm font-medium">{picked.size} selected</span>
+            <span className="mr-auto text-sm font-medium">{pickedIds.length} selected</span>
             <select
               aria-label="Move to category"
-              disabled={!picked.size}
+              disabled={!pickedIds.length}
               value=""
-              onChange={(ev) => ev.target.value && void setCategory([...picked], ev.target.value).then(stopSelecting)}
+              onChange={(ev) => ev.target.value && void setCategory(pickedIds, ev.target.value).then(stopSelecting)}
               className="field w-auto py-1.5 text-sm"
             >
               <option value="">Category…</option>
@@ -244,10 +245,10 @@ export function SpendingTab({
                 </option>
               ))}
             </select>
-            <Button size="sm" disabled={!picked.size} onClick={() => void setExcluded([...picked], !allExcluded).then(stopSelecting)}>
+            <Button size="sm" disabled={!pickedIds.length} onClick={() => void setExcluded(pickedIds, !allExcluded).then(stopSelecting)}>
               {allExcluded ? <Check size={14} /> : <EyeOff size={14} />} {allExcluded ? 'Count' : 'Don’t count'}
             </Button>
-            <Button size="sm" variant="danger" disabled={!picked.size} onClick={() => void bulkDelete()}>
+            <Button size="sm" variant="danger" disabled={!pickedIds.length} onClick={() => void bulkDelete()}>
               <Trash2 size={14} /> Delete
             </Button>
           </div>

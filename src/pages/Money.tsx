@@ -26,7 +26,11 @@ export function MoneyPage({ go, params }: PageProps) {
   const paramTab = params.get('tab')
   const [tab, setTab] = useState<Tab>(() => asTab(paramTab))
   const [seenParam, setSeenParam] = useState(paramTab)
-  const [month, setMonth] = useState(() => monthOf(now))
+  // The month shown: this month (following the clock, so it moves on at midnight on the 1st) unless another was picked.
+  const current = monthOf(now)
+  const [picked, setPicked] = useState<string | null>(null)
+  const month = picked ?? current
+  const setMonth = (m: string) => setPicked(m === current ? null : m)
   const [settings, setSettings] = useState(false)
   useRollRenewals(today)
 

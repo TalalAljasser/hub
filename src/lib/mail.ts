@@ -37,6 +37,8 @@ export interface MailItem extends MailSummary {
 export interface MailMessage extends MailSummary {
   to: Address[]
   cc: Address[]
+  /** The Reply-To header: where replies should go instead of From (mailing lists, Moodle, no-reply senders). */
+  replyToAddresses?: Address[]
   text: string
   html?: string
   webLink?: string
@@ -244,6 +246,12 @@ export function splitAddresses(s: string): string[] {
 
 export const isEmail = (s: string) => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(s)
 
+/** Where a reply goes: the Reply-To addresses when the email has them, else the sender. */
+export function replyRecipients(m: Pick<MailMessage, 'from' | 'replyToAddresses'>): string {
+  const list = (m.replyToAddresses ?? []).filter((a) => isEmail(a.email))
+  return (list.length ? list : [m.from]).map((a) => a.email).join(', ')
+}
+
 export async function sendMail(d: Draft): Promise<void> {
   await serverApi(`/mail/${d.provider}/send`, 'POST', {
     to: splitAddresses(d.to),
@@ -251,9 +259,12 @@ export async function sendMail(d: Draft): Promise<void> {
     subject: d.subject,
     body: d.body,
     replyTo: d.replyTo?.id,
+    // Lets the server spot a second tap on Send after the first one went through.
+    key: d.id,
   })
-  await rememberContacts(splitAddresses(d.to))
-  await deleteDraft(d.id)
+  // It's sent: tidying up mustn't fail the send (the draft would stay and invite sending it twice).
+  await rememberContacts(splitAddresses(d.to)).catch(() => {})
+  await deleteDraft(d.id).catch(() => {})
 }
 
 export interface Polished {

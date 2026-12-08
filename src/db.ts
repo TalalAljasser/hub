@@ -218,6 +218,18 @@ export async function importBackup(data: unknown): Promise<void> {
   })
 }
 
+/**
+ * "Erase everything": every table (school, money, journal… too, not just tasks and events)
+ * and the per-device settings, except the app lock and this device's registration with the
+ * reminder server (forgetting that would leave the old registration sending duplicates).
+ */
+export async function eraseEverything(): Promise<void> {
+  await db.transaction('rw', [...DATA_TABLES.map((t) => db.table(t)), db.kv], async () => {
+    for (const t of DATA_TABLES) await db.table(t).clear()
+    await db.kv.where('key').noneOf(['lock', 'push', 'push-once']).delete()
+  })
+}
+
 /** Drop sync bookkeeping so restored items belong to whoever is signed in now. */
 function stripSync<T extends object>(rows: T[] | undefined): T[] {
   return (rows ?? []).map((r) => {

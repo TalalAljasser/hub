@@ -3,7 +3,9 @@ import type { Expense } from '../../types'
 import {
   SKIP_INTERNAL,
   SKIP_NOT_COMPLETED,
+  currencyOfAmount,
   detectDateOrder,
+  dropPreamble,
   guessMapping,
   importId,
   isRevolut,
@@ -67,6 +69,8 @@ describe('values', () => {
     expect(parseAmount('SAR -1,200.00')).toBe(-1200)
     expect(parseAmount('€ 3.50')).toBe(3.5)
     expect(parseAmount('١٢٫٥')).toBe(12.5)
+    expect(parseAmount('0,500')).toBe(0.5)
+    expect(parseAmount('-0,750')).toBe(-0.75)
     expect(parseAmount('')).toBeNaN()
     expect(parseAmount('n/a')).toBeNaN()
   })
@@ -193,6 +197,68 @@ describe('generic CSV', () => {
     expect(r.rows.map((x) => x.amount)).toEqual([18, 45])
   })
 
+  it('picks the description, not the transaction type or id (Lloyds, Nationwide, Monzo, Starling)', () => {
+    const lloyds = parseCsv(`Transaction Date,Transaction Type,Sort Code,Account Number,Transaction Description,Debit Amount,Credit Amount,Balance
+06/12/2026,DEB,'30-00-00,12345678,TESCO STORES 1234,12.50,,987.50
+`)
+    const map = guessMapping(lloyds)
+    expect(map).toMatchObject({ date: 0, description: 4, amount: 5, moneyIn: 6 })
+    // Plain numbers: the main currency, unless the statement's currency is picked.
+    expect(map.fixedCurrency).toBeUndefined()
+    expect(readGeneric(lloyds, map, { categories: CATS, fallbackCurrency: 'SAR' }).rows[0].currency).toBe('SAR')
+    expect(readGeneric(lloyds, { ...map, fixedCurrency: 'GBP' }, { categories: CATS, fallbackCurrency: 'SAR' }).rows[0]).toMatchObject({
+      currency: 'GBP',
+      amount: 12.5,
+      description: 'TESCO STORES 1234',
+    })
+    const monzo = parseCsv(`Transaction ID,Date,Time,Type,Name,Emoji,Category,Amount,Currency,Local amount,Local currency,Notes and #tags,Address,Receipt,Description,Category split,Money Out,Money In
+tx_0001,06/12/2026,10:00:00,Card payment,Pret A Manger,,Eating out,-4.50,GBP,-4.50,GBP,,,,PRET A MANGER LONDON,,-4.50,
+`)
+    expect(guessMapping(monzo)).toMatchObject({ date: 1, description: 14, amount: 16, moneyIn: 17, currency: 8 })
+    const starling = parseCsv(`Date,Counter Party,Reference,Type,Amount (GBP),Balance (GBP),Spending Category,Notes
+06/12/2026,Sainsbury's,SAINSBURYS S/MKTS,CONTACTLESS,-23.10,500.00,GROCERIES,
+`)
+    expect(guessMapping(starling)).toMatchObject({ date: 0, description: 1, amount: 4 })
+  })
+
+  it('skips the account lines some banks put above the table (Nationwide)', () => {
+    const rows = dropPreamble(
+      parseCsv(`"Account Name:","FlexStudent ****1234"
+"Account Balance:","£1,234.56"
+"Available Balance: ","£1,234.56"
+
+"Date","Transaction type","Description","Paid out","Paid in","Balance"
+"06 Dec 2026","Contactless Payment","TFL TRAVEL CH","£2.80","","£1,234.56"
+"05 Dec 2026","Bank credit","STUDENT LOAN","","£3,000.00","£1,237.36"
+`),
+    )
+    expect(rows[0][0]).toBe('Date')
+    const map = guessMapping(rows)
+    expect(map).toMatchObject({ hasHeader: true, date: 0, description: 2, amount: 3, moneyIn: 4 })
+    // The £ in the amounts says it's in pounds, whatever the main currency.
+    expect(map.fixedCurrency).toBe('GBP')
+    const r = readGeneric(rows, map, { categories: CATS, fallbackCurrency: 'SAR' })
+    expect(r.rows.map((x) => [x.date, x.amount, x.currency, x.description])).toEqual([
+      ['2026-12-06', 2.8, 'GBP', 'TFL TRAVEL CH'],
+      ['2026-12-05', -3000, 'GBP', 'STUDENT LOAN'],
+    ])
+    // Files without a preamble, or with a trailing empty cell, are left alone.
+    const plain = parseCsv('Date,Description,Amount\n06/12/2026,Tesco,-12.50,\n05/12/2026,Boots,-3.00,\n')
+    expect(dropPreamble(plain)).toEqual(plain)
+    const bare = parseCsv('06/12/2026,Tesco,-12.50,\n05/12/2026,Boots,-3.00,9.00\n')
+    expect(dropPreamble(bare)).toEqual(bare)
+  })
+
+  it('reads the currency an amount is written in', () => {
+    expect(currencyOfAmount('£2.80')).toBe('GBP')
+    expect(currencyOfAmount('-€3,99')).toBe('EUR')
+    expect(currencyOfAmount('GBP 12.50')).toBe('GBP')
+    expect(currencyOfAmount('12.50 sar')).toBe('SAR')
+    expect(currencyOfAmount('$4')).toBe('USD')
+    expect(currencyOfAmount('12.50')).toBeUndefined()
+    expect(currencyOfAmount('12.50 CR')).toBeUndefined()
+  })
+
   it('reads Arabic headers', () => {
     const rows = parseCsv('التاريخ,البيان,مدين,دائن\n2026-12-01,بنده,50,\n')
     expect(guessMapping(rows)).toMatchObject({ hasHeader: true, date: 0, description: 1, amount: 2, moneyIn: 3 })
@@ -230,5 +296,22 @@ describe('preview', () => {
     ]
     const hit = rows.find((r) => r.amount === 120.5 && r.currency === 'SAR')!
     expect([...matchTyped(rows, paid)]).toEqual([hit.id])
+  })
+
+  it('allows a few days between an Apple Pay tap and the statement, and picks the closest', () => {
+    // Tapped on the 2nd, settled (statement date) on the 5th.
+    const paid: Expense[] = [
+      { id: 'pay-a', amount: 120.5, currency: 'SAR', category: 'Groceries', date: '2026-11-02', source: 'import', via: 'Revolut', createdAt: 0, updatedAt: 0 },
+    ]
+    const hit = rows.find((r) => r.amount === 120.5)!
+    expect([...matchTyped(rows, paid)]).toEqual([hit.id])
+    // Typed by hand: still within a day only.
+    expect([...matchTyped(rows, [{ ...paid[0], id: 'm', source: 'manual' }])]).toEqual([])
+    // Two coffees on the 11th, two taps on the 10th and 11th: both rows match, each to one tap.
+    const taps: Expense[] = ['2026-11-10', '2026-11-11'].map((date, i) => ({
+      id: `pay-${i}`, amount: 18, currency: 'SAR', category: 'Coffee', date, source: 'import' as const, createdAt: 0, updatedAt: 0,
+    }))
+    const coffees = rows.filter((r) => r.date === '2026-11-11')
+    expect(matchTyped(coffees, taps)).toEqual(new Set(coffees.map((c) => c.id)))
   })
 })

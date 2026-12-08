@@ -41,7 +41,8 @@ interface Draft {
   body: string
 }
 
-const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '')
+/** Strings from the request; tags are dropped so text from an email can't close the block it's quoted in and pose as the user's notes. */
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max).replace(/<\/?\s*(email|contacts|draft|notes)\b[^>]*>/gi, '') : '')
 
 /** POST /ai/draft { notes, current?, change?, replyTo?, contacts?, name?, school? } */
 export async function aiDraft(env: Env, body: Record<string, unknown>): Promise<Response> {
@@ -88,9 +89,14 @@ export async function aiDraft(env: Env, body: Record<string, unknown>): Promise<
       messages: [{ role: 'user', content: parts.join('\n\n') }],
     })
   } catch (e) {
+    // APIConnectionError is a subclass of APIError, so it has to be checked first.
+    if (e instanceof Anthropic.APIConnectionError) throw new HttpError(502, 'Couldn’t reach Claude. Try again.')
     if (e instanceof Anthropic.AuthenticationError) throw new HttpError(503, 'The Claude API key on the Hub server isn’t working. Add a new one.')
     if (e instanceof Anthropic.PermissionDeniedError) throw new HttpError(503, 'The Claude API key isn’t allowed to do this.')
     if (e instanceof Anthropic.RateLimitError) throw new HttpError(429, 'Too many requests to Claude. Try again in a minute.')
+    if (e instanceof Anthropic.PaymentRequiredError || (e instanceof Anthropic.APIError && e.type === 'billing_error')) {
+      throw new HttpError(402, 'Your Claude API credit has run out. Top it up at platform.claude.com.')
+    }
     if (e instanceof Anthropic.BadRequestError) {
       console.warn('claude bad request', e.message.slice(0, 300))
       if (/credit balance/i.test(e.message)) throw new HttpError(402, 'Your Claude API credit has run out. Top it up at platform.claude.com.')
@@ -100,7 +106,6 @@ export async function aiDraft(env: Env, body: Record<string, unknown>): Promise<
       console.warn('claude error', e.status, e.message.slice(0, 200))
       throw new HttpError(502, 'Claude is having trouble right now. Try again in a moment.')
     }
-    if (e instanceof Anthropic.APIConnectionError) throw new HttpError(502, 'Couldn’t reach Claude. Try again.')
     throw e
   }
 

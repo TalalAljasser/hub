@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import { useObservable } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { SYNC_URL, db, exportBackup, importBackup, requestPersistentStorage } from '../db'
+import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup, requestPersistentStorage } from '../db'
 import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
@@ -210,8 +210,8 @@ function SyncCard() {
             variant="ghost"
             disabled={busy}
             onClick={() => {
-              if (confirm('Sign out on this device? Synced items are removed from this device but stay in your account.')) {
-                void run(() => db.cloud.logout())
+              if (confirm('Sign out on this device? Synced items are removed from this device but stay in your account. Reminders stop on this device.')) {
+                void run(signOut)
               }
             }}
           >
@@ -223,6 +223,25 @@ function SyncCard() {
       <p className="mt-3 text-xs text-slate-400">Prayer location, app lock and theme stay separate on each device.</p>
     </Card>
   )
+}
+
+/**
+ * Dexie Cloud's sign-out empties every table on the device, the per-device kv too. Put the
+ * device's own settings back (app lock, prayer location, hub layout, and its reminder
+ * registration: without it signing in again registers a second device and every reminder
+ * arrives twice), then stop this device's reminders, as a signed-out device can't keep them
+ * current. Account things (secret links, Whoop data) stay cleared.
+ */
+const KEEP_ON_SIGN_OUT = ['lock', 'push', 'push-once', 'prayer', 'auto-located', 'hub-grid']
+
+async function signOut() {
+  const kept = await db.kv.where('key').anyOf(KEEP_ON_SIGN_OUT).toArray()
+  try {
+    await db.cloud.logout()
+  } finally {
+    await db.kv.bulkPut(kept)
+  }
+  if (PUSH_CONFIGURED && (await getSetting<PushState>('push', DEFAULT_PUSH)).on) await turnOff().catch(() => {})
 }
 
 /* ---------- Reminders ---------- */
@@ -382,6 +401,9 @@ function PrayerSettingsCard() {
             <NumberInput value={s.lng} onChange={(lng) => setS({ lng })} placeholder="e.g. 46.6753" />
           </Field>
         </div>
+        {typeof s.lat === 'number' && typeof s.lng === 'number' && !hasLocation(s) && (
+          <p className="text-sm text-rose-600">Check the location: latitude is −90 to 90 and longitude −180 to 180.</p>
+        )}
         <Field label="Place name (shown on the hub)">
           <TextInput value={s.place ?? ''} onSave={(place) => setS({ place })} placeholder="e.g. Riyadh" />
         </Field>
@@ -685,8 +707,8 @@ function DataCard() {
             onClick={async () => {
               const synced = SYNC_URL && db.cloud.currentUser.value.isLoggedIn
               const where = synced ? 'on ALL your synced devices' : 'on this device'
-              if (confirm(`Erase all tasks, events, ideas and settings ${where}? This can’t be undone. Export a backup first if you want to keep them.`)) {
-                await Promise.all([db.tasks.clear(), db.lists.clear(), db.events.clear(), db.ideas.clear(), db.kv.clear()])
+              if (confirm(`Erase everything in Hub ${where} (tasks, calendar, ideas, school, money, health, life, faith and settings)? This can’t be undone. Export a backup first if you want to keep them.`)) {
+                await eraseEverything()
                 setMsg('Everything was erased.')
               }
             }}

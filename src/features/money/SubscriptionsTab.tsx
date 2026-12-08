@@ -7,7 +7,19 @@ import { fromKey, todayKey } from '../../lib/dates'
 import type { Go } from '../../lib/hooks'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { Cycle, Subscription } from '../../types'
-import { CYCLE_LABELS, CYCLE_UNIT, advanceRenewal, daysUntil, inDays, monthlyCost, sortSubscriptions, subscriptionTotals, yearlyCost } from './calc'
+import {
+  CYCLE_LABELS,
+  CYCLE_UNIT,
+  advanceRenewal,
+  daysUntil,
+  inDays,
+  monthlyCost,
+  renewDayOf,
+  sortSubscriptions,
+  subscriptionTotals,
+  yearlyCost,
+  type SubscriptionRow,
+} from './calc'
 import { parseAmount } from './csv'
 import { currencyOptions, formatMoney, round } from './format'
 import { useSubscriptions } from './hooks'
@@ -144,18 +156,22 @@ function SubscriptionEditor({ sub, today, onClose }: { sub: Subscription | null;
   return sub ? <Editor key={sub.id} sub={sub} today={today} onClose={onClose} /> : null
 }
 
-function Editor({ sub, today, onClose }: { sub: Subscription; today: string; onClose: () => void }) {
+function Editor({ sub, today, onClose }: { sub: SubscriptionRow; today: string; onClose: () => void }) {
   const isNew = !sub.createdAt
   const [draft, setDraft] = useState(sub)
   const [amountText, setAmountText] = useState(sub.amount ? String(sub.amount) : '')
   const set = <K extends keyof Subscription>(k: K, v: Subscription[K]) => setDraft((d) => ({ ...d, [k]: v }))
   const amount = Math.abs(parseAmount(amountText))
   const valid = !!draft.name.trim() && Number.isFinite(amount) && amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(draft.next)
-  const next = valid ? advanceRenewal(draft.next, draft.cycle, today) : draft.next
+  // The day of the month it renews on: from a newly picked date, else as saved (a 31st stays the 31st after February).
+  const renewDay = isNew || draft.next !== sub.next ? renewDayOf({ next: draft.next }) : renewDayOf(sub)
+  const next = valid ? advanceRenewal(draft.next, draft.cycle, today, renewDay) : draft.next
 
   async function save() {
     if (!valid) return
-    await saveSubscription({ ...draft, amount: round(amount), next })
+    const row: SubscriptionRow = { ...draft, amount: round(amount), next, renewDay }
+    if (row.renewDay === undefined) delete row.renewDay
+    await saveSubscription(row)
     onClose()
   }
 

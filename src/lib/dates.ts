@@ -54,16 +54,17 @@ export function addMinutesToTime(t: string, minutes: number): string {
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
-/** 'HH:mm' -> '3:00 PM' (or '15:00', depending on the device's locale). */
+/** 'HH:mm' -> '3:00 PM' (or '15:00', depending on the device's locale). Bad input is shown as is rather than throwing. */
 export function formatTime(t: string): string {
   const [h, m] = t.split(':').map(Number)
   const d = new Date()
   d.setHours(h, m, 0, 0)
-  return timeFmt.format(d)
+  return isValid(d) ? timeFmt.format(d) : t
 }
 
+/** A time of day; '' for an invalid date (formatting one would throw and take the screen down). */
 export function formatClock(d: Date): string {
-  return timeFmt.format(d)
+  return isValid(d) ? timeFmt.format(d) : ''
 }
 
 /** Short, friendly label for a due date: Today, Tomorrow, Fri, Dec 12 */

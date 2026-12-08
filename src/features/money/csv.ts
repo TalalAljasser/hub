@@ -1,6 +1,6 @@
 import type { Expense } from '../../types'
 import { guessCategory } from './categories'
-import { round } from './format'
+import { isCurrencyCode, round } from './format'
 import { normalizeDigits } from './parse'
 
 /* ---------- CSV ---------- */
@@ -94,8 +94,8 @@ export function parseAmount(raw: string): number {
     // Whichever comes last is the decimal point.
     s = lastComma > lastDot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '')
   } else if (lastComma >= 0) {
-    // "1,250" / "1,250,000" are thousands; "3,99" is a decimal comma.
-    s = /^\d{1,3}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(/,(?=[^,]*$)/, '.').replace(/,/g, '')
+    // "1,250" / "1,250,000" are thousands; "3,99" and "0,500" are a decimal comma.
+    s = /^[1-9]\d{0,2}(,\d{3})+$/.test(s) ? s.replace(/,/g, '') : s.replace(/,(?=[^,]*$)/, '.').replace(/,/g, '')
   } else if ((s.match(/\./g) ?? []).length > 1) {
     s = s.replace(/\./g, '') // "1.250.000"
   }
@@ -317,13 +317,48 @@ export interface ColumnMapping {
   moneyIn: number
   /** A currency column, or -1 to use the main currency */
   currency: number
+  /** With no currency column: what the statement is in (seen as £/€/$ in the amounts, or picked); else the main currency */
+  fixedCurrency?: string
   /** In the amount column, spending is negative (e.g. -12.50) */
   spendingNegative: boolean
 }
 
-const FIND: Record<'date' | 'description' | 'amount' | 'debit' | 'credit' | 'currency', RegExp> = {
+/** The currency an amount is written in ("£2.80", "GBP 12.50", "12,50 €"), if it shows one. */
+export function currencyOfAmount(raw: string): string | undefined {
+  const code = /(?:^|[^A-Z])([A-Z]{3})(?:$|[^A-Z])/.exec(raw.toUpperCase())?.[1]
+  if (code && isCurrencyCode(code)) return code
+  if (raw.includes('£')) return 'GBP'
+  if (raw.includes('€')) return 'EUR'
+  if (raw.includes('$')) return 'USD'
+  return undefined
+}
+
+/** Columns some banks put before the table (account name, balance…): far narrower than the rows after them. */
+export function dropPreamble(rows: string[][]): string[][] {
+  // Width up to the last filled cell, so a trailing empty cell doesn't count.
+  const width = (r: string[]) => {
+    let n = r.length
+    while (n > 0 && !r[n - 1].trim()) n--
+    return n
+  }
+  const seen = new Map<number, number>()
+  for (const r of rows.slice(0, 40)) seen.set(width(r), (seen.get(width(r)) ?? 0) + 1)
+  // The table's width: the most common one (the wider on a tie).
+  const table = [...seen.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 0
+  const start = rows.findIndex((r) => width(r) * 2 > table)
+  return start > 0 ? rows.slice(start) : rows
+}
+
+/** Description columns, best first ("Transaction Type" or "Transaction ID" only as a last resort). */
+const DESCRIPTION: RegExp[] = [
+  /description|details|narrative|particulars|وصف|البيان|تفاصيل/i,
+  /merchant|payee|counter\s*party|memo|^name$/i,
+  /reference|transaction|name/i,
+]
+const NOT_DESCRIPTION = /\b(id|type|code|number|no|date|balance|account)\b/i
+
+const FIND: Record<'date' | 'amount' | 'debit' | 'credit' | 'currency', RegExp> = {
   date: /date|تاريخ/i,
-  description: /description|details|narrative|merchant|payee|memo|reference|particulars|transaction|name|وصف|البيان|تفاصيل/i,
   amount: /amount|value|مبلغ|المبلغ/i,
   debit: /debit|withdraw|money out|paid out|مدين|سحب/i,
   credit: /credit|deposit|money in|paid in|دائن|إيداع|ايداع/i,
@@ -358,7 +393,12 @@ export function guessMapping(rows: string[][]): ColumnMapping {
       .filter((i) => i !== date && sample.length > 0 && sample.every((r) => Number.isFinite(parseAmount(r[i] ?? ''))))
     amount = numeric[0] ?? -1
   }
-  let description = find(FIND.description, [date, amount, moneyIn])
+  let description = -1
+  for (const re of DESCRIPTION) {
+    // Lloyds' and Nationwide's "Transaction Type" or Monzo's "Transaction ID" aren't the description.
+    description = names.findIndex((n, i) => re.test(n) && (re === DESCRIPTION[0] || !NOT_DESCRIPTION.test(n)) && ![date, amount, moneyIn].includes(i))
+    if (description >= 0) break
+  }
   if (description < 0) {
     // The column with the longest text on average.
     let best = -1
@@ -374,11 +414,16 @@ export function guessMapping(rows: string[][]): ColumnMapping {
     description = best
   }
   const currency = find(FIND.currency)
+  // No currency column: amounts like "£2.80" still say what the statement is in.
+  const fixedCurrency =
+    currency < 0
+      ? sample.map((r) => currencyOfAmount(r[amount] ?? '') ?? (moneyIn >= 0 ? currencyOfAmount(r[moneyIn] ?? '') : undefined)).find(Boolean)
+      : undefined
   // If most amounts are negative, spending is probably shown negative.
   const values = amount >= 0 ? sample.map((r) => parseAmount(r[amount] ?? '')).filter(Number.isFinite) : []
   const negatives = values.filter((v) => v < 0).length
   const spendingNegative = moneyIn >= 0 ? false : values.length === 0 || negatives >= values.length / 2
-  return { hasHeader, date, description, amount, moneyIn, currency, spendingNegative }
+  return { hasHeader, date, description, amount, moneyIn, currency, ...(fixedCurrency ? { fixedCurrency } : {}), spendingNegative }
 }
 
 /** Rows from any bank's CSV, read with a column mapping the user can adjust. */
@@ -417,7 +462,7 @@ export function readGeneric(
     drafts.push({
       date,
       amount: value,
-      currency: /^[A-Z]{3}$/.test(cur) ? cur : opts.fallbackCurrency,
+      currency: /^[A-Z]{3}$/.test(cur) ? cur : (map.fixedCurrency ?? opts.fallbackCurrency),
       description,
       category: guessCategory(description, opts.categories),
     })
@@ -463,22 +508,28 @@ export function dayNumber(key: string): number {
 }
 
 /**
- * Import rows that look like something already typed in by hand: same
- * currency and amount, within a day. Each typed expense matches one row at most.
+ * Import rows that look like something already in Hub from elsewhere: same
+ * currency and amount, within a day of something typed in by hand, or within
+ * 3 days of an Apple Pay tap or a bank-link transaction (a statement dates a
+ * card payment when it settles, often days after the tap). The closest one
+ * wins, and each expense matches one row at most.
  */
 export function matchTyped(rows: ImportRow[], existing: Expense[]): Set<string> {
-  // Typed in by hand, or logged from an Apple Pay tap.
-  const typed = existing.filter((e) => e.source === 'manual' || e.id.startsWith('pay-'))
+  // Typed in by hand, logged from an Apple Pay tap, or added by the bank link.
+  const typed = existing.filter((e) => e.source === 'manual' || e.id.startsWith('pay-') || e.id.startsWith('bank-'))
   const used = new Set<string>()
   const matched = new Set<string>()
   for (const r of rows) {
-    const hit = typed.find(
-      (e) =>
-        !used.has(e.id) &&
-        e.currency === r.currency &&
-        Math.abs(e.amount - r.amount) < 0.005 &&
-        Math.abs(dayNumber(e.date) - dayNumber(r.date)) <= 1,
-    )
+    let hit: Expense | undefined
+    let best = Infinity
+    for (const e of typed) {
+      if (used.has(e.id) || e.currency !== r.currency || Math.abs(e.amount - r.amount) >= 0.005) continue
+      const gap = Math.abs(dayNumber(e.date) - dayNumber(r.date))
+      if (gap <= (e.source === 'manual' ? 1 : 3) && gap < best) {
+        hit = e
+        best = gap
+      }
+    }
     if (hit) {
       used.add(hit.id)
       matched.add(r.id)

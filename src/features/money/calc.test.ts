@@ -154,6 +154,23 @@ describe('subscriptions', () => {
     expect(advanceRenewal('2026-01-31', 'monthly', '2026-02-10')).toBe('2026-02-28')
   })
 
+  it('goes back to the 31st after a short month when the renewal day is known', () => {
+    // Moved to 28 Feb in February; in March it renews on the 31st again, not the 28th.
+    expect(advanceRenewal('2026-02-28', 'monthly', '2026-03-01', 31)).toBe('2026-03-31')
+    expect(advanceRenewal('2026-02-28', 'monthly', '2026-04-01', 31)).toBe('2026-04-30')
+    expect(advanceRenewal('2026-04-30', 'monthly', '2026-05-01', 31)).toBe('2026-05-31')
+    // Without it (older rows) it stays on the date it has.
+    expect(advanceRenewal('2026-02-28', 'monthly', '2026-03-01')).toBe('2026-03-28')
+    // A renewal on the 28th stays on the 28th.
+    expect(advanceRenewal('2026-02-28', 'monthly', '2026-03-01', 28)).toBe('2026-03-28')
+    // 29 Feb yearly: 28 Feb in other years, back to the 29th in a leap year.
+    expect(advanceRenewal('2027-02-28', 'yearly', '2027-03-01', 29)).toBe('2028-02-29')
+    // Long gaps still land on the first renewal from today.
+    expect(advanceRenewal('2024-02-29', 'monthly', '2026-12-07', 31)).toBe('2026-12-31')
+    expect(advanceRenewal('2024-02-29', 'monthly', '2026-12-01', 30)).toBe('2026-12-30')
+    expect(overdueRenewals([sub({ next: '2026-02-28', renewDay: 31 } as Partial<Subscription>)], '2026-03-02')[0].next).toBe('2026-03-31')
+  })
+
   it('lists only the renewals that need moving', () => {
     const a = sub({ next: '2026-12-01' })
     const b = sub({ next: '2026-12-20' })

@@ -16,7 +16,7 @@ import { EventEditor, EventRow, QuickAddEvent } from '../components/events'
 import { TaskEditor, TaskRow, useLists } from '../components/tasks'
 import { Button, IconButton, PageHeader, cx } from '../components/ui'
 import { DOT, asColor } from '../lib/colors'
-import { eventsOn, formatClock, fromKey, hijriDate, toKey, todayKey } from '../lib/dates'
+import { dayKeyOf, eventsOn, formatClock, fromKey, hijriDate, toKey, todayKey } from '../lib/dates'
 import { useNow, useSetting } from '../lib/hooks'
 import { DEFAULT_PRAYER, prayerTimesFor, type PrayerSettings } from '../lib/prayer'
 import type { CalEvent, Task } from '../types'
@@ -28,7 +28,8 @@ const NO_TASKS: Task[] = []
 export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
   const now = useNow()
   const today = todayKey(now)
-  const start = initialDay && /^\d{4}-\d{2}-\d{2}$/.test(initialDay) ? initialDay : today
+  // A bad ?d= (e.g. 2026-02-30) would make the month grid throw; fall back to today.
+  const start = initialDay && dayKeyOf(initialDay) === initialDay ? initialDay : today
   const [month, setMonth] = useState(() => startOfMonth(fromKey(start)))
   const [selected, setSelected] = useState(start)
   const [editingEvent, setEditingEvent] = useState<CalEvent | null>(null)

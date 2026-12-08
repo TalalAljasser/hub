@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayKeyOf, relativeDay, toKey } from './dates'
+import { dayKeyOf, formatClock, formatTime, relativeDay, toKey } from './dates'
 
 describe('dayKeyOf', () => {
   it('keeps a plain day', () => {
@@ -31,5 +31,13 @@ describe('relativeDay', () => {
   it('returns nothing (instead of throwing) for a bad date', () => {
     expect(relativeDay('2026-12-07T06:12:00.000Z', now)).toBe('')
     expect(relativeDay('nonsense', now)).toBe('')
+  })
+})
+
+describe('formatTime and formatClock', () => {
+  it('don’t throw on bad input', () => {
+    expect(formatTime('')).toBe('')
+    expect(formatClock(new Date(NaN))).toBe('')
+    expect(formatTime('09:30')).toMatch(/9:30/)
   })
 })

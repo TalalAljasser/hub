@@ -41,6 +41,14 @@ describe('parseTask', () => {
     expect(t).toMatchObject({ title: 'gym', repeat: 'weekdays', dueTime: '06:00' })
   })
 
+  it('never starts a weekday task on a weekend', () => {
+    const saturday = new Date(2026, 11, 12, 10, 0)
+    // 6am has passed, so chrono picks Sunday; the first weekday is Monday.
+    expect(parseTask('gym every weekday 6am', saturday)).toMatchObject({ repeat: 'weekdays', due: '2026-12-14', dueTime: '06:00' })
+    expect(parseTask('gym weekdays 11am', saturday)).toMatchObject({ repeat: 'weekdays', due: '2026-12-14' })
+    expect(parseEvent('gym every weekday 7am', saturday)).toMatchObject({ repeat: 'weekdays', date: '2026-12-14' })
+  })
+
   it('repeats every monday', () => {
     const t = parseTask('team sync every monday', NOW)
     expect(t).toMatchObject({ title: 'team sync', repeat: 'weekly', due: '2026-12-07' })
@@ -75,6 +83,16 @@ describe('parseEvent', () => {
       start: '13:00',
       end: '14:00',
     })
+  })
+
+  it('runs an event that goes past midnight to the end of its day', () => {
+    expect(parseEvent('dinner fri 7pm-1am', NOW)).toMatchObject({ title: 'dinner', start: '19:00', end: '23:59' })
+  })
+
+  it('understands weekly, monthly and yearly repeats', () => {
+    expect(parseEvent('team sync every week 3pm', NOW)).toMatchObject({ title: 'team sync', repeat: 'weekly', start: '15:00' })
+    expect(parseEvent('book club monthly dec 20', NOW)).toMatchObject({ title: 'book club', repeat: 'monthly', date: '2026-12-20' })
+    expect(parseEvent('anniversary yearly dec 20', NOW)).toMatchObject({ title: 'anniversary', repeat: 'yearly' })
   })
 
   it('makes an all-day event when there is no time', () => {

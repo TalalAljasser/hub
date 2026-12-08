@@ -155,6 +155,8 @@ export interface Subscription {
   cycle: Cycle
   /** Next renewal, yyyy-MM-dd */
   next: string
+  /** Day of the month it renews on (1-31), so a renewal on the 31st returns to the 31st after a short month. */
+  renewDay?: number
   /** Remind this many days before (0 = on the day). */
   remindDays: number
   active: 0 | 1

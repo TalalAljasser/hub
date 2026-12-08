@@ -40,10 +40,20 @@ const EMPTY: WhoopSummary = { connected: false, configured: true, workouts: [], 
 const KEY = 'whoop-cache'
 const STALE = 15 * 60_000
 
-export async function fetchWhoop(): Promise<WhoopSummary> {
-  const data = await serverApi<WhoopSummary>('/whoop/summary')
-  await db.kv.put({ key: KEY, value: data })
-  return data
+let fetching: Promise<WhoopSummary> | null = null
+
+/** One request at a time: the hub square and the Whoop tab share it. */
+export function fetchWhoop(): Promise<WhoopSummary> {
+  fetching ??= (async () => {
+    try {
+      const data = await serverApi<WhoopSummary>('/whoop/summary')
+      await db.kv.put({ key: KEY, value: data })
+      return data
+    } finally {
+      fetching = null
+    }
+  })()
+  return fetching
 }
 
 /** Opens Whoop's sign-in page; it comes back to Hub when done. */
@@ -70,7 +80,7 @@ export function useWhoop(): {
   available: boolean
   refresh: () => Promise<void>
 } {
-  const [data] = useSetting<WhoopSummary>(KEY, EMPTY)
+  const [data, , loaded] = useSetting<WhoopSummary>(KEY, EMPTY)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -87,7 +97,8 @@ export function useWhoop(): {
     }
   }, [])
 
-  const stale = Date.now() - data.updatedAt > STALE
+  // Only once the cached copy has loaded (until then it looks empty, so always stale).
+  const stale = loaded && Date.now() - data.updatedAt > STALE
   useEffect(() => {
     if (stale) void refresh()
   }, [stale, refresh])

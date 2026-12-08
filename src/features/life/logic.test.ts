@@ -134,6 +134,12 @@ describe('nextRenewal', () => {
     expect(nextRenewal('2025-01-31', 'monthly', '2026-02-10')).toBe('2026-02-28')
     expect(nextRenewal('2024-03-01', 'yearly', TODAY)).toBe('2027-03-01')
   })
+  it('goes back to the renewal day after a short month', () => {
+    expect(nextRenewal('2026-02-28', 'monthly', '2026-03-05', 31)).toBe('2026-03-31')
+    expect(nextRenewal('2026-02-28', 'monthly', '2026-04-05', 31)).toBe('2026-04-30')
+    expect(nextRenewal('2026-02-28', 'monthly', '2026-03-05')).toBe('2026-03-28')
+    expect(nextRenewal('2027-02-28', 'yearly', '2027-03-05', 29)).toBe('2028-02-29')
+  })
 })
 
 describe('comingUp', () => {

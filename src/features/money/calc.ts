@@ -232,26 +232,45 @@ function addCycle(d: Date, cycle: Cycle, n: number): Date {
 }
 
 /**
+ * A subscription as stored. `renewDay` is the day of the month it renews on (1-31),
+ * saved when the date is picked: once a 31st renewal has been moved to 28 Feb, `next`
+ * alone can't tell it from one that renews on the 28th.
+ */
+export type SubscriptionRow = Subscription & { renewDay?: number }
+
+/** The day of the month a subscription renews on (from the date picked, else from `next`). */
+export function renewDayOf(s: Pick<SubscriptionRow, 'next' | 'renewDay'>): number | undefined {
+  const d = s.renewDay ?? Number(s.next.slice(8, 10))
+  return Number.isInteger(d) && d >= 1 && d <= 31 ? d : undefined
+}
+
+/**
  * When a renewal date has passed, move it forward by whole cycles until it's
  * today or later. Counts from the original date so the 31st stays the 31st
- * (or the month's last day) instead of drifting to the 28th.
+ * (or the month's last day) instead of drifting to the 28th; `day` (the day of
+ * the month it renews on) puts it back on the 31st after a short month.
  */
-export function advanceRenewal(next: string, cycle: Cycle, today: string): string {
+export function advanceRenewal(next: string, cycle: Cycle, today: string, day?: number): string {
   if (next >= today) return next
   const start = fromKey(next)
   if (Number.isNaN(start.getTime())) return next
+  const at = (n: number): string => {
+    const d = addCycle(start, cycle, n)
+    if (cycle !== 'weekly' && day && day > d.getDate()) d.setDate(Math.min(day, getDaysInMonth(d)))
+    return toKey(d)
+  }
   // Jump close first so a very old date doesn't loop for long.
   const gapDays = differenceInCalendarDays(fromKey(today), start)
   let n = Math.max(1, Math.floor(gapDays / (cycle === 'weekly' ? 7 : cycle === 'monthly' ? 31 : 366)))
-  let key = toKey(addCycle(start, cycle, n))
-  while (key < today) key = toKey(addCycle(start, cycle, ++n))
+  let key = at(n)
+  while (key < today) key = at(++n)
   return key
 }
 
 /** Renewal dates that need moving forward: [{ id, next }]. */
-export function overdueRenewals(subs: Subscription[], today: string): { id: string; next: string }[] {
+export function overdueRenewals(subs: SubscriptionRow[], today: string): { id: string; next: string }[] {
   return subs
-    .map((s) => ({ id: s.id, next: advanceRenewal(s.next, s.cycle, today), was: s.next }))
+    .map((s) => ({ id: s.id, next: advanceRenewal(s.next, s.cycle, today, s.renewDay), was: s.next }))
     .filter((x) => x.next !== x.was)
     .map(({ id, next }) => ({ id, next }))
 }

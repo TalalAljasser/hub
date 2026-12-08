@@ -5,6 +5,7 @@ import { db } from '../../db'
 import { Button, Field, Segmented, Sheet, Toggle } from '../../components/ui'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { Expense } from '../../types'
+import { AMOUNT_MISSING } from './applepay'
 import { INCOME, OTHER, findCategory } from './categories'
 import { parseAmount } from './csv'
 import { currencyOptions, round } from './format'
@@ -54,10 +55,12 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
 
   async function save() {
     if (!valid) return
+    // An Apple Pay tap that came without an amount: once it's filled in, drop the "amount missing" label.
+    const text = expense.amount === 0 ? note.trim().replace(` · ${AMOUNT_MISSING}`, '') : note.trim()
     await saveExpense({
       ...expense,
       amount: kind === 'in' ? -value : value,
-      note: note.trim() || undefined,
+      note: text || undefined,
       category,
       date,
       currency,

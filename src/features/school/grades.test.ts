@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bandForPercent, bandForPoints, courseGrade, coursePoints, gpa, neededForTarget, parseScore } from './grades'
+import { bandForPercent, bandForPoints, convertPoints, courseGrade, coursePoints, gpa, neededForTarget, parseScore } from './grades'
 
 describe('bandForPercent', () => {
   it('maps the 5.0 scale', () => {
@@ -150,5 +150,18 @@ describe('parseScore', () => {
     expect(parseScore('')).toBeUndefined()
     expect(parseScore('abc')).toBeUndefined()
     expect(parseScore('5/0')).toBeUndefined()
+  })
+})
+
+describe('convertPoints', () => {
+  it('keeps the letter when switching scales', () => {
+    expect(convertPoints(4, 4, 5)).toBe(4.75) // A
+    expect(convertPoints(3.5, 4, 5)).toBe(4.5) // B+
+    expect(convertPoints(0, 4, 5)).toBe(1) // F
+    expect(convertPoints(5, 5, 4)).toBe(4) // A+ -> A
+    expect(convertPoints(4.75, 5, 4)).toBe(4) // A
+    expect(convertPoints(1, 5, 4)).toBe(0) // F
+    expect(convertPoints(convertPoints(3, 4, 5), 5, 4)).toBe(3) // B there and back
+    expect(convertPoints(3.7, 4, 4)).toBe(3.7)
   })
 })

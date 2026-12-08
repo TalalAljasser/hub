@@ -10,6 +10,7 @@ import { ApplePayCard } from './ApplePayCard'
 import { BankCard } from './BankCard'
 import { monthOf } from './calc'
 import {
+  dropPreamble,
   guessMapping,
   isRevolut,
   matchTyped,
@@ -20,8 +21,8 @@ import {
   type ColumnMapping,
   type ImportRow,
 } from './csv'
-import { formatExpense, formatMoney } from './format'
-import { expensesBetween, importRows, savedIds } from './store'
+import { currencyOptions, formatExpense, formatMoney } from './format'
+import { expensesBetween, ignoredIds, importRows, savedIds } from './store'
 import { CategoryIcon } from './ui'
 
 /** UTF-8 by default; UTF-16 when the file starts with its byte-order mark. */
@@ -62,7 +63,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
     setDone(null)
     setShowAll(false)
     try {
-      const rows = parseCsv(await readText(f))
+      const rows = dropPreamble(parseCsv(await readText(f)))
       if (rows.length < 2) throw new Error('That file has no rows to import.')
       const revolut = isRevolut(rows[0])
       setFile({ name: f.name, rows, revolut })
@@ -85,14 +86,22 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
   const stats = useMemo(() => (result ? previewStats(result.rows) : null), [result])
   const ids = useMemo(() => result?.rows.map((r) => r.id) ?? [], [result])
   const already = useLiveQuery(() => (ids.length ? savedIds(ids) : new Set<string>()), [ids])
-  // Typed-in expenses around the statement's dates (a day either side).
+  // Imported before and then deleted: importing never brings these back.
+  const deleted = useLiveQuery(async () => {
+    const gone = await ignoredIds()
+    return new Set(ids.filter((id) => gone.has(id)))
+  }, [ids])
+  // Expenses around the statement's dates (3 days either side, for Apple Pay taps a statement dates later).
   const nearby = useLiveQuery(
-    () => (stats?.from && stats.to ? expensesBetween(toKey(addDays(fromKey(stats.from), -1)), toKey(addDays(fromKey(stats.to), 1))) : []),
+    () => (stats?.from && stats.to ? expensesBetween(toKey(addDays(fromKey(stats.from), -3)), toKey(addDays(fromKey(stats.to), 3))) : []),
     [stats?.from, stats?.to],
   )
-  const typed = useMemo(() => (result && nearby ? matchTyped(result.rows.filter((r) => !already?.has(r.id)), nearby) : new Set<string>()), [result, nearby, already])
+  const typed = useMemo(
+    () => (result && nearby ? matchTyped(result.rows.filter((r) => !already?.has(r.id) && !deleted?.has(r.id)), nearby) : new Set<string>()),
+    [result, nearby, already, deleted],
+  )
 
-  const fresh = (result?.rows ?? []).filter((r) => !already?.has(r.id) && !(skipTyped && typed.has(r.id)))
+  const fresh = (result?.rows ?? []).filter((r) => !already?.has(r.id) && !deleted?.has(r.id) && !(skipTyped && typed.has(r.id)))
 
   async function run() {
     if (!fresh.length) return
@@ -202,9 +211,10 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
             </>
           )}
 
-          {(already?.size || result.skipped.length > 0) && (
+          {(already?.size || deleted?.size || result.skipped.length > 0) && (
             <ul className="mt-3 space-y-0.5 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
               {!!already?.size && <li>{already.size} already imported (left as they are)</li>}
+              {!!deleted?.size && <li>{deleted.size} imported before and deleted (left out)</li>}
               {result.skipped.map((s) => (
                 <li key={s.reason}>
                   Skipped {s.count}: {s.reason.toLowerCase()}
@@ -217,7 +227,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
             <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
               <Row
                 title={`Skip ${typed.size} already in Hub`}
-                hint="Same amount within a day of something you typed in or paid with Apple Pay."
+                hint="Same amount within a day of something you typed in, or a few days of an Apple Pay tap or the bank link."
               >
                 <Toggle checked={skipTyped} onChange={setSkipTyped} label="Skip ones already in Hub" />
               </Row>
@@ -228,7 +238,11 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
             <>
               <ul className="-mx-2 mt-3 border-t border-slate-100 pt-2 dark:border-slate-800">
                 {(showAll ? result.rows : result.rows.slice(0, 12)).map((r) => (
-                  <PreviewRow key={r.id} r={r} note={already?.has(r.id) ? 'Already imported' : skipTyped && typed.has(r.id) ? 'Already in Hub' : ''} />
+                  <PreviewRow
+                    key={r.id}
+                    r={r}
+                    note={already?.has(r.id) ? 'Already imported' : deleted?.has(r.id) ? 'Deleted before' : skipTyped && typed.has(r.id) ? 'Already in Hub' : ''}
+                  />
                 ))}
               </ul>
               {result.rows.length > 12 && (
@@ -335,7 +349,23 @@ function Mapping({
         {select('Description', 'description', 'None')}
         {select(mapping.moneyIn >= 0 ? 'Money out' : 'Amount', 'amount')}
         {select('Money in (if it’s a separate column)', 'moneyIn', 'Same column as the amount')}
-        {select('Currency', 'currency', `None (use ${mainCurrency})`)}
+        {select('Currency', 'currency', 'None (one currency)')}
+        {mapping.currency < 0 && (
+          <Field label="Statement currency">
+            <select
+              className="field"
+              value={mapping.fixedCurrency ?? mainCurrency}
+              onChange={(e) => set({ fixedCurrency: e.target.value === mainCurrency ? undefined : e.target.value })}
+            >
+              {[...new Set([mainCurrency, ...currencyOptions(mapping.fixedCurrency)])].map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                  {c === mainCurrency ? ' (main)' : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
       </div>
       {mapping.moneyIn < 0 && (
         <Row title="Spending is negative" hint="On most statements money out shows as −12.50. Turn off if spending is positive.">

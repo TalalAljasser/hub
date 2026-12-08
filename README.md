@@ -104,6 +104,11 @@ The same Worker also:
 - Email shows the newest 20 inbox emails per account (more with Older emails); no folders, search or attachments yet.
 - Banks: Revolut / bank statements are imported as CSV for now; a live bank connection needs an open-banking provider for your country.
 - The lock is a privacy screen; it doesn't encrypt the data on the device.
+- Monthly repeating tasks due on the 29th–31st move to the last day of a shorter month and stay there.
+- Events end on the day they start: "dinner 7pm-1am" runs to midnight.
+- Calendar-link events are read-only in Hub (change them in the calendar they come from), and all-day ones that span several days show on their first day only.
+- Settings that sync (calendar links, playlists, hub layout) are saved whole, so changing the same one on two devices before they sync keeps the last save.
+- Archiving a course removes its class times; add them again after unarchiving.
 
 ## Code map
 

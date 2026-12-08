@@ -133,6 +133,10 @@ async function accessToken(env: Env, force = false): Promise<string | null> {
     return next.access
   } catch (e) {
     if (e instanceof HttpError && e.status === 401) {
+      // Two refreshes at once (the half-hourly cron and the app): the other one used up this
+      // refresh token and saved a new one, so this isn't a lost sign-in.
+      const cur = await getJson<Tokens>(env, 'whoop')
+      if (cur && cur.refresh !== t.refresh) return cur.access
       // Access was removed (or the sign-in expired): connect again.
       await env.HUB.delete('whoop')
       return null
@@ -145,7 +149,8 @@ async function accessToken(env: Env, force = false): Promise<string | null> {
 export async function whoopKeepAlive(env: Env): Promise<void> {
   if (!whoopConfigured(env)) return
   const t = await getJson<Tokens>(env, 'whoop')
-  if (t && t.expiresAt - 15 * MINUTE < Date.now()) await accessToken(env).catch((e) => console.warn('whoop refresh failed', e))
+  // Forced: accessToken alone only refreshes in the last 2 minutes, so 2–15 minutes left did nothing.
+  if (t && t.expiresAt - 15 * MINUTE < Date.now()) await accessToken(env, true).catch((e) => console.warn('whoop refresh failed', e))
 }
 
 async function get<T>(token: string, path: string): Promise<Page<T>> {

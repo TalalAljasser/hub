@@ -131,7 +131,9 @@ function FastLog({ now }: { now: Date }) {
   const fasts = useFasts()
   const [prefs, setPrefs] = usePref<FastingPrefs>('fasting', DEFAULT_FASTING)
   const today = todayKey(now)
-  const [date, setDate] = useState(today)
+  // Today until another day is picked (so it moves on at midnight if Hub stays open).
+  const [pickedDate, setDate] = useState<string | null>(null)
+  const date = pickedDate ?? today
   const [editOwed, setEditOwed] = useState(false)
   const madeUp = fasts.filter((f) => f.kind === 'makeup').length
   const remaining = makeupRemaining(prefs.owed, fasts)

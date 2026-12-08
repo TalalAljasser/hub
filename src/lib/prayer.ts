@@ -48,8 +48,9 @@ const NAMES: Record<PrayerKey, string> = {
   isha: 'Isha',
 }
 
+/** A usable location: a typo like latitude 515 counts as none (it would give impossible times). */
 export function hasLocation(s: PrayerSettings): s is PrayerSettings & { lat: number; lng: number } {
-  return typeof s.lat === 'number' && typeof s.lng === 'number'
+  return typeof s.lat === 'number' && typeof s.lng === 'number' && Math.abs(s.lat) <= 90 && Math.abs(s.lng) <= 180
 }
 
 /** Calculated on the device: works fully offline. */
@@ -60,12 +61,15 @@ export function prayerTimesFor(s: PrayerSettings, date: Date): PrayerTime[] | nu
   // Umm al-Qura uses a 120-minute Isha interval during Ramadan.
   if (s.method === 'UmmAlQura' && hijriMonth(date) === 9) params.ishaInterval = 120
   const pt = new PrayerTimes(new Coordinates(s.lat, s.lng), date, params)
-  return (['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const).map((key) => ({
-    key,
-    name: NAMES[key],
-    time: pt[key],
-    isPrayer: key !== 'sunrise',
-  }))
+  return (['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const)
+    .map((key) => ({
+      key,
+      name: NAMES[key],
+      time: pt[key],
+      isPrayer: key !== 'sunrise',
+    }))
+    // Far north (or south) some times don't happen on some days; showing one would throw.
+    .filter((p) => !Number.isNaN(p.time.getTime()))
 }
 
 /** The next prayer from `now`, rolling over to tomorrow's Fajr after Isha. */

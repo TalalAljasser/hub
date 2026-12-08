@@ -61,6 +61,15 @@ export function bandForPoints(points: number, scale: GpaScale): GradeBand {
   return SCALES[scale].find((b) => p >= b.points) ?? SCALES[scale][SCALES[scale].length - 1]
 }
 
+/**
+ * Grade points set on one scale, moved to another by grade band (A on 4.0 is 4,
+ * on 5.0 it's 4.75), so switching scales doesn't turn an A into a B.
+ */
+export function convertPoints(points: number, from: GpaScale, to: GpaScale): number {
+  if (from === to) return points
+  return bandForPercent(bandForPoints(points, from).min, to).points
+}
+
 type Item = Pick<Assessment, 'weight' | 'score'>
 
 const graded = (a: Item): a is Item & { score: number } => typeof a.score === 'number' && Number.isFinite(a.score)
