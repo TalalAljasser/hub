@@ -5,6 +5,7 @@ import {
   Leaf,
   Lightbulb,
   ListChecks,
+  Mail,
   Moon,
   Settings,
   Wallet,
@@ -27,6 +28,7 @@ export interface Section {
 export const SECTIONS: Section[] = [
   { route: 'tasks', title: 'Tasks', label: 'Tasks', icon: ListChecks, tone: 'bg-accent-500' },
   { route: 'calendar', title: 'Calendar', label: 'Calendar', icon: CalendarDays, tone: 'bg-sky-500' },
+  { route: 'mail', title: 'Email', label: 'Email', icon: Mail, tone: 'bg-cyan-600' },
   { route: 'ideas', title: 'Ideas', label: 'Ideas', icon: Lightbulb, tone: 'bg-amber-500' },
   { route: 'prayer', title: 'Faith', label: 'Faith', icon: Moon, tone: 'bg-violet-500' },
   { route: 'school', title: 'School', label: 'School', icon: GraduationCap, tone: 'bg-indigo-500' },

@@ -7,7 +7,6 @@ import {
   HardDrive,
   LocateFixed,
   Lock,
-  Mail,
   Monitor,
   Moon,
   Palette,
@@ -23,6 +22,7 @@ import { SYNC_URL, db, exportBackup, importBackup, requestPersistentStorage } fr
 import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
+import { EmailCard } from '../features/mail/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { PALETTES, type PaletteId } from '../lib/palette'
 import {
@@ -112,6 +112,7 @@ export function SettingsPage({
         {PUSH_CONFIGURED && <ReminderTimesCard />}
         <PrayerSettingsCard />
         {PUSH_URL && <SiriCard />}
+        {PUSH_URL && <EmailCard />}
         {PUSH_URL && <CalendarLinksCard />}
         {PUSH_URL && <WhoopCard go={go} />}
         <div id="settings-music" className="scroll-mt-4">
@@ -119,7 +120,6 @@ export function SettingsPage({
         </div>
         <LockSettingsCard />
         <DataCard />
-        <ConnectionsCard />
         <InstallCard />
       </div>
     </div>
@@ -695,22 +695,6 @@ function DataCard() {
           </Button>
         </div>
         {msg && <p className="text-sm text-accent-700 dark:text-accent-400">{msg}</p>}
-      </div>
-    </Card>
-  )
-}
-
-/* ---------- Coming next ---------- */
-
-function ConnectionsCard() {
-  return (
-    <Card title="Coming later" icon={<Share size={16} className="text-accent-500" />}>
-      <div className="flex items-center gap-3">
-        <Mail size={16} className="shrink-0 text-slate-400" />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium">Outlook (school) & Gmail</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">One inbox and email-to-task.</p>
-        </div>
       </div>
     </Card>
   )

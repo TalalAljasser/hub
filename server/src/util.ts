@@ -27,6 +27,15 @@ export interface Env {
   EB_APP_ID?: string
   /** The application's private key (.pem). */
   EB_PRIVATE_KEY?: string
+  /** Gmail: secrets from the Google Cloud OAuth client; off until both are set. */
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
+  /** School Outlook: the Microsoft Entra app registration (tenant id is a var). */
+  MS_CLIENT_ID?: string
+  MS_CLIENT_SECRET?: string
+  MS_TENANT_ID?: string
+  /** Secret: Claude API key for AI email drafting. */
+  ANTHROPIC_API_KEY?: string
   /** '1' only for local testing: lets a fake push service on localhost receive pushes. */
   ALLOW_LOCAL_PUSH?: string
 }

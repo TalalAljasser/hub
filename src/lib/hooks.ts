@@ -52,8 +52,8 @@ export function useOnline(): boolean {
   return online
 }
 
-export type Route = 'home' | 'tasks' | 'calendar' | 'ideas' | 'prayer' | 'school' | 'health' | 'money' | 'life' | 'settings'
-const ROUTES: Route[] = ['home', 'tasks', 'calendar', 'ideas', 'prayer', 'school', 'health', 'money', 'life', 'settings']
+export type Route = 'home' | 'tasks' | 'calendar' | 'mail' | 'ideas' | 'prayer' | 'school' | 'health' | 'money' | 'life' | 'settings'
+const ROUTES: Route[] = ['home', 'tasks', 'calendar', 'mail', 'ideas', 'prayer', 'school', 'health', 'money', 'life', 'settings']
 
 /** Opens a section, optionally with query params (e.g. go('school', { tab: 'exams' })). */
 export type Go = (r: Route, params?: Record<string, string>) => void

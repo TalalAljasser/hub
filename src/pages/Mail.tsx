@@ -1,0 +1,787 @@
+import { format, isThisWeek, isThisYear, isToday } from 'date-fns'
+import {
+  Archive,
+  ArrowUpRight,
+  Check,
+  ListPlus,
+  Loader2,
+  Mail,
+  MailOpen,
+  Mic,
+  PenLine,
+  RefreshCw,
+  Reply,
+  Send,
+  Sparkles,
+  Square as StopIcon,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Button, Card, Empty, IconButton, PageHeader, Segmented, Sheet, cx } from '../components/ui'
+import type { Go } from '../lib/hooks'
+import { useOnline } from '../lib/hooks'
+import {
+  DEFAULT_MAIL,
+  PROVIDER_NAME,
+  connectMail,
+  connectedProviders,
+  deleteDraft,
+  displayName,
+  getMessage,
+  isEmail,
+  loadMore,
+  mailAction,
+  newDraft,
+  polish,
+  saveDraft,
+  sendMail,
+  splitAddresses,
+  useContacts,
+  useDictation,
+  useDrafts,
+  useInbox,
+  useMailStatus,
+  type Address,
+  type Draft,
+  type MailItem,
+  type MailMessage,
+  type MailPrefs,
+  type MailStatus,
+  type Provider,
+} from '../lib/mail'
+import { usePref } from '../lib/prefs'
+import { PUSH_CONFIGURED } from '../lib/push'
+import { addTask } from '../store'
+
+const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
+
+/** What happened when you came back from Google's or Microsoft's sign-in page. */
+const LINK_RESULT: Record<string, { text: string; ok?: boolean }> = {
+  connected: { text: 'Connected. Loading your inbox…', ok: true },
+  denied: { text: 'Not connected: you cancelled or didn’t allow access.' },
+  admin: { text: 'Your university only lets its IT team approve apps that read email, so UCL Outlook can’t connect. UCL emails you write here open in Outlook to send.' },
+  error: { text: 'Couldn’t finish connecting. Try again.' },
+  expired: { text: 'That took too long. Try connecting again.' },
+}
+
+type Filter = 'all' | Provider
+
+export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
+  const { status, refresh: refreshStatus, error: statusError } = useMailStatus()
+  const providers = connectedProviders(status)
+  const [filter, setFilter] = useState<Filter>('all')
+  const shown = filter === 'all' ? providers : providers.filter((p) => p === filter)
+  const inbox = useInbox(shown)
+  const drafts = useDrafts()
+  const contacts = useContacts(inbox.items)
+  const online = useOnline()
+  const [open, setOpen] = useState<MailItem | null>(null)
+  const [compose, setCompose] = useState<{ draft: Draft; replyText?: string } | null>(null)
+  const [note, setNote] = useState('')
+  const link = params.get('link')
+  const [linkProvider, linkResult] = (link ?? '').split('-') as [Provider | '', string]
+  const banner = linkResult ? LINK_RESULT[linkResult] : undefined
+  const defaultProvider: Provider = providers[0] ?? 'google'
+
+  // Coming back from connecting: check what's connected now.
+  useEffect(() => {
+    if (link) void refreshStatus()
+  }, [link, refreshStatus])
+
+  // Opened with ?compose=1 (hub "Write") or ?draft=<id> (quick add).
+  const draftParam = params.get('draft')
+  const composeParam = params.get('compose')
+  const handled = useRef('')
+  useEffect(() => {
+    const k = `${draftParam}|${composeParam}`
+    if (handled.current === k) return
+    if (draftParam) {
+      const d = drafts.find((x) => x.id === draftParam)
+      if (!d) return
+      handled.current = k
+      setCompose({ draft: d })
+    } else if (composeParam) {
+      handled.current = k
+      setCompose({ draft: newDraft(defaultProvider) })
+    }
+  }, [draftParam, composeParam, drafts, defaultProvider])
+
+  const flash = useCallback((text: string) => {
+    setNote(text)
+    setTimeout(() => setNote((n) => (n === text ? '' : n)), 3500)
+  }, [])
+
+  const unread = inbox.items.filter((m) => m.unread).length
+
+  if (!PUSH_CONFIGURED) return <Empty icon={<Mail size={28} />} title="Email needs the Hub server" />
+
+  return (
+    <div className="space-y-4">
+      {banner && (
+        <p
+          className={cx(
+            'rounded-xl px-3 py-2 text-sm',
+            banner.ok ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200' : 'bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100',
+          )}
+        >
+          {linkProvider && `${PROVIDER_NAME[linkProvider]}: `}
+          {banner.text}
+        </p>
+      )}
+      {note && (
+        <p className="flex items-center gap-2 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200">
+          <Check size={16} /> {note}
+        </p>
+      )}
+
+      <PageHeader
+        subtitle={providers.length ? (unread ? `${unread} unread` : 'All read') : undefined}
+        action={
+          <div className="flex items-center gap-1">
+            {providers.length > 0 && (
+              <IconButton label="Check for new emails" onClick={() => void inbox.refresh()} disabled={inbox.loading || !online}>
+                <RefreshCw size={17} className={cx(inbox.loading && 'animate-spin')} />
+              </IconButton>
+            )}
+            <Button variant="primary" onClick={() => setCompose({ draft: newDraft(defaultProvider) })}>
+              <PenLine size={16} /> Write
+            </Button>
+          </div>
+        }
+      />
+
+      {providers.length === 0 && <ConnectCard status={status} error={statusError} />}
+
+      {drafts.length > 0 && (
+        <Card title={`Drafts (${drafts.length})`} icon={<PenLine size={15} className="text-slate-400" />}>
+          <ul className="-my-1 divide-y divide-slate-100 dark:divide-slate-800">
+            {drafts.slice(0, 5).map((d) => (
+              <li key={d.id}>
+                <button className="flex w-full items-baseline gap-2 py-2 text-left" onClick={() => setCompose({ draft: d })}>
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    <span className="font-medium">{d.subject || d.to || 'Untitled'}</span>
+                    <span className="text-slate-500 dark:text-slate-400"> · {d.body.slice(0, 80) || 'Empty'}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-slate-400">{shortDate(new Date(d.updatedAt).toISOString())}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {providers.length > 1 && (
+        <Segmented
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'google', label: 'Gmail' },
+            { value: 'microsoft', label: 'UCL' },
+          ]}
+        />
+      )}
+
+      {providers.length > 0 && (
+        <section className="card overflow-hidden">
+          {!online && <p className="border-b border-slate-100 px-4 py-2 text-xs text-amber-700 dark:border-slate-800 dark:text-amber-300">Offline: showing saved emails.</p>}
+          {inbox.error && <p className="border-b border-slate-100 px-4 py-2 text-xs text-rose-600 dark:border-slate-800 dark:text-rose-400">{inbox.error}</p>}
+          {inbox.items.length === 0 ? (
+            <p className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+              {inbox.loading ? 'Loading your inbox…' : 'Nothing in your inbox. Nice.'}
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {inbox.items.map((m) => (
+                <MailRow key={`${m.provider}:${m.id}`} m={m} tag={providers.length > 1 && filter === 'all'} onOpen={() => setOpen(m)} />
+              ))}
+            </ul>
+          )}
+          {inbox.more.length > 0 && online && (
+            <div className="border-t border-slate-100 p-2 text-center dark:border-slate-800">
+              <Button size="sm" variant="ghost" onClick={() => void Promise.all(inbox.more.map(loadMore)).catch((e) => flash(errText(e)))}>
+                Older emails
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {open && (
+        <MessageSheet
+          item={open}
+          onClose={() => setOpen(null)}
+          onReply={(msg) => {
+            setOpen(null)
+            const subject = /^re:/i.test(msg.subject) ? msg.subject : `Re: ${msg.subject}`
+            setCompose({
+              draft: newDraft(open.provider, {
+                to: msg.from.email,
+                subject,
+                replyTo: { id: msg.id, from: `${displayName(msg.from)} <${msg.from.email}>`, subject: msg.subject },
+              }),
+              replyText: msg.text,
+            })
+          }}
+          onDone={(text) => {
+            setOpen(null)
+            flash(text)
+          }}
+        />
+      )}
+
+      {compose && (
+        <ComposeSheet
+          key={compose.draft.id}
+          initial={compose.draft}
+          replyText={compose.replyText}
+          status={status}
+          contacts={contacts}
+          onClose={(sent) => {
+            setCompose(null)
+            if (draftParam || composeParam) go('mail')
+            if (sent) {
+              flash(sent)
+              void inbox.refresh()
+            }
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/* ---------- Connecting ---------- */
+
+function ConnectCard({ status, error }: { status: MailStatus; error: string }) {
+  const [busy, setBusy] = useState<Provider | null>(null)
+  const [err, setErr] = useState('')
+  const online = useOnline()
+  const any = status.google.configured || status.microsoft.configured
+  async function connect(p: Provider) {
+    setBusy(p)
+    setErr('')
+    try {
+      await connectMail(p)
+    } catch (e) {
+      setErr(errText(e))
+      setBusy(null)
+    }
+  }
+  return (
+    <Card title="Connect your email" icon={<Mail size={16} className="text-cyan-600" />}>
+      <p className="text-sm text-slate-500 dark:text-slate-400">
+        See your inbox here, turn emails into tasks, and write emails by typing or talking. Claude tidies them up and Hub sends them.
+      </p>
+      {!any && status.updatedAt > 0 && <p className="mt-3 text-sm text-amber-800 dark:text-amber-200">Almost ready: the Hub server still needs its email keys.</p>}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {(['google', 'microsoft'] as Provider[]).map(
+          (p) =>
+            status[p].configured && (
+              <Button key={p} variant="primary" disabled={!!busy || !online} onClick={() => void connect(p)}>
+                {busy === p ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />} Connect {PROVIDER_NAME[p]}
+              </Button>
+            ),
+        )}
+      </div>
+      {(err || error) && <p className="mt-3 text-sm text-rose-600 dark:text-rose-400">{err || error}</p>}
+    </Card>
+  )
+}
+
+/* ---------- Inbox ---------- */
+
+function shortDate(iso: string): string {
+  const d = new Date(iso)
+  if (isToday(d)) return format(d, 'HH:mm')
+  if (isThisWeek(d, { weekStartsOn: 1 })) return format(d, 'EEE')
+  return format(d, isThisYear(d) ? 'd MMM' : 'd MMM yyyy')
+}
+
+function MailRow({ m, tag, onOpen }: { m: MailItem; tag: boolean; onOpen: () => void }) {
+  return (
+    <li>
+      <button onClick={onOpen} className="flex w-full gap-3 px-4 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
+        <span className={cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', m.unread ? 'bg-accent-500' : 'bg-transparent')} aria-label={m.unread ? 'Unread' : undefined} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span className={cx('min-w-0 flex-1 truncate text-[15px]', m.unread ? 'font-semibold' : 'font-medium text-slate-700 dark:text-slate-200')}>
+              {displayName(m.from)}
+            </span>
+            {tag && <span className="shrink-0 text-[10px] font-semibold tracking-wide text-slate-400 uppercase">{m.provider === 'google' ? 'Gmail' : 'UCL'}</span>}
+            <span className="shrink-0 text-xs text-slate-400 tabular-nums">{shortDate(m.date)}</span>
+          </span>
+          <span className={cx('block truncate text-sm', m.unread ? 'font-medium' : 'text-slate-600 dark:text-slate-300')}>{m.subject || '(no subject)'}</span>
+          <span className="block truncate text-sm text-slate-500 dark:text-slate-400">{m.snippet}</span>
+        </span>
+      </button>
+    </li>
+  )
+}
+
+/* ---------- Reading ---------- */
+
+function MessageSheet({
+  item,
+  onClose,
+  onReply,
+  onDone,
+}: {
+  item: MailItem
+  onClose: () => void
+  onReply: (m: MailMessage) => void
+  onDone: (text: string) => void
+}) {
+  const [msg, setMsg] = useState<MailMessage | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    getMessage(item.provider, item.id)
+      .then((m) => {
+        if (!alive) return
+        setMsg(m)
+        if (item.unread) void mailAction(item, 'read').catch(() => {})
+      })
+      .catch((e) => alive && setErr(errText(e)))
+    return () => {
+      alive = false
+    }
+  }, [item])
+
+  async function act(action: 'archive' | 'trash' | 'unread', done: string) {
+    setBusy(true)
+    try {
+      await mailAction(item, action)
+      onDone(done)
+    } catch (e) {
+      setErr(errText(e))
+      setBusy(false)
+    }
+  }
+
+  async function makeTask() {
+    const from = displayName(item.from)
+    await addTask({
+      title: (item.subject || `Email from ${from}`).slice(0, 140),
+      notes: [`From ${from} <${item.from.email}>, ${format(new Date(item.date), 'd MMM yyyy')}`, msg?.webLink].filter(Boolean).join('\n'),
+      priority: 0,
+    })
+    onDone('Added to Tasks.')
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={item.subject || '(no subject)'}
+      footer={
+        <>
+          <div className="flex items-center gap-0.5">
+            <IconButton label="Archive" onClick={() => void act('archive', 'Archived.')} disabled={busy}>
+              <Archive size={18} />
+            </IconButton>
+            <IconButton label="Delete" onClick={() => void act('trash', 'Moved to the bin.')} disabled={busy}>
+              <Trash2 size={18} />
+            </IconButton>
+            <IconButton label="Mark as unread" onClick={() => void act('unread', 'Marked as unread.')} disabled={busy}>
+              <MailOpen size={18} />
+            </IconButton>
+            {msg?.webLink && (
+              <a
+                href={msg.webLink}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open in ${item.provider === 'google' ? 'Gmail' : 'Outlook'}`}
+                title={`Open in ${item.provider === 'google' ? 'Gmail' : 'Outlook'}`}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+              >
+                <ArrowUpRight size={18} />
+              </a>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button onClick={() => void makeTask()} disabled={busy}>
+              <ListPlus size={16} /> Task
+            </Button>
+            <Button variant="primary" onClick={() => msg && onReply(msg)} disabled={!msg || busy}>
+              <Reply size={16} /> Reply
+            </Button>
+          </div>
+        </>
+      }
+    >
+      <div className="mb-3 text-sm">
+        <p className="font-semibold">
+          {displayName(item.from)} <span className="font-normal text-slate-500 dark:text-slate-400">&lt;{item.from.email}&gt;</span>
+        </p>
+        {msg && msg.to.length > 0 && (
+          <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+            To {msg.to.map(displayName).join(', ')}
+            {msg.cc.length > 0 && ` · Cc ${msg.cc.map(displayName).join(', ')}`}
+          </p>
+        )}
+        <p className="text-xs text-slate-400">{format(new Date(item.date), 'EEE d MMM yyyy, HH:mm')}</p>
+      </div>
+      {err && <p className="mb-3 text-sm text-rose-600 dark:text-rose-400">{err}</p>}
+      {!msg && !err && (
+        <p className="flex items-center gap-2 py-8 text-sm text-slate-500">
+          <Loader2 size={16} className="animate-spin" /> Opening…
+        </p>
+      )}
+      {msg && (msg.html ? <HtmlBody html={msg.html} /> : <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{msg.text}</p>)}
+    </Sheet>
+  )
+}
+
+/** An HTML email, shown in a locked-down frame: no scripts, and no outside images until you ask. */
+function HtmlBody({ html }: { html: string }) {
+  const [images, setImages] = useState(false)
+  const remote = /<img[^>]+src=["']?https?:/i.test(html) || /url\(\s*["']?https?:/i.test(html)
+  const csp = images
+    ? "default-src 'none'; img-src https: data:; style-src 'unsafe-inline' https:; font-src https: data:"
+    : "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+  const doc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><base target="_blank"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;padding:12px;font:14px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#0f172a;background:#fff;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%!important}</style></head><body>${html}</body></html>`
+  return (
+    <div>
+      {remote && !images && (
+        <button onClick={() => setImages(true)} className="mb-2 text-xs font-medium text-accent-700 dark:text-accent-300">
+          Show pictures (the sender can see you opened it)
+        </button>
+      )}
+      <iframe
+        title="Email"
+        sandbox="allow-popups allow-popups-to-escape-sandbox"
+        referrerPolicy="no-referrer"
+        srcDoc={doc}
+        className="h-[60dvh] w-full rounded-xl border border-slate-200 bg-white dark:border-slate-700"
+      />
+    </div>
+  )
+}
+
+/* ---------- Writing ---------- */
+
+const CHANGES = ['Shorter', 'More formal', 'Friendlier', 'Fix my grammar only']
+
+function ComposeSheet({
+  initial,
+  replyText,
+  status,
+  contacts,
+  onClose,
+}: {
+  initial: Draft
+  replyText?: string
+  status: MailStatus
+  contacts: Address[]
+  onClose: (sent?: string) => void
+}) {
+  const [d, setD] = useState<Draft>(initial)
+  const [mailPrefs, setMailPrefs] = usePref<MailPrefs>('mail', DEFAULT_MAIL)
+  const providers = connectedProviders(status)
+  const online = useOnline()
+  const [busy, setBusy] = useState<'polish' | 'send' | null>(null)
+  const [err, setErr] = useState('')
+  const [before, setBefore] = useState<Draft | null>(null)
+  const [ask, setAsk] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const dirty = useRef(false)
+
+  const update = (patch: Partial<Draft>) => {
+    dirty.current = true
+    setConfirm(false)
+    setD((cur) => ({ ...cur, ...patch }))
+  }
+
+  // Keep the draft saved (and synced) as you write.
+  useEffect(() => {
+    if (!dirty.current) return
+    const t = setTimeout(() => {
+      if (d.body.trim() || d.subject.trim() || d.to.trim()) void saveDraft(d)
+    }, 700)
+    return () => clearTimeout(t)
+  }, [d])
+
+  const dictation = useDictation((text) => {
+    dirty.current = true
+    setD((cur) => ({ ...cur, body: cur.body ? `${cur.body.replace(/\s+$/, '')} ${text}` : text }))
+  })
+
+  const canSendHere = providers.includes(d.provider)
+  const toList = splitAddresses(d.to)
+  const badTo = toList.filter((a) => !isEmail(a))
+  const name = mailPrefs.signName || status[d.provider].name.split(/\s+/)[0] || ''
+
+  async function runPolish(change?: string) {
+    setBusy('polish')
+    setErr('')
+    try {
+      let reply = d.replyTo ? { from: d.replyTo.from, subject: d.replyTo.subject, text: replyText ?? '' } : undefined
+      // A reply draft opened later (or on another device) needs the original again.
+      if (reply && !reply.text && d.replyTo) reply = { ...reply, text: (await getMessage(d.provider, d.replyTo.id).catch(() => null))?.text ?? '' }
+      const res = await polish({
+        provider: d.provider,
+        notes: before || change ? '' : d.body,
+        current: before || change ? { to: d.to, subject: d.subject, body: d.body } : undefined,
+        change,
+        replyTo: reply,
+        contacts,
+        name,
+      })
+      setBefore((b) => b ?? d)
+      update({ to: d.to.trim() ? d.to : res.to.join(', '), subject: res.subject || d.subject, body: res.body })
+      setAsk('')
+    } catch (e) {
+      setErr(errText(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function send() {
+    if (!confirm) {
+      setConfirm(true)
+      return
+    }
+    setBusy('send')
+    setErr('')
+    try {
+      await sendMail(d)
+      onClose(`Sent to ${toList.join(', ')}.`)
+    } catch (e) {
+      setErr(errText(e))
+      setConfirm(false)
+      setBusy(null)
+    }
+  }
+
+  function close() {
+    dictation.stop()
+    if (d.body.trim() || d.subject.trim() || d.to.trim()) void saveDraft(d)
+    else void deleteDraft(d.id)
+    onClose()
+  }
+
+  // No connected account to send from: hand it to the mail app instead.
+  const mailto = `mailto:${encodeURIComponent(d.to)}?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`
+  const outlook = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(d.to)}&subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`
+
+  const suggestions = useMemo(() => {
+    const last = d.to.split(/[,;]/).pop()?.trim().toLowerCase() ?? ''
+    if (!last || isEmail(last)) return []
+    return contacts.filter((c) => c.email.toLowerCase().includes(last) || c.name.toLowerCase().includes(last)).slice(0, 4)
+  }, [d.to, contacts])
+
+  const pick = (c: Address) => {
+    const parts = d.to.split(/[,;]/)
+    parts[parts.length - 1] = ` ${c.email}`
+    update({ to: `${parts.join(',').trim()}, ` })
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={close}
+      title={d.replyTo ? 'Reply' : 'New email'}
+      footer={
+        <>
+          <Button
+            variant="danger"
+            onClick={() => {
+              dictation.stop()
+              void deleteDraft(d.id)
+              onClose()
+            }}
+          >
+            <Trash2 size={16} /> Discard
+          </Button>
+          {canSendHere ? (
+            <Button variant="primary" disabled={!!busy || !online || toList.length === 0 || badTo.length > 0 || !d.body.trim()} onClick={() => void send()}>
+              {busy === 'send' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
+              {confirm ? `Send to ${toList.length === 1 ? displayName({ name: '', email: toList[0] }) : `${toList.length} people`}?` : 'Send'}
+            </Button>
+          ) : (
+            <a
+              href={d.provider === 'microsoft' ? outlook : mailto}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-accent-700"
+            >
+              <ArrowUpRight size={16} /> Open in {d.provider === 'microsoft' ? 'Outlook' : 'Mail'}
+            </a>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="w-12 shrink-0 text-xs font-medium text-slate-500">From</span>
+          {d.replyTo || providers.length < 2 ? (
+            <span className="text-sm">{status[d.provider].email || PROVIDER_NAME[d.provider]}</span>
+          ) : (
+            <Segmented
+              value={d.provider}
+              onChange={(provider) => update({ provider })}
+              options={providers.map((p) => ({ value: p, label: p === 'google' ? 'Gmail' : 'UCL' }))}
+            />
+          )}
+        </div>
+        <div>
+          <label className="flex items-center gap-2">
+            <span className="w-12 shrink-0 text-xs font-medium text-slate-500">To</span>
+            <input
+              className="field flex-1"
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              value={d.to}
+              onChange={(e) => update({ to: e.target.value })}
+              placeholder="Name or email (Claude can fill this in)"
+            />
+          </label>
+          {suggestions.length > 0 && (
+            <div className="mt-1.5 ml-14 flex flex-wrap gap-1.5">
+              {suggestions.map((c) => (
+                <button key={c.email} onClick={() => pick(c)} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                  {c.name ? `${c.name} · ` : ''}
+                  {c.email}
+                </button>
+              ))}
+            </div>
+          )}
+          {badTo.length > 0 && !suggestions.length && d.to.trim().endsWith(',') === false && (
+            <p className="mt-1 ml-14 text-xs text-slate-400">Pick a suggestion or type a full email address.</p>
+          )}
+        </div>
+        <label className="flex items-center gap-2">
+          <span className="w-12 shrink-0 text-xs font-medium text-slate-500">Subject</span>
+          <input className="field flex-1" value={d.subject} onChange={(e) => update({ subject: e.target.value })} placeholder={before ? '' : 'Optional: Claude can write it'} />
+        </label>
+
+        <div className="relative">
+          <textarea
+            className="field min-h-48 w-full resize-y pb-12 leading-relaxed"
+            value={d.body}
+            onChange={(e) => update({ body: e.target.value })}
+            placeholder={'Type or tap the mic and say what you want, e.g.\n“tell dr smith I’ll miss tuesday’s seminar, I’m ill, ask if the slides will be on moodle”'}
+          />
+          {dictation.listening && dictation.interim && (
+            <p className="pointer-events-none absolute right-3 bottom-12 left-3 truncate text-sm text-slate-400 italic">{dictation.interim}</p>
+          )}
+          {dictation.supported && (
+            <button
+              type="button"
+              onClick={() => (dictation.listening ? dictation.stop() : dictation.start())}
+              aria-label={dictation.listening ? 'Stop listening' : 'Talk'}
+              className={cx(
+                'absolute right-2 bottom-2 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition',
+                dictation.listening ? 'animate-pulse bg-rose-500 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200',
+              )}
+            >
+              {dictation.listening ? <StopIcon size={14} fill="currentColor" /> : <Mic size={16} />}
+              {dictation.listening ? 'Done' : 'Talk'}
+            </button>
+          )}
+        </div>
+        {dictation.error && <p className="text-xs text-rose-600 dark:text-rose-400">{dictation.error}</p>}
+
+        <PolishBar
+          ready={status.ai}
+          polished={!!before}
+          busy={busy === 'polish'}
+          disabled={!!busy || !online || !d.body.trim()}
+          onPolish={() => void runPolish()}
+          onChange={(c) => void runPolish(c)}
+          onUndo={() => {
+            if (before) update({ to: before.to, subject: before.subject, body: before.body })
+            setBefore(null)
+          }}
+          ask={ask}
+          setAsk={setAsk}
+        />
+
+        {!mailPrefs.signName && status[d.provider].name && before && (
+          <p className="text-xs text-slate-400">
+            Signed as {name}.{' '}
+            <button className="underline" onClick={() => void setMailPrefs({ signName: name })}>
+              Keep it
+            </button>
+          </p>
+        )}
+        {!canSendHere && (
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {PROVIDER_NAME[d.provider]} isn’t connected, so this opens in {d.provider === 'microsoft' ? 'Outlook' : 'your mail app'} for you to send.
+          </p>
+        )}
+        {err && <p className="text-sm text-rose-600 dark:text-rose-400">{err}</p>}
+      </div>
+    </Sheet>
+  )
+}
+
+function PolishBar({
+  ready,
+  polished,
+  busy,
+  disabled,
+  onPolish,
+  onChange,
+  onUndo,
+  ask,
+  setAsk,
+}: {
+  ready: boolean
+  polished: boolean
+  busy: boolean
+  disabled: boolean
+  onPolish: () => void
+  onChange: (change: string) => void
+  onUndo: () => void
+  ask: string
+  setAsk: (s: string) => void
+}): ReactNode {
+  if (!ready) return <p className="text-xs text-slate-400">AI polish turns on once the Claude key is added to the Hub server.</p>
+  if (!polished) {
+    return (
+      <Button variant="subtle" className="w-full" disabled={disabled} onClick={onPolish}>
+        {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} className="text-violet-500" />} {busy ? 'Writing…' : 'Write it properly'}
+      </Button>
+    )
+  }
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5">
+        {CHANGES.map((c) => (
+          <button
+            key={c}
+            disabled={disabled}
+            onClick={() => onChange(c)}
+            className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700 disabled:opacity-50 dark:bg-violet-500/10 dark:text-violet-300"
+          >
+            {c}
+          </button>
+        ))}
+        <button disabled={busy} onClick={onUndo} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-slate-500 disabled:opacity-50">
+          <Undo2 size={12} /> Undo
+        </button>
+      </div>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ask.trim()) onChange(ask.trim())
+        }}
+      >
+        <input className="field flex-1" value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Ask for a change: “mention the deadline”" />
+        <Button type="submit" disabled={disabled || !ask.trim()}>
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+        </Button>
+      </form>
+    </div>
+  )
+}

@@ -5,6 +5,7 @@ import { CalendarSquare, IdeasSquare, TasksSquare } from './features/core/tiles'
 import { FaithSquare } from './features/faith/tiles'
 import { HealthSquare } from './features/health/tiles'
 import { LifeSquare } from './features/life/tiles'
+import { MailSquare } from './features/mail/tiles'
 import { MoneySquare } from './features/money/tiles'
 import { SchoolSquare } from './features/school/tiles'
 import type { SquareProps } from './features/types'
@@ -22,6 +23,7 @@ export const HUB_SQUARES: HubSquare[] = [
   { id: 'prayer', Component: FaithSquare },
   { id: 'calendar', Component: CalendarSquare },
   { id: 'tasks', Component: TasksSquare },
+  { id: 'mail', Component: MailSquare },
   { id: 'school', Component: SchoolSquare },
   { id: 'health', Component: HealthSquare },
   { id: 'money', Component: MoneySquare },

@@ -1,15 +1,16 @@
 import { format } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { CloudOff, LayoutGrid, Lock, Search, Settings } from 'lucide-react'
+import { CloudOff, LayoutGrid, Lock, Mic, PenLine, Search, Settings, Square as StopIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { db } from '../db'
 import { QuickAddEvent } from '../components/events'
 import { QuickAddTask } from '../components/tasks'
-import { Segmented } from '../components/ui'
+import { Button, Segmented, cx } from '../components/ui'
 import { MusicStrip, WeatherChip } from '../features/connect/tiles'
 import { EditHubSheet, TileBoundary, useHubLayout } from '../hubTiles'
 import { eventsOn, hijriDate, todayKey } from '../lib/dates'
 import { useNow, useOnline, type Go } from '../lib/hooks'
+import { connectedProviders, draftFromText, useDictation, useMailStatus } from '../lib/mail'
 import type { CalEvent, Task } from '../types'
 import { IdeaComposer } from './Ideas'
 
@@ -69,7 +70,7 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
               {hijriDate(now)} · {summary(eventsToday, dueToday)}
             </p>
           </div>
-          <Capture today={today} />
+          <Capture today={today} go={go} />
         </div>
       </header>
 
@@ -107,9 +108,9 @@ function summary(events: number, tasks: number): string {
 
 /* ---------- Quick capture ---------- */
 
-type Mode = 'task' | 'event' | 'idea'
+type Mode = 'task' | 'event' | 'idea' | 'email'
 
-function Capture({ today }: { today: string }) {
+function Capture({ today, go }: { today: string; go: Go }) {
   const [mode, setModeState] = useState<Mode>(() => (localStorage.getItem('hub-capture') as Mode) || 'task')
   const setMode = (m: Mode) => {
     localStorage.setItem('hub-capture', m)
@@ -125,13 +126,63 @@ function Capture({ today }: { today: string }) {
             { value: 'task', label: 'Task' },
             { value: 'event', label: 'Event' },
             { value: 'idea', label: 'Idea' },
+            { value: 'email', label: 'Email' },
           ]}
         />
       </div>
       {mode === 'task' && <QuickAddTask placeholder="Add a task: “essay due fri 5pm #school”" />}
       {mode === 'event' && <QuickAddEvent date={today} />}
       {mode === 'idea' && <IdeaComposer compact />}
+      {mode === 'email' && <QuickEmail go={go} />}
     </section>
+  )
+}
+
+/** Say or type what the email should say; it opens as a draft for Claude to write up. */
+function QuickEmail({ go }: { go: Go }) {
+  const [text, setText] = useState('')
+  const { status } = useMailStatus()
+  const dictation = useDictation((t) => setText((cur) => (cur ? `${cur.replace(/\s+$/, '')} ${t}` : t)))
+  async function start() {
+    dictation.stop()
+    const id = await draftFromText(text, connectedProviders(status)[0] ?? 'google')
+    setText('')
+    go('mail', { draft: id })
+  }
+  return (
+    <form
+      className="flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (text.trim()) void start()
+      }}
+    >
+      <div className="relative flex-1">
+        <input
+          className="field w-full pr-11"
+          value={dictation.listening && dictation.interim ? `${text} ${dictation.interim}`.trim() : text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Email: “tell dr smith I’ll miss tuesday, I’m ill”"
+          aria-label="What the email should say"
+        />
+        {dictation.supported && (
+          <button
+            type="button"
+            onClick={() => (dictation.listening ? dictation.stop() : dictation.start())}
+            aria-label={dictation.listening ? 'Stop listening' : 'Talk'}
+            className={cx(
+              'absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full transition',
+              dictation.listening ? 'animate-pulse bg-rose-500 text-white' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800',
+            )}
+          >
+            {dictation.listening ? <StopIcon size={12} fill="currentColor" /> : <Mic size={16} />}
+          </button>
+        )}
+      </div>
+      <Button type="submit" variant="primary" disabled={!text.trim()}>
+        <PenLine size={16} /> Write
+      </Button>
+    </form>
   )
 }
 

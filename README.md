@@ -5,9 +5,10 @@ It installs on iPhone and Mac as an app (a PWA) and keeps everything on the devi
 
 ## What's in it
 
-- **Hub**: one home screen, a grid of section squares (two across on a phone, four on a laptop), each a live glimpse; tap one to open it (Settings is the gear at the top, today's weather beside it). Faith (next prayer, Quran, iftar in Ramadan), Calendar (next event, the week), Tasks (tick them off right there), School (study timer or next exam), Health (habit rings you can tap, Whoop recovery), Money (this month and the latest payment), Life (coming up, today's mood) and Ideas. Music playlists show as buttons under the grid. Choose and order the squares with **Edit hub** at the bottom (per device). Your location sets itself on first run (from your internet connection; change it in Settings). Quick add at the top; **search everything** with the magnifier or ⌘K; the app icon shows how many tasks are due
+- **Hub**: one home screen, a grid of section squares (two across on a phone, four on a laptop), each a live glimpse; tap one to open it (Settings is the gear at the top, today's weather beside it). Faith (next prayer, Quran, iftar in Ramadan), Calendar (next event, the week), Tasks (tick them off right there), Email (unread and Write), School (study timer or next exam), Health (habit rings you can tap, Whoop recovery), Money (this month and the latest payment), Life (coming up, today's mood) and Ideas. Music playlists show as buttons under the grid. Choose and order the squares with **Edit hub** at the bottom (per device). Your location sets itself on first run (from your internet connection; change it in Settings). Quick add at the top; **search everything** with the magnifier or ⌘K; the app icon shows how many tasks are due
 - **Tasks**: natural-language quick add (`essay due fri 5pm #school !high`, `gym every weekday 6am`), lists, priorities, repeating tasks, and Today, Upcoming, All and Done views
 - **Calendar**: month grid and day view, repeating events (e.g. weekly classes), Hijri dates, prayer times for each day, plus events from calendar links (Outlook, Google, school)
+- **Email**: Gmail and Outlook (school) in one inbox: read, archive, delete, mark unread, turn an email into a task, reply and send from Hub. Write by typing or talking (the mic) a rough note, then **Write it properly** has Claude turn it into a finished email (who to, subject, body) and change it on request (shorter, more formal, friendlier, or anything you type). Drafts save as you go and sync; Send asks once more before it goes. Remote pictures stay blocked until you tap Show pictures
 - **Ideas**: quick capture, #tags, pin, star, search, archive, and "make it a task"
 - **Faith**: prayer times, Qibla compass, morning and evening adhkar and a tasbih, a Quran reading tracker (daily goal, khatma, streak), and fasting (Ramadan suhoor/iftar and days, make-up fasts)
 - **School**: courses with weekly class times (they show in the calendar and get reminders), exams with countdowns, grades and GPA (4 or 5 scale), and a focus timer that notifies you when done. Moodle deadlines arrive as tasks through a calendar link
@@ -15,6 +16,7 @@ It installs on iPhone and Mac as an app (a PWA) and keeps everything on the devi
 - **Money**: quick add ("coffee 18"), spending by category and month, budgets, subscriptions with renewal reminders, Apple Pay auto-log (every Wallet card tap lands in Money), and bank-statement CSV import. Edit, delete or "don't count" any transaction, one at a time or several at once
 - **Life**: a journal with mood and "on this day", lists (grocery, packing, watch, read), people with birthdays and gift ideas, and renewals for ID, passport, licence, car insurance and service
 - **Reminders**: push notifications even with Hub closed: tasks, events, a morning summary, exams, renewals, expiring documents, birthdays, bedtime, and (per device) prayer times and suhoor in Ramadan. Times are set in **Settings → Reminder times**
+- **Quick add** also has **Email**: say or type what the email should say and it opens as a draft
 - **Siri**: "Hey Siri, add to Hub" through an Apple Shortcut and the Hub server (Settings → Siri)
 - **Settings**: four colour themes each with light and dark, prayer location and method (calculated on the device, so it works offline), app lock (PIN plus Face ID / Touch ID), backup export and restore, storage protection, calendar links, music playlists
 - **Offline**: the whole app is cached; data lives in IndexedDB; new versions install on their own
@@ -78,6 +80,15 @@ The same Worker also:
 - **Whoop**: OAuth sign-in and reading recovery, sleep, cycles and workouts (Whoop API v2). Needs a Whoop
   developer app with redirect URL `https://<worker>/whoop/callback` and the secrets `WHOOP_CLIENT_ID` and
   `WHOOP_CLIENT_SECRET`; until then Hub shows "not set up yet".
+- **Email**: Google and Microsoft sign-in (OAuth, refresh tokens kept only on the Worker) and the Gmail API /
+  Microsoft Graph to list, read, archive, delete, mark and send. Gmail needs a Google Cloud OAuth client (Gmail API on,
+  app published to production) with redirect `https://<worker>/mail/google/callback` and the secrets `GOOGLE_CLIENT_ID`
+  and `GOOGLE_CLIENT_SECRET`. Outlook needs an Entra app registration with redirect `https://<worker>/mail/microsoft/callback`,
+  delegated `Mail.ReadWrite` and `Mail.Send`, the secrets `MS_CLIENT_ID` and `MS_CLIENT_SECRET`, and `MS_TENANT_ID` (the
+  organisation's tenant for a single-tenant app, or `common`). If the organisation needs an admin to approve mail access,
+  Hub says so and drafts open in Outlook to send there instead.
+- **AI writing**: `POST /ai/draft` asks Claude (`claude-opus-5-5`, with server-side fallbacks on) to turn notes into an
+  email or change one, returning `{to, subject, body}` as structured output. Needs the secret `ANTHROPIC_API_KEY`.
 - **Apple Pay auto-log**: an iPhone Shortcuts automation (trigger: Transaction) posts each tap as JSON
   `{merchant, amount, card}` to a secret link `https://<worker>/pay/<token>`, made in Money → Import. The app
   adds waiting payments to Money; a zero or missing amount is kept as "amount missing" to fill in.
@@ -90,7 +101,7 @@ The same Worker also:
 
 ## Known limits
 
-- Email (Outlook, Gmail) isn't connected yet.
+- Email shows the newest 20 inbox emails per account (more with Older emails); no folders, search or attachments yet.
 - Banks: Revolut / bank statements are imported as CSV for now; a live bank connection needs an open-banking provider for your country.
 - The lock is a privacy screen; it doesn't encrypt the data on the device.
 
@@ -107,6 +118,7 @@ The same Worker also:
 - `src/sections.tsx`: the section list (icons, colours); `src/components/Search.tsx`: search everything
 - `src/lib/prefs.ts`: settings that sync between devices (`useSetting` in `lib/hooks.ts` is per device)
 - `src/lib/connect.ts`: Siri inbox, calendar links (`lib/feeds.ts`) and the app icon badge; `src/lib/weather.ts`; `src/lib/whoop.ts`; `src/lib/bank.ts`
+- `src/lib/mail.ts`: inbox, drafts, sending, Write it properly, dictation; `server/src/mail.ts` (Gmail / Graph) and `server/src/ai.ts` (Claude) on the Worker
 - `src/lib/palette.ts` + `src/index.css`: colour themes
 - `src/lib/reminders.ts`: what to remind about and when; `src/lib/push.ts`: turning reminders on and keeping the server's list current; `public/push-sw.js`: shows notifications
 - `server/`: the reminder server (Cloudflare Worker); `server/src/webpush.ts` does Web Push encryption and VAPID with WebCrypto

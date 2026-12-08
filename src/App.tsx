@@ -12,6 +12,7 @@ import { IdeasPage } from './pages/Ideas'
 import { FaithPage } from './pages/Faith'
 import { HealthPage } from './pages/Health'
 import { LifePage } from './pages/Life'
+import { MailPage } from './pages/Mail'
 import { MoneyPage } from './pages/Money'
 import { SchoolPage } from './pages/School'
 import { SECTION_BY_ROUTE } from './sections'
@@ -76,6 +77,9 @@ export default function App() {
       break
     case 'ideas':
       section = <IdeasPage />
+      break
+    case 'mail':
+      section = <MailPage go={go} params={loc.params} />
       break
     case 'prayer':
       section = <FaithPage go={go} params={loc.params} />

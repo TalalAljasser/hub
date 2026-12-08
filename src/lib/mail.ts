@@ -1,0 +1,420 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { db, newId } from '../db'
+import { useSetting } from './hooks'
+import { getPref, setPref, usePref } from './prefs'
+import { PUSH_CONFIGURED, serverApi } from './push'
+
+/**
+ * Email through the Hub server: it keeps the Gmail and school Outlook sign-ins, reads the
+ * inboxes, sends, and has Claude polish drafts. The inbox list is kept on this device
+ * (not synced) so it still shows offline; drafts sync between your devices.
+ */
+
+export type Provider = 'google' | 'microsoft'
+export const PROVIDERS: Provider[] = ['google', 'microsoft']
+export const PROVIDER_NAME: Record<Provider, string> = { google: 'Gmail', microsoft: 'UCL Outlook' }
+
+export interface Address {
+  name: string
+  email: string
+}
+
+export interface MailSummary {
+  id: string
+  threadId: string
+  from: Address
+  subject: string
+  snippet: string
+  /** ISO time */
+  date: string
+  unread: boolean
+}
+
+export interface MailItem extends MailSummary {
+  provider: Provider
+}
+
+export interface MailMessage extends MailSummary {
+  to: Address[]
+  cc: Address[]
+  text: string
+  html?: string
+  webLink?: string
+}
+
+export interface AccountStatus {
+  configured: boolean
+  connected: boolean
+  email: string
+  name: string
+}
+
+export interface MailStatus {
+  google: AccountStatus
+  microsoft: AccountStatus
+  /** Claude is set up on the server for polishing. */
+  ai: boolean
+  updatedAt: number
+}
+
+const NO_ACCOUNT: AccountStatus = { configured: false, connected: false, email: '', name: '' }
+export const EMPTY_STATUS: MailStatus = { google: NO_ACCOUNT, microsoft: NO_ACCOUNT, ai: false, updatedAt: 0 }
+
+export interface Draft {
+  id: string
+  provider: Provider
+  to: string
+  cc?: string
+  subject: string
+  body: string
+  /** Replying to this message (in the same account). */
+  replyTo?: { id: string; from: string; subject: string }
+  updatedAt: number
+}
+
+export interface DraftPrefs {
+  list: Draft[]
+}
+
+export interface MailPrefs {
+  /** Name to sign emails with. */
+  signName: string
+}
+
+export const DEFAULT_DRAFTS: DraftPrefs = { list: [] }
+export const DEFAULT_MAIL: MailPrefs = { signName: '' }
+
+const STATUS_KEY = 'mail-status'
+const inboxKey = (p: Provider) => `mail-inbox:${p}`
+const STALE = 3 * 60_000
+
+interface InboxCache {
+  messages: MailSummary[]
+  next?: string
+  updatedAt: number
+  error?: string
+}
+
+const EMPTY_INBOX: InboxCache = { messages: [], updatedAt: 0 }
+
+/* ---------- Accounts ---------- */
+
+export async function fetchMailStatus(): Promise<MailStatus> {
+  const data = await serverApi<Omit<MailStatus, 'updatedAt'>>('/mail/status')
+  const status = { ...data, updatedAt: Date.now() }
+  await db.kv.put({ key: STATUS_KEY, value: status })
+  return status
+}
+
+/** Which accounts are connected (cached, refreshed when older than a few minutes). */
+export function useMailStatus(): { status: MailStatus; refresh: () => Promise<void>; error: string } {
+  const [status] = useSetting<MailStatus>(STATUS_KEY, EMPTY_STATUS)
+  const [error, setError] = useState('')
+  const refresh = useCallback(async () => {
+    if (!PUSH_CONFIGURED || !navigator.onLine) return
+    try {
+      await fetchMailStatus()
+      setError('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t check your email accounts.')
+    }
+  }, [])
+  const stale = Date.now() - status.updatedAt > STALE
+  useEffect(() => {
+    if (stale) void refresh()
+  }, [stale, refresh])
+  return { status, refresh, error }
+}
+
+/** Opens Google's or Microsoft's sign-in page; it comes back to Hub's Email when done. */
+export async function connectMail(p: Provider): Promise<void> {
+  const { url } = await serverApi<{ url: string }>(`/mail/${p}/start`, 'POST', { returnTo: location.origin + location.pathname })
+  await db.kv.put({ key: STATUS_KEY, value: EMPTY_STATUS })
+  location.href = url
+}
+
+export async function disconnectMail(p: Provider): Promise<void> {
+  await serverApi(`/mail/${p}`, 'DELETE')
+  await db.kv.put({ key: inboxKey(p), value: EMPTY_INBOX })
+  await fetchMailStatus()
+}
+
+export function connectedProviders(s: MailStatus): Provider[] {
+  return PROVIDERS.filter((p) => s[p].connected)
+}
+
+/* ---------- Inbox ---------- */
+
+async function fetchInbox(p: Provider): Promise<void> {
+  try {
+    const data = await serverApi<{ messages: MailSummary[]; next?: string }>(`/mail/${p}/list`)
+    await db.kv.put({ key: inboxKey(p), value: { messages: data.messages, next: data.next, updatedAt: Date.now() } satisfies InboxCache })
+  } catch (e) {
+    const cur = ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX
+    await db.kv.put({ key: inboxKey(p), value: { ...cur, error: e instanceof Error ? e.message : 'Couldn’t load emails.' } })
+    throw e
+  }
+}
+
+/** Loads the next page for one account (older emails). */
+export async function loadMore(p: Provider): Promise<void> {
+  const cur = ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX
+  if (!cur.next) return
+  const data = await serverApi<{ messages: MailSummary[]; next?: string }>(`/mail/${p}/list?page=${encodeURIComponent(cur.next)}`)
+  const seen = new Set(cur.messages.map((m) => m.id))
+  await db.kv.put({ key: inboxKey(p), value: { ...cur, messages: [...cur.messages, ...data.messages.filter((m) => !seen.has(m.id))], next: data.next } })
+}
+
+/**
+ * Both inboxes merged, newest first: the saved copy straight away, refreshed from the
+ * server when it's a few minutes old (and on refresh()).
+ */
+export function useInbox(providers: Provider[], auto = true) {
+  const [google] = useSetting<InboxCache>(inboxKey('google'), EMPTY_INBOX)
+  const [microsoft] = useSetting<InboxCache>(inboxKey('microsoft'), EMPTY_INBOX)
+  const caches: Record<Provider, InboxCache> = { google, microsoft }
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const key = providers.join(',')
+
+  const refresh = useCallback(async () => {
+    if (!PUSH_CONFIGURED || !navigator.onLine || !key) return
+    setLoading(true)
+    setError('')
+    const results = await Promise.allSettled((key.split(',') as Provider[]).map((p) => fetchInbox(p)))
+    const failed = results.find((r) => r.status === 'rejected')
+    if (failed) setError(failed.reason instanceof Error ? failed.reason.message : 'Couldn’t load emails.')
+    setLoading(false)
+  }, [key])
+
+  const oldest = Math.min(...providers.map((p) => caches[p].updatedAt), Infinity)
+  const stale = providers.length > 0 && Date.now() - oldest > STALE
+  const started = useRef(false)
+  useEffect(() => {
+    if (!auto || !stale || started.current) return
+    started.current = true
+    void refresh().finally(() => (started.current = false))
+  }, [auto, stale, refresh])
+
+  const items: MailItem[] = providers
+    .flatMap((p) => caches[p].messages.map((m) => ({ ...m, provider: p })))
+    .sort((a, b) => b.date.localeCompare(a.date))
+  const more = providers.filter((p) => !!caches[p].next)
+  return { items, loading, error, refresh, more, updatedAt: oldest === Infinity ? 0 : oldest }
+}
+
+/** Changes one email in the saved inbox straight away (the server is told separately). */
+async function patchCached(p: Provider, id: string, change: Partial<MailSummary> | 'remove'): Promise<void> {
+  await db.transaction('rw', db.kv, async () => {
+    const cur = (await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined
+    if (!cur) return
+    const messages = change === 'remove' ? cur.messages.filter((m) => m.id !== id) : cur.messages.map((m) => (m.id === id ? { ...m, ...change } : m))
+    await db.kv.put({ key: inboxKey(p), value: { ...cur, messages } })
+  })
+}
+
+export async function getMessage(p: Provider, id: string): Promise<MailMessage> {
+  return serverApi<MailMessage>(`/mail/${p}/message/${encodeURIComponent(id)}`)
+}
+
+export type MailAction = 'archive' | 'read' | 'unread' | 'trash'
+
+export async function mailAction(item: { provider: Provider; id: string }, action: MailAction): Promise<void> {
+  const { provider: p, id } = item
+  await patchCached(p, id, action === 'read' ? { unread: false } : action === 'unread' ? { unread: true } : 'remove')
+  try {
+    await serverApi(`/mail/${p}/message/${encodeURIComponent(id)}/${action}`, 'POST')
+  } catch (e) {
+    // Put it back as it was by reloading the inbox.
+    void fetchInbox(p).catch(() => {})
+    throw e
+  }
+}
+
+/* ---------- Writing ---------- */
+
+export function splitAddresses(s: string): string[] {
+  return s
+    .split(/[,;\s]+/)
+    .map((a) => a.trim().replace(/^<|>$/g, ''))
+    .filter(Boolean)
+}
+
+export const isEmail = (s: string) => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(s)
+
+export async function sendMail(d: Draft): Promise<void> {
+  await serverApi(`/mail/${d.provider}/send`, 'POST', {
+    to: splitAddresses(d.to),
+    cc: splitAddresses(d.cc ?? ''),
+    subject: d.subject,
+    body: d.body,
+    replyTo: d.replyTo?.id,
+  })
+  await rememberContacts(splitAddresses(d.to))
+  await deleteDraft(d.id)
+}
+
+export interface Polished {
+  to: string[]
+  subject: string
+  body: string
+}
+
+/** Has Claude write the email from notes, or change the current draft. */
+export async function polish(input: {
+  provider: Provider
+  notes: string
+  current?: { to: string; subject: string; body: string }
+  change?: string
+  replyTo?: { from: string; subject: string; text: string }
+  contacts: Address[]
+  name: string
+}): Promise<Polished> {
+  return serverApi<Polished>('/ai/draft', 'POST', {
+    notes: input.notes,
+    current: input.current,
+    change: input.change,
+    replyTo: input.replyTo,
+    contacts: input.contacts.slice(0, 80),
+    name: input.name,
+    school: input.provider === 'microsoft',
+  })
+}
+
+/* ---------- Drafts (synced) ---------- */
+
+export function useDrafts(): Draft[] {
+  const [prefs] = usePref<DraftPrefs>('mail-drafts', DEFAULT_DRAFTS)
+  return [...prefs.list].sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+export function newDraft(provider: Provider, init: Partial<Draft> = {}): Draft {
+  return { id: newId(), provider, to: '', subject: '', body: '', ...init, updatedAt: Date.now() }
+}
+
+export async function saveDraft(d: Draft): Promise<void> {
+  const { list } = await getPref<DraftPrefs>('mail-drafts', DEFAULT_DRAFTS)
+  const next = { ...d, updatedAt: Date.now() }
+  await setPref<DraftPrefs>('mail-drafts', { list: [next, ...list.filter((x) => x.id !== d.id)].slice(0, 50) })
+}
+
+export async function deleteDraft(id: string): Promise<void> {
+  const { list } = await getPref<DraftPrefs>('mail-drafts', DEFAULT_DRAFTS)
+  if (list.some((d) => d.id === id)) await setPref<DraftPrefs>('mail-drafts', { list: list.filter((d) => d.id !== id) })
+}
+
+/** Starts a draft from quick add on the hub (text you typed or dictated). */
+export async function draftFromText(text: string, provider: Provider): Promise<string> {
+  const d = newDraft(provider, { body: text.trim() })
+  await saveDraft(d)
+  return d.id
+}
+
+/* ---------- Contacts ---------- */
+
+interface ContactPrefs {
+  list: (Address & { used: number })[]
+}
+
+/** People you've written to (synced), for suggestions and so Claude can fill in "to". */
+async function rememberContacts(emails: string[]): Promise<void> {
+  const { list } = await getPref<ContactPrefs>('mail-contacts', { list: [] })
+  const now = Date.now()
+  const byEmail = new Map(list.map((c) => [c.email.toLowerCase(), c]))
+  for (const e of emails) byEmail.set(e.toLowerCase(), { name: byEmail.get(e.toLowerCase())?.name ?? '', email: e, used: now })
+  await setPref<ContactPrefs>('mail-contacts', { list: [...byEmail.values()].sort((a, b) => b.used - a.used).slice(0, 200) })
+}
+
+/** Everyone you've written to, then everyone who wrote to you, most recent first. */
+export function useContacts(items: MailItem[]): Address[] {
+  const [prefs] = usePref<ContactPrefs>('mail-contacts', { list: [] })
+  const out = new Map<string, Address>()
+  for (const c of prefs.list) out.set(c.email.toLowerCase(), { name: c.name, email: c.email })
+  for (const m of items) {
+    const k = m.from.email.toLowerCase()
+    if (!k || /no-?reply|notifications?@|mailer-daemon/i.test(k)) continue
+    const known = out.get(k)
+    if (!known) out.set(k, m.from)
+    else if (!known.name && m.from.name) out.set(k, { ...known, name: m.from.name })
+  }
+  return [...out.values()]
+}
+
+/* ---------- Voice ---------- */
+
+interface SpeechResultList {
+  length: number
+  [i: number]: { isFinal: boolean; 0: { transcript: string } }
+}
+interface Recognition {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  onresult: ((e: { resultIndex: number; results: SpeechResultList }) => void) | null
+  onend: (() => void) | null
+  onerror: ((e: { error: string }) => void) | null
+  start(): void
+  stop(): void
+}
+
+function recognitionClass(): (new () => Recognition) | undefined {
+  const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition
+}
+
+/**
+ * Dictation with the browser's speech recognition (Safari and Chrome). `onText` gets
+ * each finished phrase; `interim` is what's being heard right now.
+ */
+export function useDictation(onText: (text: string) => void) {
+  const Rec = typeof window === 'undefined' ? undefined : recognitionClass()
+  const [listening, setListening] = useState(false)
+  const [interim, setInterim] = useState('')
+  const [error, setError] = useState('')
+  const rec = useRef<Recognition | null>(null)
+  const onTextRef = useRef(onText)
+  useEffect(() => {
+    onTextRef.current = onText
+  })
+
+  const stop = useCallback(() => {
+    rec.current?.stop()
+  }, [])
+
+  const start = useCallback(() => {
+    if (!Rec) return
+    setError('')
+    const r = new Rec()
+    r.lang = navigator.language || 'en-GB'
+    r.continuous = true
+    r.interimResults = true
+    r.onresult = (e) => {
+      let live = ''
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const res = e.results[i]
+        if (res.isFinal) onTextRef.current(res[0].transcript.trim())
+        else live += res[0].transcript
+      }
+      setInterim(live)
+    }
+    r.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setError('Allow the microphone for Hub to talk to it.')
+      else if (e.error !== 'no-speech' && e.error !== 'aborted') setError('Couldn’t hear that. Try again.')
+    }
+    r.onend = () => {
+      setListening(false)
+      setInterim('')
+      rec.current = null
+    }
+    rec.current = r
+    r.start()
+    setListening(true)
+  }, [Rec])
+
+  useEffect(() => () => rec.current?.stop(), [])
+  return { supported: !!Rec, listening, interim, error, start, stop }
+}
+
+export function displayName(a: Address): string {
+  return a.name || a.email.split('@')[0] || 'Unknown'
+}

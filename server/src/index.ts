@@ -12,6 +12,8 @@
 import { ackPayments, deletePayLink, getPayments, newPayLink, pay, payLinkStatus } from './applepay'
 import { bankCallback, bankDisconnect, bankStart, bankStatus, bankTransactions } from './bank'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
+import { aiDraft } from './ai'
+import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction } from './mail'
 import { HttpError, MINUTE, allowedOrigins, json, parseJson, readBody, sha256hex, type Env } from './util'
 import { b64uDecode, b64uEncode, sendPush, type PushSubscriptionJSON, type Vapid } from './webpush'
 import { whoopCallback, whoopDisconnect, whoopKeepAlive, whoopStart, whoopSummary } from './whoop'
@@ -58,7 +60,7 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const cors = corsHeaders(req, env)
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
-    const path = new URL(req.url).pathname.replace(/\/devices\/[\w-]+/, '/devices/:id').replace(/\/capture\/.+/, '/capture/:token').replace(/\/pay\/.+/, '/pay/:token')
+    const path = new URL(req.url).pathname.replace(/\/devices\/[\w-]+/, '/devices/:id').replace(/\/capture\/.+/, '/capture/:token').replace(/\/pay\/.+/, '/pay/:token').replace(/\/message\/[^/]+/, '/message/:id')
     try {
       const res = await route(req, env)
       console.log(req.method, path, res.status)
@@ -74,7 +76,10 @@ export default {
   async scheduled(controller: { scheduledTime: number }, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     ctx.waitUntil(sendDue(env, controller.scheduledTime))
     // Every half hour: keep the Whoop sign-in fresh.
-    if (Math.floor(controller.scheduledTime / MINUTE) % 30 === 0) ctx.waitUntil(whoopKeepAlive(env))
+    if (Math.floor(controller.scheduledTime / MINUTE) % 30 === 0) {
+      ctx.waitUntil(whoopKeepAlive(env))
+      ctx.waitUntil(mailKeepAlive(env))
+    }
   },
 }
 
@@ -100,6 +105,8 @@ async function route(req: Request, env: Env): Promise<Response> {
 
   // Whoop sends the browser back here after you connect.
   if (m === 'GET' && pathname === '/whoop/callback') return whoopCallback(req, env)
+  // …Google or Microsoft, after you connect your email.
+  if (m === 'GET' && parts[0] === 'mail' && parts[2] === 'callback' && parts.length === 3 && isProvider(parts[1])) return mailCallback(req, env, parts[1])
   // …and the bank, after you approve the link.
   if (m === 'GET' && pathname === '/bank/callback') return bankCallback(req, env)
 
@@ -156,6 +163,22 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   if (m === 'GET' && pathname === '/payments') return getPayments(env)
   if (m === 'POST' && pathname === '/payments/ack') return ackPayments(env, parseJson(await readBody(req)))
+  if (m === 'POST' && pathname === '/ai/draft') return aiDraft(env, parseJson(await readBody(req)))
+  if (parts[0] === 'mail') {
+    if (m === 'GET' && parts.length === 2 && parts[1] === 'status') return mailStatus(env)
+    const p = parts[1]
+    if (isProvider(p)) {
+      if (m === 'POST' && parts[2] === 'start' && parts.length === 3) return mailStart(env, origin, p, parseJson(await readBody(req)))
+      if (m === 'DELETE' && parts.length === 2) return mailDisconnect(env, p)
+      if (m === 'GET' && parts[2] === 'list' && parts.length === 3) return mailList(env, p, new URL(req.url).searchParams.get('page'))
+      if (m === 'POST' && parts[2] === 'send' && parts.length === 3) return mailSend(env, p, parseJson(await readBody(req)))
+      if (parts[2] === 'message' && parts.length >= 4) {
+        const id = decodeURIComponent(parts[3])
+        if (m === 'GET' && parts.length === 4) return mailMessage(env, p, id)
+        if (m === 'POST' && parts.length === 5 && MAIL_ACTIONS.includes(parts[4] as MailAction)) return mailAct(env, p, id, parts[4] as MailAction)
+      }
+    }
+  }
   if (m === 'GET' && pathname === '/bank/status') return bankStatus(env)
   if (m === 'POST' && pathname === '/bank/start') return bankStart(env, origin, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/bank/transactions') return bankTransactions(req, env)
