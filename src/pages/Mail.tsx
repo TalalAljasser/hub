@@ -62,6 +62,7 @@ const LINK_RESULT: Record<string, { text: string; ok?: boolean }> = {
   connected: { text: 'Connected. Loading your inbox…', ok: true },
   denied: { text: 'Not connected: you cancelled or didn’t allow access.' },
   admin: { text: 'Your university only lets its IT team approve apps that read email, so Outlook can’t connect. Outlook emails you write here open in Outlook to send.' },
+  scopes: { text: 'Not connected: Hub needs the box that lets it read, compose and send email ticked on Google’s screen. Connect again and tick it.' },
   error: { text: 'Couldn’t finish connecting. Try again.' },
   expired: { text: 'That took too long. Try connecting again.' },
 }

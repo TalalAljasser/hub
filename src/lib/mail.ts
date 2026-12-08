@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { db, newId } from '../db'
 import { useSetting } from './hooks'
 import { getPref, setPref, usePref } from './prefs'
-import { PUSH_CONFIGURED, serverApi } from './push'
+import { ApiError, PUSH_CONFIGURED, serverApi } from './push'
 
 /**
  * Email through the Hub server: it keeps the Gmail and school Outlook sign-ins, reads the
@@ -152,6 +152,8 @@ async function fetchInbox(p: Provider): Promise<void> {
   } catch (e) {
     const cur = ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX
     await db.kv.put({ key: inboxKey(p), value: { ...cur, error: e instanceof Error ? e.message : 'Couldn’t load emails.' } })
+    // The server dropped a sign-in it can't use: show Connect again.
+    if (e instanceof ApiError && e.status === 409) await fetchMailStatus().catch(() => {})
     throw e
   }
 }

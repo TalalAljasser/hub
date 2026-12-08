@@ -144,6 +144,8 @@ export async function mailCallback(req: Request, env: Env, p: Provider): Promise
     // Microsoft: the school only lets its IT team approve apps that read mail.
     return back(saved.returnTo, /admin|consent_required|AADSTS90094|AADSTS65001/i.test(desc) ? 'admin' : 'denied')
   }
+  // Google lets you untick the Gmail box on its screen; a sign-in without it can't read mail.
+  if (p === 'google' && !(url.searchParams.get('scope') ?? '').includes('gmail.modify')) return back(saved.returnTo, 'scopes')
   try {
     const t = await tokenRequest(env, p, { grant_type: 'authorization_code', code, redirect_uri: `${url.origin}/mail/${p}/callback` })
     const who = await whoAmI(p, t.access)
@@ -239,6 +241,11 @@ async function api<T>(env: Env, p: Provider, url: string, init: RequestInit = {}
   if (!res.ok) {
     const err = typeof data.error === 'object' ? data.error?.message || data.error?.code : data.error
     console.warn(`${p} api ${res.status}`, String(err ?? '').slice(0, 200))
+    if (res.status === 403 && /insufficient.*scope|scope.*insufficient|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(String(err ?? ''))) {
+      // Connected without the mail permission: forget it so the app offers Connect again.
+      await env.HUB.delete(key(p))
+      throw new HttpError(409, `${NAMES[p]} needs connecting again, with the box that lets Hub read and send email ticked.`)
+    }
     if (res.status === 403) throw new HttpError(403, `${NAMES[p]} didn’t allow that. ${err ?? ''}`.trim())
     if (res.status === 404) throw new HttpError(404, 'That email is gone (moved or deleted).')
     throw new HttpError(502, `${NAMES[p]} answered ${res.status}. Try again in a moment.`)
