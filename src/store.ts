@@ -220,11 +220,14 @@ async function nextStepOrder(parentId: string): Promise<number> {
 export async function addSteps(parentId: string, titles: string[]): Promise<number> {
   const clean = titles.map((t) => t.trim().slice(0, 200)).filter(Boolean)
   if (!clean.length) return 0
-  const start = await nextStepOrder(parentId)
-  const now = Date.now()
-  await db.tasks.bulkAdd(
-    clean.map((title, i): Task => ({ id: newId(), title, parentId, order: start + i, priority: 0, done: 0, createdAt: now + i, updatedAt: now })),
-  )
+  // One read-write transaction at a time, so steps typed in quick succession get their own places.
+  await db.transaction('rw', db.tasks, async () => {
+    const start = await nextStepOrder(parentId)
+    const now = Date.now()
+    await db.tasks.bulkAdd(
+      clean.map((title, i): Task => ({ id: newId(), title, parentId, order: start + i, priority: 0, done: 0, createdAt: now + i, updatedAt: now })),
+    )
+  })
   return clean.length
 }
 

@@ -48,6 +48,14 @@ export function snoozePatch(t: Task, day: string): Partial<Task> {
   return patch
 }
 
+/** What snoozing does to this task, in a line. */
+export function snoozeNote(t: Pick<Task, 'due' | 'repeat' | 'feedId'>): string {
+  if (!t.due) return 'It comes back to Today on that day.'
+  if (t.repeat) return 'It keeps its repeat days and stays out of Today until then.'
+  if (t.feedId) return 'Its deadline stays the same; it stays out of Today until then.'
+  return 'Its date moves to that day.'
+}
+
 /** "Snooze" on a swipe: the day after today, or after the day it's already on. */
 export function laterDay(t: Dated, today: string): string {
   const day = showDay(t)

@@ -16,6 +16,7 @@ import {
   remindLabel,
   showDay,
   snoozeChoices,
+  snoozeNote,
   snoozePatch,
   sortSteps,
   stepCounts,
@@ -75,6 +76,13 @@ describe('Today and snoozing', () => {
     expect(snoozePatch(task({}), '2026-12-10')).toEqual({ snoozedUntil: '2026-12-10' })
     // Already later than the snooze day: the date stays.
     expect(snoozePatch(task({ due: '2026-12-20' }), '2026-12-10')).toEqual({ snoozedUntil: '2026-12-10' })
+  })
+
+  it('explains what snoozing will do', () => {
+    expect(snoozeNote(task({}))).toMatch(/comes back/)
+    expect(snoozeNote(task({ due: TODAY }))).toBe('Its date moves to that day.')
+    expect(snoozeNote(task({ due: TODAY, repeat: 'daily' }))).toMatch(/repeat days/)
+    expect(snoozeNote(task({ due: TODAY, feedId: 'f' }))).toMatch(/deadline stays/)
   })
 
   it('snoozes a day after today, or after a future date', () => {
