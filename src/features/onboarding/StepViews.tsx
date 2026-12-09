@@ -151,7 +151,7 @@ export function AccountStep({ afterSignIn }: { afterSignIn: () => Promise<void> 
         {[
           'You sign in with your email address and a one-time code. There’s no password to remember.',
           'Already use it on another device? Sign in with the same email address and your things come straight here.',
-          'Rather not? Skip this. Everything stays on this device, and you can sign in later in Settings → Sync.',
+          'Rather not? Skip this. Everything stays on this device, and you can sign in later in Settings → Sync & account.',
         ].map((t) => (
           <li key={t} className="flex gap-3 text-[15px] text-slate-600 dark:text-slate-300">
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" />
@@ -403,8 +403,8 @@ export function DoneStep({ name }: { name: string }) {
   const signedIn = !!SYNC_URL && !!db.cloud.currentUser.value?.isLoggedIn
   const tips = [
     'Add anything from the top of the hub. Try “call the dentist fri 5pm” or “gym every weekday 6am”.',
-    !platform.installed() && `Install ${APP_NAME} so it opens like an app: Settings → Install on your devices shows how.`,
-    SYNC_URL && !signedIn && 'Using more than one device? Sign in under Settings → Sync to keep them the same.',
+    !platform.installed() && `Install ${APP_NAME} so it opens like an app: Settings → About → Install shows how.`,
+    SYNC_URL && !signedIn && 'Using more than one device? Sign in under Settings → Sync & account to keep them the same.',
     'Change any of this later in Settings → You.',
   ].filter((t): t is string => !!t)
   return (

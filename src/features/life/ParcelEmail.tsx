@@ -66,7 +66,7 @@ export function ParcelEmail({ parcels, onClose }: { parcels: Parcel[]; onClose: 
     >
       {!providers.length ? (
         <Empty icon={<MailSearch size={36} />} title="No email connected">
-          {statusError || 'Connect Gmail or Outlook in Settings → Email, then Hub can spot shipping emails here.'}
+          {statusError || 'Connect Gmail or Outlook in Settings → Connections, then Hub can spot shipping emails here.'}
         </Empty>
       ) : (
         <div>

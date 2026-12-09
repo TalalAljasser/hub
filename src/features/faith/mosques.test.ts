@@ -7,7 +7,7 @@ describe('overpassQuery', () => {
   it('asks for Muslim places of worship around a point', () => {
     const q = overpassQuery(48.85661234, 2.35222222, 2000)
     expect(q).toContain('["amenity"="place_of_worship"]["religion"="muslim"]')
-    expect(q).toContain('around:2000,48.85661,2.35222')
+    expect(q).toContain('around:2000,48.857,2.352')
     expect(q).toContain('out center')
   })
 })

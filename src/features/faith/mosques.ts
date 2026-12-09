@@ -24,7 +24,8 @@ export type Radius = (typeof RADII)[number]
 
 export function overpassQuery(lat: number, lng: number, radius: number): string {
   const r = Math.round(Math.min(25000, Math.max(200, radius)))
-  const at = `${lat.toFixed(5)},${lng.toFixed(5)}`
+  // Rounded to about 100 m: plenty to find nearby mosques, without sending exactly where you are.
+  const at = `${lat.toFixed(3)},${lng.toFixed(3)}`
   return `[out:json][timeout:25];(nwr["amenity"="place_of_worship"]["religion"="muslim"](around:${r},${at}););out center tags 80;`
 }
 
