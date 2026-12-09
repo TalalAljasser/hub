@@ -1,9 +1,10 @@
 import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Field, IconButton, Sheet } from '../../components/ui'
+import { t } from '../../i18n'
 import type { MoneyPrefs } from '../../lib/prefs'
 import { useProfile } from '../../lib/profile'
-import { findCategory } from './categories'
+import { categoryLabel, findCategory } from './categories'
 import { currencyOptions } from './format'
 import { CategoryIcon } from './ui'
 
@@ -40,20 +41,20 @@ export function SettingsSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      title="Money settings"
+      title={t('Money settings')}
       footer={
         <>
           <span />
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t('Done')}
           </Button>
         </>
       }
     >
       <div className="space-y-5">
         <Field
-          label="Main currency"
-          hint="Totals and budgets use this. Anything saved in another currency is kept in it and shown separately."
+          label={t('Main currency')}
+          hint={t('Totals and budgets use this. Anything saved in another currency is kept in it and shown separately.')}
         >
           <select className="field" value={prefs.currency} onChange={(e) => void update({ currency: e.target.value })}>
             {currencyOptions(prefs.currency).map((c) => (
@@ -65,11 +66,11 @@ export function SettingsSheet({
         </Field>
 
         <Field
-          label="Second currency"
-          hint="Shows totals in it too (at today’s rate, saved for offline), and lets you type amounts in it: they’re converted to your main currency."
+          label={t('Second currency')}
+          hint={t('Shows totals in it too (at today’s rate, saved for offline), and lets you type amounts in it: they’re converted to your main currency.')}
         >
           <select className="field" value={second} onChange={(e) => void setProfile({ secondCurrency: e.target.value })}>
-            <option value="">None</option>
+            <option value="">{t('None')}</option>
             {currencyOptions(second || undefined)
               .filter((c) => c !== prefs.currency)
               .map((c) => (
@@ -81,13 +82,13 @@ export function SettingsSheet({
         </Field>
 
         <div>
-          <p className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">Categories</p>
+          <p className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{t('Categories')}</p>
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 dark:divide-slate-800 dark:border-slate-800">
             {prefs.categories.map((c) => (
-              <li key={c} className="flex items-center gap-3 py-1 pr-1 pl-3">
+              <li key={c} className="flex items-center gap-3 py-1 ps-3 pe-1">
                 <CategoryIcon category={c} size="sm" />
-                <span className="min-w-0 flex-1 truncate text-sm">{c}</span>
-                <IconButton label={`Remove ${c}`} onClick={() => void remove(c)} disabled={prefs.categories.length <= 1}>
+                <span className="min-w-0 flex-1 truncate text-sm">{categoryLabel(c)}</span>
+                <IconButton label={t('Remove {name}', { name: categoryLabel(c) })} onClick={() => void remove(c)} disabled={prefs.categories.length <= 1}>
                   <X size={16} />
                 </IconButton>
               </li>
@@ -104,16 +105,18 @@ export function SettingsSheet({
               className="field"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="New category, e.g. Car"
-              aria-label="New category"
+              placeholder={t('New category, e.g. Car')}
+              aria-label={t('New category')}
               maxLength={30}
             />
             <Button type="submit" disabled={!clean || exists}>
-              <Plus size={16} /> Add
+              <Plus size={16} /> {t('Add')}
             </Button>
           </form>
           <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
-            {exists ? `You already have ${clean}.` : 'Removing a category keeps past expenses as they are. Typing a category’s name in quick add files it there.'}
+            {exists
+              ? t('You already have {name}.', { name: clean })
+              : t('Removing a category keeps past expenses as they are. Typing a category’s name in quick add files it there.')}
           </p>
         </div>
       </div>

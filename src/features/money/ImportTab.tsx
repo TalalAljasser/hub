@@ -1,15 +1,18 @@
-import { addDays, format } from 'date-fns'
+import { addDays } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, FileSpreadsheet, Upload } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Card, Field, Toggle, cx } from '../../components/ui'
+import { formatDateFns, t, tn } from '../../i18n'
 import { DEFAULT_BANK, BANK_KEY, type BankState } from '../../lib/bank'
 import { fromKey, toKey } from '../../lib/dates'
 import { usePref, type MoneyPrefs } from '../../lib/prefs'
 import { ServerGated } from '../profile/ServerNote'
 import { ApplePayCard } from './ApplePayCard'
 import { BankCard } from './BankCard'
+import { showNote } from './applepay'
 import { monthOf } from './calc'
+import { categoryLabel } from './categories'
 import {
   dropPreamble,
   guessMapping,
@@ -35,7 +38,7 @@ async function readText(file: File): Promise<string> {
 }
 
 function shortDate(key: string): string {
-  return format(fromKey(key), 'd MMM yyyy')
+  return formatDateFns(fromKey(key), 'd MMM yyyy')
 }
 
 interface Loaded {
@@ -65,13 +68,13 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
     setShowAll(false)
     try {
       const rows = dropPreamble(parseCsv(await readText(f)))
-      if (rows.length < 2) throw new Error('That file has no rows to import.')
+      if (rows.length < 2) throw new Error(t('That file has no rows to import.'))
       const revolut = isRevolut(rows[0])
       setFile({ name: f.name, rows, revolut })
       setMapping(revolut ? null : guessMapping(rows))
     } catch (e) {
       setFile(null)
-      setError(e instanceof Error ? e.message : 'Couldn’t read that file.')
+      setError(e instanceof Error ? e.message : t('Couldn’t read that file.'))
     } finally {
       if (input.current) input.current.value = ''
     }
@@ -114,7 +117,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
       setFile(null)
       setMapping(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Import failed.')
+      setError(e instanceof Error ? e.message : t('Import failed.'))
     } finally {
       setBusy(false)
     }
@@ -130,13 +133,13 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
             <FileSpreadsheet size={22} />
           </span>
           <div>
-            <p className="font-medium">{file ? file.name : 'Or import a statement'}</p>
+            <p className="font-medium">{file ? file.name : t('Or import a statement')}</p>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {file
                 ? file.revolut
-                  ? 'Recognised as a Revolut statement and read automatically.'
-                  : 'Pick which columns hold the date, description and amount below.'
-                : 'Any bank’s CSV statement works; some are read automatically.'}
+                  ? t('Recognised as a Revolut statement and read automatically.')
+                  : t('Pick which columns hold the date, description and amount below.')
+                : t('Any bank’s CSV statement works; some are read automatically.')}
             </p>
           </div>
           <input
@@ -144,22 +147,22 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
             type="file"
             accept=".csv,text/csv"
             className="sr-only"
-            aria-label="Bank statement CSV file"
+            aria-label={t('Bank statement CSV file')}
             onChange={(e) => void pick(e.target.files?.[0])}
           />
           <Button variant={file ? 'subtle' : 'primary'} onClick={() => input.current?.click()}>
-            <Upload size={16} /> {file ? 'Choose another file' : 'Choose CSV file'}
+            <Upload size={16} /> {file ? t('Choose another file') : t('Choose CSV file')}
           </Button>
           {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
           {done && (
             <div className="flex flex-col items-center gap-2">
               <p className="flex items-center gap-1.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                 <Check size={16} />
-                {done.count === 0 ? 'Nothing new to add.' : `Imported ${done.count} ${done.count === 1 ? 'transaction' : 'transactions'}.`}
+                {done.count === 0 ? t('Nothing new to add.') : tn(done.count, 'Imported {n} transaction.', 'Imported {n} transactions.')}
               </p>
               {done.count > 0 && (
                 <Button size="sm" variant="ghost" onClick={() => onDone(done.month)}>
-                  See them in Spending
+                  {t('See them in Spending')}
                 </Button>
               )}
             </div>
@@ -170,42 +173,40 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
       {file?.revolut && (
         <Card>
           <Row
-            title="Include top-ups and transfers"
-            hint="Top-ups, currency exchanges and moves between your own pockets aren’t spending, so they’re left out."
+            title={t('Include top-ups and transfers')}
+            hint={t('Top-ups, currency exchanges and moves between your own pockets aren’t spending, so they’re left out.')}
           >
-            <Toggle checked={includeInternal} onChange={setIncludeInternal} label="Include top-ups, exchanges and pocket transfers" />
+            <Toggle checked={includeInternal} onChange={setIncludeInternal} label={t('Include top-ups, exchanges and pocket transfers')} />
           </Row>
         </Card>
       )}
 
       {file && !file.revolut && mapping && (
-        <Card title="Columns">
+        <Card title={t('Columns')}>
           <Mapping rows={file.rows} mapping={mapping} onChange={setMapping} mainCurrency={prefs.currency} />
         </Card>
       )}
 
       {result && stats && (
-        <Card title="Preview">
+        <Card title={t('Preview')}>
           {stats.count === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400">No transactions found. Check the columns above.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{t('No transactions found. Check the columns above.')}</p>
           ) : (
             <>
               <p className="text-sm">
-                <span className="font-semibold">
-                  {stats.count} {stats.count === 1 ? 'transaction' : 'transactions'}
-                </span>
+                <span className="font-semibold">{tn(stats.count, '{n} transaction', '{n} transactions')}</span>
                 {stats.from && stats.to && (
                   <span className="text-slate-500 dark:text-slate-400">
                     {' '}
-                    · {stats.from === stats.to ? shortDate(stats.from) : `${shortDate(stats.from)} – ${shortDate(stats.to)}`}
+                    · {stats.from === stats.to ? shortDate(stats.from) : t('{from} – {to}', { from: shortDate(stats.from), to: shortDate(stats.to) })}
                   </span>
                 )}
               </p>
               <ul className="mt-1 space-y-0.5 text-sm text-slate-600 tabular-nums dark:text-slate-300">
-                {stats.totals.map((t) => (
-                  <li key={t.currency}>
-                    {formatMoney(t.spent, t.currency)} spent
-                    {t.income > 0 && <span className="text-emerald-700 dark:text-emerald-400"> · {formatMoney(t.income, t.currency)} in</span>}
+                {stats.totals.map((x) => (
+                  <li key={x.currency}>
+                    {t('{amount} spent', { amount: formatMoney(x.spent, x.currency) })}
+                    {x.income > 0 && <span className="text-emerald-700 dark:text-emerald-400"> · {t('{amount} in', { amount: formatMoney(x.income, x.currency) })}</span>}
                   </li>
                 ))}
               </ul>
@@ -214,12 +215,10 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
 
           {(already?.size || deleted?.size || result.skipped.length > 0) && (
             <ul className="mt-3 space-y-0.5 border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              {!!already?.size && <li>{already.size} already imported (left as they are)</li>}
-              {!!deleted?.size && <li>{deleted.size} imported before and deleted (left out)</li>}
+              {!!already?.size && <li>{t('{count} already imported (left as they are)', { count: already.size })}</li>}
+              {!!deleted?.size && <li>{t('{count} imported before and deleted (left out)', { count: deleted.size })}</li>}
               {result.skipped.map((s) => (
-                <li key={s.reason}>
-                  Skipped {s.count}: {s.reason.toLowerCase()}
-                </li>
+                <li key={s.reason}>{t('Skipped {count}: {reason}', { count: s.count, reason: t(s.reason).toLowerCase() })}</li>
               ))}
             </ul>
           )}
@@ -227,10 +226,10 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
           {typed.size > 0 && (
             <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
               <Row
-                title={`Skip ${typed.size} already in Hub`}
-                hint="Same amount within a day of something you typed in, or a few days of an Apple Pay tap or the bank link."
+                title={t('Skip {count} already in Hub', { count: typed.size })}
+                hint={t('Same amount within a day of something you typed in, or a few days of an Apple Pay tap or the bank link.')}
               >
-                <Toggle checked={skipTyped} onChange={setSkipTyped} label="Skip ones already in Hub" />
+                <Toggle checked={skipTyped} onChange={setSkipTyped} label={t('Skip ones already in Hub')} />
               </Row>
             </div>
           )}
@@ -242,25 +241,23 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
                   <PreviewRow
                     key={r.id}
                     r={r}
-                    note={already?.has(r.id) ? 'Already imported' : deleted?.has(r.id) ? 'Deleted before' : skipTyped && typed.has(r.id) ? 'Already in Hub' : ''}
+                    note={already?.has(r.id) ? t('Already imported') : deleted?.has(r.id) ? t('Deleted before') : skipTyped && typed.has(r.id) ? t('Already in Hub') : ''}
                   />
                 ))}
               </ul>
               {result.rows.length > 12 && (
                 <Button size="sm" variant="ghost" className="mt-1 w-full" onClick={() => setShowAll((v) => !v)}>
-                  {showAll ? 'Show fewer' : `Show all ${result.rows.length}`}
+                  {showAll ? t('Show fewer') : t('Show all {count}', { count: result.rows.length })}
                 </Button>
               )}
             </>
           )}
 
           <Button variant="primary" className="mt-4 w-full" disabled={busy || fresh.length === 0} onClick={() => void run()}>
-            {fresh.length === 0
-              ? 'Nothing new to import'
-              : `Import ${fresh.length} ${fresh.length === 1 ? 'transaction' : 'transactions'}`}
+            {fresh.length === 0 ? t('Nothing new to import') : tn(fresh.length, 'Import {n} transaction', 'Import {n} transactions')}
           </Button>
           <p className="mt-2 text-center text-xs text-slate-400 dark:text-slate-500">
-            Categories are guessed from the description; you can change them in Spending.
+            {t('Categories are guessed from the description; you can change them in Spending.')}
           </p>
         </Card>
       )}
@@ -270,7 +267,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
           <BankCard result={bankResult} onSeeSpending={() => onDone(monthOf(new Date()))} />
         ) : (
           <button className="w-full text-center text-xs text-slate-500 underline-offset-2 hover:underline dark:text-slate-400" onClick={() => setShowBank(true)}>
-            Do you bank in the UK or Europe? Connect your bank so spending comes in by itself.
+            {t('Do you bank in the UK or Europe? Connect your bank so spending comes in by itself.')}
           </button>
         )}
       </ServerGated>
@@ -295,9 +292,9 @@ function PreviewRow({ r, note }: { r: ImportRow; note: string }) {
     <li className={cx('flex items-center gap-3 px-2 py-1.5', note && 'opacity-50')}>
       <CategoryIcon category={r.category} size="sm" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm">{r.description || '—'}</span>
+        <span className="block truncate text-sm">{showNote(r.description) || '—'}</span>
         <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-          {shortDate(r.date)} · {r.category}
+          {shortDate(r.date)} · {categoryLabel(r.category)}
           {note && ` · ${note}`}
         </span>
       </span>
@@ -325,7 +322,7 @@ function Mapping({
   const columns = Array.from({ length: width }, (_, i) => {
     const head = mapping.hasHeader ? first[i]?.trim() : ''
     const example = (sample[i] ?? '').trim()
-    const label = head || `Column ${i + 1}`
+    const label = head || t('Column {n}', { n: i + 1 })
     return { value: i, label: example && example !== head ? `${label} (${example.length > 18 ? `${example.slice(0, 18)}…` : example})` : label }
   })
   const set = (patch: Partial<ColumnMapping>) => onChange({ ...mapping, ...patch })
@@ -333,7 +330,7 @@ function Mapping({
   const select = (label: string, key: 'date' | 'description' | 'amount' | 'moneyIn' | 'currency', none?: string) => (
     <Field label={label}>
       <select className="field" value={mapping[key]} onChange={(e) => set({ [key]: Number(e.target.value) })}>
-        {none !== undefined ? <option value={-1}>{none}</option> : mapping[key] < 0 && <option value={-1}>Choose…</option>}
+        {none !== undefined ? <option value={-1}>{none}</option> : mapping[key] < 0 && <option value={-1}>{t('Choose…')}</option>}
         {columns.map((c) => (
           <option key={c.value} value={c.value}>
             {c.label}
@@ -345,17 +342,17 @@ function Mapping({
 
   return (
     <div className="space-y-3">
-      <Row title="First row is column names">
-        <Toggle checked={mapping.hasHeader} onChange={(v) => set({ hasHeader: v })} label="First row is column names" />
+      <Row title={t('First row is column names')}>
+        <Toggle checked={mapping.hasHeader} onChange={(v) => set({ hasHeader: v })} label={t('First row is column names')} />
       </Row>
       <div className="grid gap-3 sm:grid-cols-2">
-        {select('Date', 'date')}
-        {select('Description', 'description', 'None')}
-        {select(mapping.moneyIn >= 0 ? 'Money out' : 'Amount', 'amount')}
-        {select('Money in (if it’s a separate column)', 'moneyIn', 'Same column as the amount')}
-        {select('Currency', 'currency', 'None (one currency)')}
+        {select(t('Date'), 'date')}
+        {select(t('Description'), 'description', t('None'))}
+        {select(mapping.moneyIn >= 0 ? t('Money out') : t('Amount'), 'amount')}
+        {select(t('Money in (if it’s a separate column)'), 'moneyIn', t('Same column as the amount'))}
+        {select(t('Currency'), 'currency', t('None (one currency)'))}
         {mapping.currency < 0 && (
-          <Field label="Statement currency">
+          <Field label={t('Statement currency')}>
             <select
               className="field"
               value={mapping.fixedCurrency ?? mainCurrency}
@@ -363,8 +360,7 @@ function Mapping({
             >
               {[...new Set([mainCurrency, ...currencyOptions(mapping.fixedCurrency)])].map((c) => (
                 <option key={c} value={c}>
-                  {c}
-                  {c === mainCurrency ? ' (main)' : ''}
+                  {c === mainCurrency ? t('{code} (main)', { code: c }) : c}
                 </option>
               ))}
             </select>
@@ -372,8 +368,8 @@ function Mapping({
         )}
       </div>
       {mapping.moneyIn < 0 && (
-        <Row title="Spending is negative" hint="On most statements money out shows as −12.50. Turn off if spending is positive.">
-          <Toggle checked={mapping.spendingNegative} onChange={(v) => set({ spendingNegative: v })} label="Spending is negative" />
+        <Row title={t('Spending is negative')} hint={t('On most statements money out shows as −12.50. Turn off if spending is positive.')}>
+          <Toggle checked={mapping.spendingNegative} onChange={(v) => set({ spendingNegative: v })} label={t('Spending is negative')} />
         </Row>
       )}
     </div>

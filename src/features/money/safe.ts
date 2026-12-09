@@ -1,4 +1,5 @@
-import { addDays, format, getDaysInMonth, lastDayOfMonth } from 'date-fns'
+import { addDays, getDaysInMonth, lastDayOfMonth } from 'date-fns'
+import { formatDateFns, t } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Expense, Subscription } from '../../types'
 import { advanceRenewal, budgetTone, monthBounds, monthOf, renewDayOf, type BudgetTone } from './calc'
@@ -135,10 +136,27 @@ export function safeToSpend(opts: {
   }
 }
 
-/** "At this pace: about £1,320 by 31 Dec, £320 over budget" (no full stop). */
-export function forecastLine(s: Pick<SafeToSpend, 'forecast' | 'budget'>, cur: string, now: Date): { text: string; tone: BudgetTone | 'plain' } {
-  const base = `At this pace: about ${formatMoney(s.forecast, cur, { whole: true })} by ${format(lastDayOfMonth(now), 'd MMM')}`
-  if (s.budget <= 0) return { text: base, tone: 'plain' }
+/**
+ * "At this pace: about £1,320 by 31 Dec, £320 over budget" (no full stop). `short` (for
+ * the hub): "heading for £1,320 by 31 Dec".
+ */
+export function forecastLine(
+  s: Pick<SafeToSpend, 'forecast' | 'budget'>,
+  cur: string,
+  now: Date,
+  short = false,
+): { text: string; tone: BudgetTone | 'plain' } {
+  const vars = { amount: formatMoney(s.forecast, cur, { whole: true }), date: formatDateFns(lastDayOfMonth(now), 'd MMM') }
+  if (s.budget <= 0) return { text: short ? t('heading for {amount} by {date}', vars) : t('At this pace: about {amount} by {date}', vars), tone: 'plain' }
   const diff = s.forecast - s.budget
-  return { text: diff > 0 ? `${base}, ${formatMoney(diff, cur, { whole: true })} over budget` : `${base}, within budget`, tone: budgetTone(s.forecast, s.budget) }
+  const over = { ...vars, over: formatMoney(diff, cur, { whole: true }) }
+  const text =
+    diff > 0
+      ? short
+        ? t('heading for {amount} by {date}, {over} over budget', over)
+        : t('At this pace: about {amount} by {date}, {over} over budget', over)
+      : short
+        ? t('heading for {amount} by {date}, within budget', vars)
+        : t('At this pace: about {amount} by {date}, within budget', vars)
+  return { text, tone: budgetTone(s.forecast, s.budget) }
 }

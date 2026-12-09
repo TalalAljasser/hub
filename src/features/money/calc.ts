@@ -1,4 +1,5 @@
 import { addDays, addMonths, addYears, differenceInCalendarDays, format, getDaysInMonth } from 'date-fns'
+import { formatDateFns, msg, t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Cycle, Expense, Subscription } from '../../types'
 import { round } from './format'
@@ -22,7 +23,12 @@ export function shiftMonth(month: string, delta: number): string {
 
 /** "December 2026" */
 export function monthLabel(month: string): string {
-  return format(fromKey(`${month}-01`), 'MMMM yyyy')
+  return formatDateFns(fromKey(`${month}-01`), 'MMMM yyyy')
+}
+
+/** "December" */
+export function monthName(month: string): string {
+  return formatDateFns(fromKey(`${month}-01`), 'MMMM')
 }
 
 /* ---------- Spending ---------- */
@@ -166,8 +172,10 @@ export function budgetStatus(spent: number, budget: number, month: string, now: 
 
 /* ---------- Subscriptions ---------- */
 
-export const CYCLE_LABELS: Record<Cycle, string> = { weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly' }
-export const CYCLE_UNIT: Record<Cycle, string> = { weekly: 'week', monthly: 'month', yearly: 'year' }
+/** Shown with t(). */
+export const CYCLE_LABELS: Record<Cycle, string> = { weekly: msg('Weekly'), monthly: msg('Monthly'), yearly: msg('Yearly') }
+/** "£4.99 / month": shown with t(…, { amount }). */
+export const CYCLE_PRICE: Record<Cycle, string> = { weekly: msg('{amount} / week'), monthly: msg('{amount} / month'), yearly: msg('{amount} / year') }
 
 /** What a subscription costs per month (weekly × 52 / 12, yearly / 12). */
 export function monthlyCost(s: Pick<Subscription, 'amount' | 'cycle'>): number {
@@ -295,8 +303,8 @@ export function daysUntil(date: string, today: string): number {
 
 /** "today", "tomorrow", "in 3 days", "yesterday", "3 days ago" */
 export function inDays(n: number): string {
-  if (n === 0) return 'today'
-  if (n === 1) return 'tomorrow'
-  if (n === -1) return 'yesterday'
-  return n > 0 ? `in ${n} days` : `${-n} days ago`
+  if (n === 0) return t('today')
+  if (n === 1) return t('tomorrow')
+  if (n === -1) return t('yesterday')
+  return n > 0 ? tn(n, 'in {n} day', 'in {n} days') : tn(-n, '{n} day ago', '{n} days ago')
 }

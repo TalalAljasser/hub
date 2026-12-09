@@ -3,13 +3,14 @@ import { Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db } from '../../db'
 import { Button, Field, Segmented, Sheet, Toggle } from '../../components/ui'
+import { t, tn } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { MoneyPrefs } from '../../lib/prefs'
 import { useProfile } from '../../lib/profile'
 import type { Expense } from '../../types'
 import { learnCategory } from './aiCategories'
 import { AMOUNT_MISSING } from './applepay'
-import { INCOME, OTHER, findCategory } from './categories'
+import { INCOME, OTHER, categoryLabel, findCategory } from './categories'
 import { parseAmount } from './csv'
 import { currencyOptions, formatExpense, formatMoney, round } from './format'
 import { convert, useRates } from './fx'
@@ -95,29 +96,29 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
 
   async function remove() {
     onClose()
-    await removeExpenses(expense.id, expense.note ? `Deleted “${expense.note}”` : 'Expense deleted')
+    await removeExpenses(expense.id, expense.note ? t('Deleted “{name}”', { name: expense.note }) : t('Expense deleted'))
   }
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title={isNew ? 'Add expense' : 'Edit expense'}
+      title={isNew ? t('Add expense') : t('Edit expense')}
       footer={
         <>
           {isNew ? (
             <span />
           ) : (
             <Button variant="danger" onClick={remove}>
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           )}
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button variant="primary" onClick={save} disabled={!valid}>
-              Save
+              {t('Save')}
             </Button>
           </div>
         </>
@@ -138,12 +139,12 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
             if (k === 'out' && category === INCOME) setCategory(findCategory(OTHER, prefs.categories) ?? prefs.categories[0] ?? OTHER)
           }}
           options={[
-            { value: 'out', label: 'Spent' },
-            { value: 'in', label: 'Money in' },
+            { value: 'out', label: t('Spent') },
+            { value: 'in', label: t('Money in') },
           ]}
         />
         <div className="grid grid-cols-[1fr_auto] gap-3">
-          <Field label="Amount">
+          <Field label={t('Amount')}>
             <input
               className="field text-base font-semibold tabular-nums"
               value={amountText}
@@ -153,7 +154,7 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
               autoFocus={isNew}
             />
           </Field>
-          <Field label="Currency">
+          <Field label={t('Currency')}>
             <select className="field" value={currency} onChange={(e) => setCurrency(e.target.value)}>
               {currencyOptions(currency).concat(second && !currencyOptions(currency).includes(second) ? [second] : []).map((c) => (
                 <option key={c} value={c}>
@@ -167,30 +168,34 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
           <label className="-mt-1 flex items-start gap-2.5 text-sm">
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-accent-600" checked={convertIt} onChange={(e) => setConvertIt(e.target.checked)} />
             <span>
-              Save as {formatMoney(converted, prefs.currency)} so it counts in your totals
-              <span className="block text-xs text-slate-500 dark:text-slate-400">At the {rates?.date ?? 'latest'} rate. Off: kept in {currency}, shown separately.</span>
+              {t('Save as {amount} so it counts in your totals', { amount: formatMoney(converted, prefs.currency) })}
+              <span className="block text-xs text-slate-500 dark:text-slate-400">
+                {rates
+                  ? t('At the {date} rate. Off: kept in {code}, shown separately.', { date: rates.date, code: currency })
+                  : t('At the latest rate. Off: kept in {code}, shown separately.', { code: currency })}
+              </span>
             </span>
           </label>
         )}
         {expense.originalCurrency && expense.originalAmount !== undefined && !amountChanged && (
           <p className="-mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Typed as {formatExpense(expense.originalAmount, expense.originalCurrency)}, saved in {expense.currency}.
+            {t('Typed as {amount}, saved in {code}.', { amount: formatExpense(expense.originalAmount, expense.originalCurrency), code: expense.currency })}
           </p>
         )}
-        <Field label="Note">
-          <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Coffee with Alex" />
+        <Field label={t('Note')}>
+          <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('e.g. Coffee with Alex')} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Category">
+          <Field label={t('Category')}>
             <select className="field" value={category} onChange={(e) => setCategory(e.target.value)}>
               {categories.map((c) => (
                 <option key={c} value={c}>
-                  {c}
+                  {categoryLabel(c)}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="Date">
+          <Field label={t('Date')}>
             <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
         </div>
@@ -203,19 +208,22 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
               onChange={(e) => setApplyAll(e.target.checked)}
             />
             <span>
-              Also file the {similar.length} other “{expense.note}” {similar.length === 1 ? 'expense' : 'expenses'} under {category}
+              {tn(similar.length, 'Also file the {n} other “{note}” expense under {category}', 'Also file the {n} other “{note}” expenses under {category}', {
+                note: expense.note ?? '',
+                category: categoryLabel(category),
+              })}
             </span>
           </label>
         )}
         <div className="flex items-center justify-between gap-4 rounded-lg bg-slate-50 p-3 dark:bg-slate-800/50">
           <div className="min-w-0">
-            <p className="text-sm font-medium">Count in totals</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Turn off for transfers between your own accounts, refunds you’re owed, etc.</p>
+            <p className="text-sm font-medium">{t('Count in totals')}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('Turn off for transfers between your own accounts, refunds you’re owed, etc.')}</p>
           </div>
-          <Toggle label="Count in totals" checked={counted} onChange={setCounted} />
+          <Toggle label={t('Count in totals')} checked={counted} onChange={setCounted} />
         </div>
         {expense.source === 'import' && (
-          <p className="text-xs text-slate-400 dark:text-slate-500">{expense.via ? `From your ${expense.via} account.` : 'Imported from a bank statement.'}</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">{expense.via ? t('From your {account} account.', { account: expense.via }) : t('Imported from a bank statement.')}</p>
         )}
         <button type="submit" hidden />
       </form>

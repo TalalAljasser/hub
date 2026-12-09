@@ -1,5 +1,6 @@
 import { ShieldCheck } from 'lucide-react'
 import { cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { useNow } from '../../lib/hooks'
 import { haptic } from '../../lib/haptics'
 import { formatMoney } from './format'
@@ -20,13 +21,13 @@ export function SafeToSpend({ now: given, onOpen, className }: { now?: Date; onO
   const { safe: s, prefs } = data
   const cur = prefs.currency
   const over = s.budget > 0 && s.today < 0
-  const f = forecastLine(s, cur, now)
+  const f = forecastLine(s, cur, now, true)
 
   const body = (
     <>
       <span className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
         <ShieldCheck size={13} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
-        {s.budget > 0 ? 'Safe to spend today' : 'This month'}
+        {s.budget > 0 ? t('Safe to spend today') : t('This month')}
       </span>
       {s.budget > 0 ? (
         <>
@@ -35,16 +36,16 @@ export function SafeToSpend({ now: given, onOpen, className }: { now?: Date; onO
           </span>
           <span className={cx('block truncate text-xs', s.left < 0 ? TONE_TEXT.over : 'text-slate-500 dark:text-slate-400')}>
             {over
-              ? `${formatMoney(-s.today, cur)} over today’s share`
+              ? t('{amount} over today’s share', { amount: formatMoney(-s.today, cur) })
               : s.left < 0
-                ? `${formatMoney(-s.left, cur, { whole: true })} over this month`
-                : `${formatMoney(s.left, cur, { whole: true })} left this month`}
+                ? t('{amount} over this month', { amount: formatMoney(-s.left, cur, { whole: true }) })
+                : t('{amount} left this month', { amount: formatMoney(s.left, cur, { whole: true }) })}
           </span>
         </>
       ) : (
         <>
           <span className="block text-xl leading-tight font-bold tabular-nums">{formatMoney(s.spent, cur, { whole: true })}</span>
-          <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{f.text.replace('At this pace: about', 'heading for')}</span>
+          <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{f.text}</span>
         </>
       )}
     </>
@@ -58,7 +59,7 @@ export function SafeToSpend({ now: given, onOpen, className }: { now?: Date; onO
         haptic()
         onOpen()
       }}
-      className={cx('block min-w-0 text-left', className)}
+      className={cx('block min-w-0 text-start', className)}
     >
       {body}
     </button>

@@ -1,9 +1,10 @@
 import { useObservable } from 'dexie-react-hooks'
-import { formatDistanceStrict } from 'date-fns'
 import { Check, Copy, CreditCard, Loader2, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Card } from '../../components/ui'
 import { db } from '../../db'
+import { LOCALE, t, tn } from '../../i18n'
+import { tx } from '../../i18n/react'
 import { createPayLink, DEFAULT_APPLE_PAY, PAY_LINK_KEY, pullPayments, removePayLink, type ApplePayPrefs } from '../../lib/applepay'
 import { useNow, useOnline, useSetting } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
@@ -15,6 +16,28 @@ import { ServerGated } from '../profile/ServerNote'
 function errText(e: unknown): string {
   noteServerError(e)
   return serverErrorMessage(e)
+}
+
+/**
+ * "5 minutes ago", "in 2 hours": a time from now in the app's language, picking the unit
+ * the way date-fns' formatDistanceStrict does.
+ */
+function ago(at: number, now: number): string {
+  const ms = at - now
+  const sign = ms > 0 ? 1 : -1
+  const mins = Math.abs(ms) / 60_000
+  const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'always' })
+  const MONTH = 30 * 1440
+  const YEAR = 365 * 1440
+  if (mins < 1) return rtf.format(sign * Math.round(Math.abs(ms) / 1000), 'second')
+  if (mins < 60) return rtf.format(sign * Math.round(mins), 'minute')
+  if (mins < 1440) return rtf.format(sign * Math.round(mins / 60), 'hour')
+  if (mins < MONTH) return rtf.format(sign * Math.round(mins / 1440), 'day')
+  if (mins < YEAR) {
+    const months = Math.round(mins / MONTH)
+    return months === 12 ? rtf.format(sign, 'year') : rtf.format(sign * months, 'month')
+  }
+  return rtf.format(sign * Math.round(mins / YEAR), 'year')
 }
 
 /** Apple Pay auto-log, when this account may use the Hub server. */
@@ -36,14 +59,14 @@ function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState<{ text: string; added: boolean } | null>(null)
 
   if (!PUSH_CONFIGURED) return null
 
   async function run(fn: () => Promise<void>) {
     setBusy(true)
     setErr('')
-    setNote('')
+    setNote(null)
     try {
       await fn()
     } catch (e) {
@@ -60,14 +83,14 @@ function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
     })
   const off = () =>
     run(async () => {
-      if (!confirm('Turn off Apple Pay auto-log? The iPhone automation stops working. Payments already in Money stay.')) return
+      if (!confirm(t('Turn off Apple Pay auto-log? The iPhone automation stops working. Payments already in Money stay.'))) return
       await removePayLink()
       await setSaved({ url: undefined })
     })
   const check = () =>
     run(async () => {
       const n = await pullPayments()
-      setNote(n ? `${n} new ${n === 1 ? 'payment' : 'payments'} added.` : 'Nothing new yet.')
+      setNote({ text: n ? tn(n, '{n} new payment added.', '{n} new payments added.') : t('Nothing new yet.'), added: n > 0 })
     })
   async function copy() {
     if (!saved.url) return
@@ -77,81 +100,92 @@ function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
   }
 
   return (
-    <Card title="Apple Pay auto-log" icon={<CreditCard size={16} className="text-accent-500" />}>
+    <Card title={t('Apple Pay auto-log')} icon={<CreditCard size={16} className="text-accent-500" />}>
       <div className="space-y-3 text-sm">
         <p className="text-slate-500 dark:text-slate-400">
-          Every Apple Pay tap (any card in Wallet) shows up here by itself: the shop, the amount and the card. Online payments and
-          transfers don’t, so import a statement for those now and then.
+          {t(
+            'Every Apple Pay tap (any card in Wallet) shows up here by itself: the shop, the amount and the card. Online payments and transfers don’t, so import a statement for those now and then.',
+          )}
         </p>
 
         {!user?.isLoggedIn ? (
-          <p className="text-slate-500 dark:text-slate-400">Sign in to sync first (Settings → Sync & account).</p>
+          <p className="text-slate-500 dark:text-slate-400">{t('Sign in to sync first (Settings → Sync & account).')}</p>
         ) : !prefs.on || !saved.url ? (
           <>
             {prefs.on && !saved.url && (
               <p className="text-slate-500 dark:text-slate-400">
-                It’s set up from another device{prefs.lastAt ? ` (last payment ${formatDistanceStrict(prefs.lastAt, now, { addSuffix: true })})` : ''}. To set it up
-                again here, make a new link (the old one stops working).
+                {prefs.lastAt
+                  ? t('It’s set up from another device (last payment {when}). To set it up again here, make a new link (the old one stops working).', {
+                      when: ago(prefs.lastAt, now),
+                    })
+                  : t('It’s set up from another device. To set it up again here, make a new link (the old one stops working).')}
               </p>
             )}
             <Button variant="primary" disabled={busy || !online} onClick={() => void make()}>
-              {busy ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />} {prefs.on ? 'Make a new link' : 'Set up on this iPhone'}
+              {busy ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />} {prefs.on ? t('Make a new link') : t('Set up on this iPhone')}
             </Button>
           </>
         ) : (
           <>
-            <ol className="list-decimal space-y-2 pl-5 text-slate-600 dark:text-slate-300">
+            <ol className="list-decimal space-y-2 ps-5 text-slate-600 dark:text-slate-300">
               <li>
-                <button onClick={() => void copy()} className="inline-flex items-center gap-1 font-semibold text-accent-700 dark:text-accent-300">
-                  {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy your link'}
-                </button>{' '}
-                (keep it private).
+                {tx('{copy} (keep it private).', {
+                  copy: (
+                    <button onClick={() => void copy()} className="inline-flex items-center gap-1 font-semibold text-accent-700 dark:text-accent-300">
+                      {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t('Copied') : t('Copy your link')}
+                    </button>
+                  ),
+                })}
               </li>
               <li>
-                Open <b>Shortcuts</b> → <b>Automation</b> → <b>+</b> → <b>Transaction</b>. Pick your cards, choose <b>Run Immediately</b>, tap{' '}
-                <b>Next</b>.
+                {tx('Open {shortcuts} → {automation} → {plus} → {transaction}. Pick your cards, choose {run}, tap {next}.', {
+                  shortcuts: <b>{t('Shortcuts')}</b>,
+                  automation: <b>{t('Automation')}</b>,
+                  plus: <b>+</b>,
+                  transaction: <b>{t('Transaction')}</b>,
+                  run: <b>{t('Run Immediately')}</b>,
+                  next: <b>{t('Next')}</b>,
+                })}
               </li>
               <li>
-                Tap <b>New Blank Automation</b>, add <b>Get Contents of URL</b> and paste the link.
+                {tx('Tap {blank}, add {get} and paste the link.', {
+                  blank: <b>{t('New Blank Automation')}</b>,
+                  get: <b>{t('Get Contents of URL')}</b>,
+                })}
               </li>
               <li>
-                Tap the arrow next to it: Method <b>POST</b>, Request Body <b>JSON</b>. Add three <b>Text</b> fields:
+                {tx('Tap the arrow next to it: Method {post}, Request Body {json}. Add three {text} fields:', {
+                  post: <b>POST</b>,
+                  json: <b>JSON</b>,
+                  text: <b>{t('Text')}</b>,
+                })}
                 <ul className="mt-1 space-y-0.5 text-xs">
-                  <li>
-                    <b>merchant</b> → Shortcut Input → <b>Merchant</b>
-                  </li>
-                  <li>
-                    <b>amount</b> → Shortcut Input → <b>Amount</b>
-                  </li>
-                  <li>
-                    <b>card</b> → Shortcut Input → <b>Card</b>
-                  </li>
+                  <li>{tx('{key} → Shortcut Input → {field}', { key: <b>merchant</b>, field: <b>{t('Merchant')}</b> })}</li>
+                  <li>{tx('{key} → Shortcut Input → {field}', { key: <b>amount</b>, field: <b>{t('Amount')}</b> })}</li>
+                  <li>{tx('{key} → Shortcut Input → {field}', { key: <b>card</b>, field: <b>{t('Card')}</b> })}</li>
                   <li className="text-slate-500 dark:text-slate-400">
-                    Optional fourth: <b>type</b> → Shortcut Input → <b>Type</b> (if your Shortcuts offers it), so refunds are spotted
+                    {tx('Optional fourth: {key} → Shortcut Input → {field} (if your Shortcuts offers it), so refunds are spotted', {
+                      key: <b>type</b>,
+                      field: <b>{t('Type')}</b>,
+                    })}
                   </li>
                 </ul>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  An amount with a minus sign (or a refund) is logged as money in, not spending.
+                  {t('An amount with a minus sign (or a refund) is logged as money in, not spending.')}
                 </p>
               </li>
-              <li>
-                Tap <b>Done</b>. Pay with Apple Pay and it lands in Spending.
-              </li>
+              <li>{tx('Tap {done}. Pay with Apple Pay and it lands in Spending.', { done: <b>{t('Done')}</b> })}</li>
             </ol>
-            {prefs.lastAt && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Last payment logged {formatDistanceStrict(prefs.lastAt, now, { addSuffix: true })}.
-              </p>
-            )}
+            {prefs.lastAt && <p className="text-xs text-slate-500 dark:text-slate-400">{t('Last payment logged {when}.', { when: ago(prefs.lastAt, now) })}</p>}
             <div className="flex flex-wrap gap-2">
               <Button size="sm" disabled={busy || !online} onClick={() => void check()}>
-                {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Check now
+                {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {t('Check now')}
               </Button>
               <Button size="sm" variant="ghost" disabled={busy || !online} onClick={() => void make()}>
-                New link
+                {t('New link')}
               </Button>
               <Button size="sm" variant="danger" disabled={busy || !online} onClick={() => void off()}>
-                Turn off
+                {t('Turn off')}
               </Button>
             </div>
           </>
@@ -159,10 +193,10 @@ function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
 
         {note && (
           <p className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
-            <Check size={14} /> {note}
-            {note.includes('added') && (
+            <Check size={14} /> {note.text}
+            {note.added && (
               <Button size="sm" variant="ghost" onClick={onSeeSpending}>
-                See them
+                {t('See them')}
               </Button>
             )}
           </p>

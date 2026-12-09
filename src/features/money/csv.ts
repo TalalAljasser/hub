@@ -1,5 +1,7 @@
 import { privateId } from '../../lib/privateId'
 import type { Expense } from '../../types'
+import { msg } from '../../i18n'
+import { currencyOf } from './applepay'
 import { guessCategory } from './categories'
 import { isCurrencyCode, round } from './format'
 import { normalizeDigits } from './parse'
@@ -244,9 +246,10 @@ export function isInternalRevolut(type: string, product: string, description: st
   return p === 'savings' || p === 'deposit'
 }
 
-export const SKIP_NOT_COMPLETED = 'Pending, declined or reverted'
-export const SKIP_INTERNAL = 'Top-ups, exchanges and moves between your pockets'
-export const SKIP_UNREADABLE = 'No readable date or amount'
+/** Why rows were skipped (shown with t()). */
+export const SKIP_NOT_COMPLETED = msg('Pending, declined or reverted')
+export const SKIP_INTERNAL = msg('Top-ups, exchanges and moves between your pockets')
+export const SKIP_UNREADABLE = msg('No readable date or amount')
 
 /**
  * Revolut rows: date = Completed Date (or Started Date), note = Description,
@@ -325,14 +328,12 @@ export interface ColumnMapping {
   spendingNegative: boolean
 }
 
-/** The currency an amount is written in ("£2.80", "GBP 12.50", "12,50 €"), if it shows one. */
+/** The currency an amount is written in ("£2.80", "GBP 12.50", "12,50 €", "C$4"), if it shows one. */
 export function currencyOfAmount(raw: string): string | undefined {
   const code = /(?:^|[^A-Z])([A-Z]{3})(?:$|[^A-Z])/.exec(raw.toUpperCase())?.[1]
   if (code && isCurrencyCode(code)) return code
-  if (raw.includes('£')) return 'GBP'
-  if (raw.includes('€')) return 'EUR'
-  if (raw.includes('$')) return 'USD'
-  return undefined
+  // Otherwise its sign, read as Apple Pay amounts are (codes it doesn't know are left out first).
+  return currencyOf(raw.replace(/[A-Za-z]{3,}/g, ' '), '') || undefined
 }
 
 /** Columns some banks put before the table (account name, balance…): far narrower than the rows after them. */

@@ -1,3 +1,4 @@
+import { msg } from '../../i18n'
 import type { Expense } from '../../types'
 import { guessCategory } from './categories'
 import { SKIP_INTERNAL, dayNumber, isInternalRevolut, stableHash, type ImportRow } from './csv'
@@ -18,8 +19,9 @@ export interface BankTx {
   mcc?: string
 }
 
-export const SKIP_PENDING = 'Still pending'
-export const SKIP_DUPLICATE = 'Already in Hub from a statement or typed in'
+/** Why transactions were skipped (shown with t()). */
+export const SKIP_PENDING = msg('Still pending')
+export const SKIP_DUPLICATE = msg('Already in Hub from a statement or typed in')
 
 /** Same transaction → same id, every sync. */
 export function bankId(tx: Pick<BankTx, 'account' | 'id'>): string {
