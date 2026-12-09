@@ -14,6 +14,8 @@ import { DEFAULT_SLEEP_PREFS, SLEEP_PREFS_ID, sleepNeed, windDownMode, windDownR
 addReminderSource({
   name: 'wind-down',
   tables: ['prefs'],
+  // Fajr from this device's prayer location, sleep need from its Whoop cache.
+  perDevice: true,
   async build(now, days) {
     const [reminders, sleep, profile] = await Promise.all([
       getPref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS),

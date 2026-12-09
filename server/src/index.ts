@@ -300,7 +300,13 @@ async function authDevice(req: Request, env: Env): Promise<{ device: Device; use
 
 /** Sends everything due in the minute up to `now` (cron runs once a minute): each user's reminders to their own devices. */
 export async function sendDue(env: Env, now: number): Promise<{ sent: number; failed: number }> {
-  const results = await Promise.all((await cronUsers(env)).map((user) => sendDueFor(user, now)))
+  // One user's trouble (a broken record, a KV hiccup) mustn't stop everyone else's reminders.
+  const settled = await Promise.allSettled((await cronUsers(env)).map((user) => sendDueFor(user, now)))
+  const results = settled.flatMap((r) => {
+    if (r.status === 'fulfilled') return [r.value]
+    console.warn('cron: a user’s reminders failed', r.reason)
+    return []
+  })
   const sent = results.reduce((n, r) => n + r.sent, 0)
   const failed = results.reduce((n, r) => n + r.failed, 0)
   if (sent || failed) console.log('cron', { sent, failed })

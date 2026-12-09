@@ -14,6 +14,12 @@ export interface ReminderSource {
   tables: string[]
   /** Reminders from `now` for `days` days. Keep `tag` unique per reminder (e.g. 'leave:<eventId>:<date>'). */
   build: (now: Date, days: number) => Promise<Reminder[]>
+  /**
+   * Built from this device's own settings or caches (its location, forecast, Whoop): sent
+   * to this device only, like prayer times. Otherwise the shared list would change with
+   * whichever device saved it last.
+   */
+  perDevice?: boolean
 }
 
 const sources: ReminderSource[] = []
@@ -28,10 +34,13 @@ export function reminderSources(): readonly ReminderSource[] {
   return sources
 }
 
-/** Every source's reminders; one that fails is skipped (and logged), not fatal. */
-export async function extraReminders(now: Date, days: number): Promise<Reminder[]> {
+/**
+ * Every source's reminders (the shared ones, or with `perDevice` this device's own); one
+ * that fails is skipped (and logged), not fatal.
+ */
+export async function extraReminders(now: Date, days: number, perDevice = false): Promise<Reminder[]> {
   const lists = await Promise.all(
-    sources.map((s) =>
+    sources.filter((s) => !!s.perDevice === perDevice).map((s) =>
       s.build(now, days).catch((e: unknown) => {
         console.warn(`Reminders (${s.name}):`, e)
         return [] as Reminder[]

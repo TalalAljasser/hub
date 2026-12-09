@@ -368,12 +368,15 @@ export async function uploadReminders(force = false): Promise<void> {
   }
 
   if (st.on) {
-    const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+    // This device's own reminders: prayer times, and those built from its own settings
+    // (rain from its location, wind-down from its prayer times).
+    const [prayer, own] = await Promise.all([getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER), extraReminders(now, REMINDER_DAYS, true)])
     // Prayer times only while faith features are on (Settings → What's in Hub).
     const want = st.prayers && hasLocation(prayer) && (await getProfile()).faith !== 'none'
-    const prayerHash = fingerprint([day, want, prayer])
-    if (force || prayerHash !== st.prayerHash || (want && stale(st.prayerAt))) {
-      await deviceApi(st, '/devices/:id', 'PUT', { prayers: want ? buildPrayerSchedule(prayer) : null })
+    const prayerHash = fingerprint([day, want, prayer, own])
+    if (force || prayerHash !== st.prayerHash || ((want || own.length > 0) && stale(st.prayerAt))) {
+      const items = [...(want ? buildPrayerSchedule(prayer) : []), ...own].sort((a, b) => a.at - b.at)
+      await deviceApi(st, '/devices/:id', 'PUT', { prayers: items.length ? items : null })
       await save({ prayerHash, prayerAt: Date.now() })
     }
   }

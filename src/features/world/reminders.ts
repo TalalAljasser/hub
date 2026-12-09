@@ -8,6 +8,8 @@ import { rainReminders } from './rain'
 addReminderSource({
   name: 'rain',
   tables: ['prefs'],
+  // This device's location and forecast.
+  perDevice: true,
   build: async (now) => {
     const alerts = await getLifeAlerts()
     if (!alerts.rain) return []
