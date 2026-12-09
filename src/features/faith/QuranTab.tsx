@@ -124,8 +124,8 @@ function ReadView({ saved, onOpen }: { saved: Set<number>; onOpen: (surah: numbe
                 const remove = { label: t('Remove'), icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: () => removeMark(b.surah, b.ayah) }
                 return (
                   <li key={`${b.surah}:${b.ayah}`}>
-                    {/* Removing swipes toward the line's start: left, or right in Arabic. */}
-                    <SwipeRow {...(isRtl ? { right: remove } : { left: remove })} className="bg-white dark:bg-slate-900">
+                    {/* Removing swipes toward the line's start: left, or right in Arabic (SwipeRow mirrors itself). */}
+                    <SwipeRow left={remove} className="bg-white dark:bg-slate-900">
                       <button type="button" onClick={() => onOpen(b.surah, b.ayah)} className="flex w-full items-center gap-3 px-4 py-2.5 text-start">
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">
