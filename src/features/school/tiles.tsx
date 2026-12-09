@@ -1,9 +1,10 @@
-import { format, startOfDay } from 'date-fns'
+import { startOfDay } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Play, Timer } from 'lucide-react'
 import { db } from '../../db'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
+import { formatDateFns, t } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
 import { eventsOn, formatTime, fromKey, toKey } from '../../lib/dates'
 import type { Exam } from '../../types'
@@ -37,7 +38,7 @@ export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
   const examSoon = !!next && EXAM_SOON.includes(examCountdown(next, now).urgency)
   const meta =
     studied > 0 && !busy ? (
-      <span title={`${formatMinutes(studied)} studied today`} className="flex items-center gap-0.5">
+      <span title={t('{time} studied today', { time: formatMinutes(studied) })} className="flex items-center gap-0.5">
         <Timer size={12} /> {formatMinutes(studied)}
       </span>
     ) : undefined
@@ -47,7 +48,7 @@ export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
       <Square section="school" go={go} params={{ tab: 'study' }} size={size} meta={meta}>
         <p className="text-[22px] leading-tight font-bold tabular-nums md:text-2xl">{formatCountdown(remainingMs)}</p>
         <p className="truncate text-sm text-slate-500 dark:text-slate-400">
-          {status === 'paused' ? 'Paused' : 'left'}
+          {status === 'paused' ? t('Paused') : t('left')}
           {course ? ` · ${course.name}` : ''}
         </p>
         <div className="mt-auto h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -78,14 +79,14 @@ export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
               .map((x) => (
                 <li key={x.id} className="flex justify-between gap-2 text-slate-500 dark:text-slate-400">
                   <span className="truncate">{x.title}</span>
-                  <span className="shrink-0 tabular-nums">{format(fromKey(x.date), 'd MMM')}</span>
+                  <span className="shrink-0 tabular-nums">{formatDateFns(fromKey(x.date), 'd MMM')}</span>
                 </li>
               ))}
           </ul>
         )}
         <p className={cx('mt-auto text-sm font-semibold', URGENCY_TEXT[when.urgency])}>{cap(when.label)}</p>
         <p className="truncate text-xs text-slate-400 dark:text-slate-500">
-          {format(fromKey(next.date), 'EEE d MMM')}
+          {formatDateFns(fromKey(next.date), 'EEE d MMM')}
           {next.time && when.urgency !== 'now' ? ` · ${formatTime(next.time)}` : ''}
         </p>
       </Square>
@@ -96,7 +97,7 @@ export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
   return (
     <Square section="school" go={go} params={{ tab: classesToday ? 'timetable' : 'study' }} size={size}>
       <p className="text-[22px] leading-tight font-bold tabular-nums md:text-2xl">{formatMinutes(studied)}</p>
-      <p className="text-sm text-slate-500 dark:text-slate-400">focused today</p>
+      <p className="text-sm text-slate-500 dark:text-slate-400">{t('focused today')}</p>
       <div className="mt-auto">
         <button
           type="button"
@@ -106,7 +107,7 @@ export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
           }}
           className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
         >
-          <Play size={12} fill="currentColor" /> Start 25 min
+          <Play size={12} fill="currentColor" /> {t('Start {m} min', { m: 25 })}
         </button>
       </div>
     </Square>

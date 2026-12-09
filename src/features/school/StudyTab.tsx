@@ -1,9 +1,11 @@
-import { format } from 'date-fns'
 import { BellOff, Flame, Pause, Play, Square, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { SwipeRow } from '../../components/SwipeRow'
 import { removeWithUndo } from '../../components/Toast'
 import { Button, Card, Field, IconButton, Segmented, cx } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { formatDateFns, formatNumber, t, tn } from '../../i18n'
+import { tx } from '../../i18n/react'
 import { DOT, asColor } from '../../lib/colors'
 import { formatClock, fromKey, relativeDay, toKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -73,7 +75,7 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
               {formatCountdown(busy ? remainingMs : valid ? minutes * 60_000 : 0)}
             </span>
             <span className="mt-1 max-w-[70%] truncate text-sm text-slate-500 dark:text-slate-400">
-              {status === 'paused' ? 'Paused' : busy ? (shownCourse?.name ?? 'Focus') : 'Ready when you are'}
+              {status === 'paused' ? t('Paused') : busy ? (shownCourse?.name ?? t('Focus')) : t('Ready when you are')}
             </span>
           </div>
         </div>
@@ -81,27 +83,27 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
         {busy ? (
           <>
             <p className="mt-2 text-center text-sm text-slate-500 dark:text-slate-400">
-              {shownCourse ? shownCourse.name : 'Focus session'} · {formatMinutes(timer.durationMs / 60_000)}
-              {elapsedMs >= 60_000 && ` · ${formatMinutes(Math.floor(elapsedMs / 60_000))} done`}
+              {shownCourse ? shownCourse.name : t('Focus session')} · {formatMinutes(timer.durationMs / 60_000)}
+              {elapsedMs >= 60_000 && ` · ${t('{time} done', { time: formatMinutes(Math.floor(elapsedMs / 60_000)) })}`}
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {status === 'paused' ? (
                 <Button variant="primary" onClick={() => void resumeStudy(shownCourse?.name)}>
-                  <Play size={16} /> Resume
+                  <Play size={16} /> {t('Resume')}
                 </Button>
               ) : (
                 <Button variant="primary" onClick={() => void pauseStudy()}>
-                  <Pause size={16} /> Pause
+                  <Pause size={16} /> {t('Pause')}
                 </Button>
               )}
               <Button
                 onClick={() => {
-                  if (elapsedMs < 60_000 || confirm(`Stop now and save ${formatMinutes(Math.round(elapsedMs / 60_000))} of focus?`)) {
+                  if (elapsedMs < 60_000 || confirm(t('Stop now and save {time} of focus?', { time: formatMinutes(Math.round(elapsedMs / 60_000)) }))) {
                     void finishStudy(timer.startedAt, true)
                   }
                 }}
               >
-                <Square size={14} /> Stop
+                <Square size={14} /> {t('Stop')}
               </Button>
             </div>
             {timer.notify === false && status === 'running' && (
@@ -109,14 +111,16 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                 <BellOff size={14} className="mt-0.5 shrink-0" />
                 {online ? (
                   <span>
-                    Turn on reminders in{' '}
-                    <button type="button" className="font-medium text-accent-600 underline-offset-2 hover:underline dark:text-accent-400" onClick={() => go('settings', { focus: 'reminders' })}>
-                      Settings
-                    </button>{' '}
-                    to get a notification when it ends.
+                    {tx('Turn on reminders in {settings} to get a notification when it ends.', {
+                      settings: (
+                        <button type="button" className="font-medium text-accent-600 underline-offset-2 hover:underline dark:text-accent-400" onClick={() => go('settings', { focus: 'reminders' })}>
+                          {t('Settings')}
+                        </button>
+                      ),
+                    })}
                   </span>
                 ) : (
-                  <span>You’re offline, so this session won’t send a notification. Keep Hub open to see when it ends.</span>
+                  <span>{t('You’re offline, so this session won’t send a notification. Keep {app} open to see when it ends.', { app: APP_NAME })}</span>
                 )}
               </p>
             )}
@@ -125,12 +129,12 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
           <div className="mt-4 space-y-3">
             {just && (
               <p className="rounded-lg bg-emerald-50 px-3 py-2 text-center text-sm font-medium text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300">
-                Nice work! {formatMinutes(just.minutes)} of focus saved.
+                {t('Nice work! {time} of focus saved.', { time: formatMinutes(just.minutes) })}
               </p>
             )}
-            <Field label="Course">
+            <Field label={t('Course')}>
               <select className="field" value={courseId} onChange={(e) => setCourseId(e.target.value)}>
-                <option value="">No course</option>
+                <option value="">{t('No course')}</option>
                 {active.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -139,15 +143,15 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
               </select>
             </Field>
             <div>
-              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Length</span>
+              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Length')}</span>
               <div className="flex flex-wrap items-center gap-2">
                 <Segmented
                   value={length}
                   onChange={setLength}
                   options={[
-                    { value: '25', label: '25 min' },
-                    { value: '50', label: '50 min' },
-                    { value: 'custom', label: 'Custom' },
+                    { value: '25', label: t('{m} min', { m: 25 }) },
+                    { value: '50', label: t('{m} min', { m: 50 }) },
+                    { value: 'custom', label: t('Custom') },
                   ]}
                 />
                 {length === 'custom' && (
@@ -157,9 +161,9 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                       inputMode="numeric"
                       value={custom}
                       onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, ''))}
-                      aria-label="Minutes"
+                      aria-label={t('Minutes')}
                     />
-                    min
+                    {t('min')}
                   </label>
                 )}
               </div>
@@ -173,22 +177,22 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                 void startStudy(minutes, byId.get(courseId))
               }}
             >
-              <Play size={16} /> Start
+              <Play size={16} /> {t('Start')}
             </Button>
           </div>
         )}
       </Card>
 
       <div className="space-y-4">
-        <Card title="Focus time">
+        <Card title={t('Focus time')}>
           <div className="grid grid-cols-3 gap-2">
-            <Stat label="Today" value={formatMinutes(stats.today)} />
-            <Stat label="This week" value={formatMinutes(stats.week)} />
+            <Stat label={t('Today')} value={formatMinutes(stats.today)} />
+            <Stat label={t('This week')} value={formatMinutes(stats.week)} />
             <Stat
-              label="Streak"
+              label={t('Streak')}
               value={
                 <span className="flex items-center gap-1">
-                  {streak.current}
+                  {formatNumber(streak.current)}
                   <Flame size={18} className={streak.current ? 'text-amber-500' : 'text-slate-300 dark:text-slate-600'} />
                 </span>
               }
@@ -196,10 +200,12 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
           </div>
           <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
             {streak.current === 0
-              ? 'Focus today to start a streak.'
+              ? t('Focus today to start a streak.')
               : streak.studiedToday
-                ? `${streak.current} ${streak.current === 1 ? 'day' : 'days'} in a row${streak.best > streak.current ? ` · best ${streak.best}` : ''}.`
-                : `${streak.current} ${streak.current === 1 ? 'day' : 'days'} in a row: focus today to keep it going.`}
+                ? streak.best > streak.current
+                  ? tn(streak.current, '{n} day in a row · best {best}.', '{n} days in a row · best {best}.', { best: streak.best })
+                  : tn(streak.current, '{n} day in a row.', '{n} days in a row.')
+                : tn(streak.current, '{n} day in a row: focus today to keep it going.', '{n} days in a row: focus today to keep it going.')}
           </p>
 
           {weeks.some((w) => w.minutes > 0) ? (
@@ -209,7 +215,7 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                 <ChartLegend ids={inChart} courses={byId} />
               </div>
               <h3 className="mt-4 mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
-                {selected === weeks.length - 1 ? 'This week' : `Week of ${format(fromKey(week.start), 'd MMM')}`} · {formatMinutes(week.minutes)}
+                {selected === weeks.length - 1 ? t('This week') : t('Week of {date}', { date: formatDateFns(fromKey(week.start), 'd MMM') })} · {formatMinutes(week.minutes)}
               </h3>
               {week.byCourse.length > 0 ? (
                 <ul className="space-y-2.5">
@@ -232,24 +238,24 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                   })}
                 </ul>
               ) : (
-                <p className="text-sm text-slate-500 dark:text-slate-400">No focus time that week.</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">{t('No focus time that week.')}</p>
               )}
             </>
           ) : (
-            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No focus sessions yet. Start one to see your time add up, week by week.</p>
+            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">{t('No focus sessions yet. Start one to see your time add up, week by week.')}</p>
           )}
         </Card>
 
         {recent.length > 0 && (
-          <Card title="Recent sessions">
+          <Card title={t('Recent sessions')}>
             <ul className="-mx-1 divide-y divide-slate-100 dark:divide-slate-800">
               {recent.map((s) => {
                 const c = s.courseId ? byId.get(s.courseId) : undefined
                 const d = new Date(s.start)
-                const remove = () => void removeWithUndo('studySessions', s.id, `${formatMinutes(s.minutes)} session deleted`)
+                const remove = () => void removeWithUndo('studySessions', s.id, t('{time} session deleted', { time: formatMinutes(s.minutes) }))
                 return (
                   <li key={s.id}>
-                    <SwipeRow left={{ label: 'Delete', icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: remove }} className="bg-white dark:bg-slate-900">
+                    <SwipeRow left={{ label: t('Delete'), icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: remove }} className="bg-white dark:bg-slate-900">
                     <div className="flex items-center gap-3 px-1 py-1.5">
                     <span className={cx('h-2 w-2 shrink-0 rounded-full', c ? DOT[asColor(c.color)] : 'bg-slate-300 dark:bg-slate-600')} />
                     <span className="min-w-0 flex-1">
@@ -259,7 +265,7 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                       </span>
                     </span>
                     <span className="text-sm font-medium tabular-nums">{formatMinutes(s.minutes)}</span>
-                    <IconButton label="Delete session" className="h-8 w-8" onClick={remove}>
+                    <IconButton label={t('Delete session')} className="h-8 w-8" onClick={remove}>
                       <Trash2 size={15} />
                     </IconButton>
                     </div>

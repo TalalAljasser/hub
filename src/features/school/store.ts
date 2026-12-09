@@ -1,4 +1,5 @@
 import { db, newId } from '../../db'
+import { t } from '../../i18n'
 import { todayKey } from '../../lib/dates'
 import { scheduleOnce } from '../../lib/push'
 import type { Assessment, Course, Exam } from '../../types'
@@ -53,7 +54,7 @@ export async function removeCourse(id: string, name: string): Promise<void> {
       { table: 'events', ids: events },
       { table: 'assessments', ids: assessments },
     ],
-    `${name} deleted`,
+    t('{name} deleted', { name }),
   )
 }
 
@@ -105,12 +106,12 @@ function writeTimer(t: StudyTimer) {
 }
 
 /** Rings at the end of the session, even with the app closed (false when reminders are off). */
-async function notifyAt(t: StudyTimer, courseName?: string): Promise<boolean> {
-  const at = endsAt(t)
+async function notifyAt(timer: StudyTimer, courseName?: string): Promise<boolean> {
+  const at = endsAt(timer)
   try {
     return await scheduleOnce(
       'study',
-      at ? { at, title: 'Focus session done', body: courseName || 'Nice work', url: '#/school?tab=study', tag: 'study' } : null,
+      at ? { at, title: t('Focus session done'), body: courseName || t('Nice work'), url: '#/school?tab=study', tag: 'study' } : null,
     )
   } catch {
     return false

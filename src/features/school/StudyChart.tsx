@@ -1,5 +1,5 @@
-import { format } from 'date-fns'
 import { cx } from '../../components/ui'
+import { formatDateFns, isRtl, t } from '../../i18n'
 import { asColor } from '../../lib/colors'
 import { fromKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -13,6 +13,9 @@ const LEFT = 30
 const TOP = 8
 const BOTTOM = 22
 const PLOT_H = H - TOP - BOTTOM
+
+/** An x position (of something w wide), mirrored for right to left: weeks run from the right. */
+const sx = (x: number, w = 0) => (isRtl ? W - x - w : x)
 
 /** Hours on the axis: a round number of hours above the busiest week. */
 function axisMax(minutes: number): number {
@@ -53,18 +56,18 @@ export function StudyChart({
   }
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Focus time per week">
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={LEFT} x2={W} y1={y(t)} y2={y(t)} className="stroke-slate-100 dark:stroke-slate-800" strokeWidth={1} />
-          <text x={LEFT - 6} y={y(t) + 3.5} textAnchor="end" className="fill-slate-400 text-[10px] dark:fill-slate-500">
-            {t / 60}h
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('Focus time per week')}>
+      {ticks.map((v) => (
+        <g key={v}>
+          <line x1={sx(LEFT)} x2={sx(W)} y1={y(v)} y2={y(v)} className="stroke-slate-100 dark:stroke-slate-800" strokeWidth={1} />
+          <text x={sx(LEFT - 6)} y={y(v) + 3.5} textAnchor="end" className="fill-slate-400 text-xs dark:fill-slate-500">
+            {t('{h}h', { h: v / 60 })}
           </text>
         </g>
       ))}
-      <line x1={LEFT} x2={W} y1={y(0)} y2={y(0)} className="stroke-slate-200 dark:stroke-slate-700" strokeWidth={1} />
+      <line x1={sx(LEFT)} x2={sx(W)} y1={y(0)} y2={y(0)} className="stroke-slate-200 dark:stroke-slate-700" strokeWidth={1} />
       {weeks.map((w, i) => {
-        const x = LEFT + i * slot + (slot - barW) / 2
+        const x = sx(LEFT + i * slot + (slot - barW) / 2, barW)
         let acc = 0
         // Biggest course at the bottom; 2px gaps between segments.
         const segs = [...w.byCourse].map((b) => {
@@ -73,7 +76,7 @@ export function StudyChart({
           return { ...b, from, to: acc }
         })
         const last = i === weeks.length - 1
-        const label = last ? 'This week' : format(fromKey(w.start), 'd MMM')
+        const label = last ? t('This week') : formatDateFns(fromKey(w.start), 'd MMM')
         return (
           <g
             key={w.start}
@@ -83,10 +86,10 @@ export function StudyChart({
             }}
             className="cursor-pointer"
           >
-            <title>{`${last ? 'This week' : `Week of ${label}`}: ${formatMinutes(w.minutes)}`}</title>
+            <title>{`${last ? t('This week') : t('Week of {date}', { date: label })}: ${formatMinutes(w.minutes)}`}</title>
             {/* A tap target taller and wider than the bar. */}
-            <rect x={LEFT + i * slot} y={TOP} width={slot} height={PLOT_H + BOTTOM} fill="transparent" />
-            {i === selected && <rect x={LEFT + i * slot + 2} y={TOP} width={slot - 4} height={PLOT_H} rx={6} className="fill-slate-100/70 dark:fill-slate-800/60" />}
+            <rect x={sx(LEFT + i * slot, slot)} y={TOP} width={slot} height={PLOT_H + BOTTOM} fill="transparent" />
+            {i === selected && <rect x={sx(LEFT + i * slot + 2, slot - 4)} y={TOP} width={slot - 4} height={PLOT_H} rx={6} className="fill-slate-100/70 dark:fill-slate-800/60" />}
             {segs.map((s, k) => {
               const top = y(s.to)
               const h = Math.max(0, y(s.from) - top - (k > 0 ? 2 : 0))
@@ -100,12 +103,12 @@ export function StudyChart({
             })}
             {(i % 2 === weeks.length % 2 || last) && (
               <text
-                x={LEFT + i * slot + slot / 2}
+                x={sx(LEFT + i * slot + slot / 2)}
                 y={H - 6}
                 textAnchor="middle"
-                className={cx('text-[10px]', i === selected ? 'fill-slate-700 font-semibold dark:fill-slate-200' : 'fill-slate-400 dark:fill-slate-500')}
+                className={cx('text-xs', i === selected ? 'fill-slate-700 font-semibold dark:fill-slate-200' : 'fill-slate-400 dark:fill-slate-500')}
               >
-                {last ? 'Now' : label}
+                {last ? t('Now') : label}
               </text>
             )}
           </g>

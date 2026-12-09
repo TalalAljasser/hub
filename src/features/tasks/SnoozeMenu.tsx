@@ -3,6 +3,7 @@ import { AlarmClockOff } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, Sheet } from '../../components/ui'
+import { t } from '../../i18n'
 import { toKey, todayKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
 import { useProfile } from '../../lib/profile'
@@ -29,7 +30,7 @@ export function SnoozeOptions({ task, onPick, onUnsnooze }: { task: Task; onPick
               key={c.id}
               type="button"
               onClick={() => onPick(c.day)}
-              className="flex flex-col items-start rounded-xl border border-slate-200 px-3 py-2 text-left transition hover:border-accent-500 hover:bg-accent-50 active:scale-[0.98] dark:border-slate-700 dark:hover:bg-accent-500/10"
+              className="flex flex-col items-start rounded-xl border border-slate-200 px-3 py-2 text-start transition hover:border-accent-500 hover:bg-accent-50 active:scale-[0.98] dark:border-slate-700 dark:hover:bg-accent-500/10"
             >
               <span className="text-sm font-medium">{c.label}</span>
               <span className="text-xs text-slate-500 dark:text-slate-400">{c.when}</span>
@@ -44,7 +45,7 @@ export function SnoozeOptions({ task, onPick, onUnsnooze }: { task: Task; onPick
           min={toKey(addDays(now, 1))}
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          aria-label="Pick a date"
+          aria-label={t('Pick a date')}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return
             e.preventDefault()
@@ -52,12 +53,12 @@ export function SnoozeOptions({ task, onPick, onUnsnooze }: { task: Task; onPick
           }}
         />
         <Button className="shrink-0" onClick={() => valid && onPick(date)} disabled={!valid}>
-          Snooze
+          {t('Snooze')}
         </Button>
       </div>
       {onUnsnooze && isSnoozed(task, today) && (
         <Button size="sm" variant="ghost" onClick={onUnsnooze}>
-          <AlarmClockOff size={14} /> Unsnooze (snoozed until {dayWords(task.snoozedUntil!)})
+          <AlarmClockOff size={14} /> {t('Unsnooze (snoozed until {day})', { day: dayWords(task.snoozedUntil!) })}
         </Button>
       )}
     </div>
@@ -67,7 +68,7 @@ export function SnoozeOptions({ task, onPick, onUnsnooze }: { task: Task; onPick
 /** The snooze menu from a long press, right-click or the row's clock button. */
 export function SnoozeSheet({ task, onClose }: { task: Task; onClose: () => void }) {
   return (
-    <Sheet open onClose={onClose} title="Snooze">
+    <Sheet open onClose={onClose} title={t('Snooze')}>
       <p className="mb-3 truncate text-sm font-medium">{task.title}</p>
       <SnoozeOptions
         task={task}
@@ -77,7 +78,7 @@ export function SnoozeSheet({ task, onClose }: { task: Task; onClose: () => void
         }}
         onUnsnooze={async () => {
           await unsnoozeTask(task.id)
-          toast('Unsnoozed')
+          toast(t('Unsnoozed'))
           onClose()
         }}
       />

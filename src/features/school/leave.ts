@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns'
+import { t, tn } from '../../i18n'
 import { eventsOn, formatTime, fromKey, timeToMinutes, toKey } from '../../lib/dates'
 import type { Reminder } from '../../lib/reminders'
 import type { CalEvent, Course, Exam } from '../../types'
@@ -123,8 +124,8 @@ export function leaveReminder(it: LeaveItem): Reminder {
   const url = it.kind === 'exam' ? '#/school?tab=exams' : it.kind === 'class' ? '#/school' : `#/calendar?d=${it.date}`
   return {
     at: it.leaveAt,
-    title: `Time to leave: ${it.title}`,
-    body: `Starts ${formatTime(it.start)} · ${it.location} (${it.travel} min away)`,
+    title: t('Time to leave: {title}', { title: it.title }),
+    body: tn(it.travel, 'Starts {time} · {place} ({n} min away)', 'Starts {time} · {place} ({n} min away)', { time: formatTime(it.start), place: it.location }),
     url,
     tag: `leave:${it.kind}:${it.id}:${it.date}`.slice(0, 80),
   }
@@ -164,10 +165,10 @@ export function directionsUrl(location: string, opts: { apple: boolean; city?: s
 /** "in 25 min", "in 1 h 5 min", "now", "5 min ago" */
 export function untilLabel(ms: number, nowMs: number): string {
   const mins = Math.round((ms - nowMs) / 60_000)
-  if (mins === 0) return 'now'
+  if (mins === 0) return t('now')
   const abs = Math.abs(mins)
   const h = Math.floor(abs / 60)
   const m = abs % 60
-  const text = h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`
-  return mins > 0 ? `in ${text}` : `${text} ago`
+  const text = h ? (m ? t('{h} h {m} min', { h, m }) : t('{h} h', { h })) : t('{m} min', { m })
+  return mins > 0 ? t('in {time}', { time: text }) : t('{time} ago', { time: text })
 }

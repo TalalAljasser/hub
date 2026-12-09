@@ -1,4 +1,5 @@
-import { differenceInCalendarDays, format } from 'date-fns'
+import { differenceInCalendarDays } from 'date-fns'
+import { formatDateFns, msg, t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Reminder } from '../../lib/reminders'
 import type { Urgency } from './schedule'
@@ -37,24 +38,24 @@ export interface Application {
 export const KINDS: ApplicationKind[] = ['university', 'job', 'scholarship', 'other']
 
 export const KIND_LABELS: Record<ApplicationKind, string> = {
-  university: 'University',
-  job: 'Job',
-  scholarship: 'Scholarship',
-  other: 'Other',
+  university: msg('University'),
+  job: msg('Job'),
+  scholarship: msg('Scholarship'),
+  other: msg('Other'),
 }
 
 /** From the first step to the last; groups on the page follow this order. */
 export const STATUS_ORDER: ApplicationStatus[] = ['planning', 'applied', 'interview', 'conditional', 'offer', 'accepted', 'declined', 'rejected']
 
 export const STATUS_LABELS: Record<ApplicationStatus, string> = {
-  planning: 'Planning',
-  applied: 'Applied',
-  interview: 'Interview',
-  conditional: 'Conditional offer',
-  offer: 'Offer',
-  accepted: 'Accepted',
-  declined: 'Declined',
-  rejected: 'Rejected',
+  planning: msg('Planning'),
+  applied: msg('Applied'),
+  interview: msg('Interview'),
+  conditional: msg('Conditional offer'),
+  offer: msg('Offer'),
+  accepted: msg('Accepted'),
+  declined: msg('Declined'),
+  rejected: msg('Rejected'),
 }
 
 /** Finished with: these go under "Closed". */
@@ -73,10 +74,10 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
  * Anything that isn't http or https (javascript:, file:…) is refused (null).
  */
 export function cleanLink(text: string): string | null {
-  const t = text.trim()
-  if (!t || /\s/.test(t)) return null
+  const s = text.trim()
+  if (!s || /\s/.test(s)) return null
   // "ucas.com:443/…" is an address with a port, not a scheme.
-  const withScheme = /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(t) ? t : `https://${t}`
+  const withScheme = /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(s) ? s : `https://${s}`
   try {
     const url = new URL(withScheme)
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null
@@ -126,14 +127,15 @@ export function deadlineInfo(a: Pick<Application, 'deadline' | 'status'>, today:
   if (!a.deadline || a.status !== 'planning') return null
   const days = differenceInCalendarDays(fromKey(a.deadline), fromKey(today))
   if (Number.isNaN(days)) return null
-  if (days < 0) return { text: 'Deadline passed', urgency: 'past' }
-  if (days === 0) return { text: 'Due today', urgency: 'now' }
-  if (days === 1) return { text: 'Due tomorrow', urgency: 'now' }
-  if (days <= 3) return { text: `Due in ${days} days`, urgency: 'soon' }
-  if (days <= 7) return { text: `Due in ${days} days`, urgency: 'week' }
-  if (days < 14) return { text: `Due in ${days} days`, urgency: 'later' }
-  if (days < 60) return { text: `Due in ${Math.floor(days / 7)} weeks`, urgency: 'later' }
-  return { text: `Due in ${Math.floor(days / 30)} months`, urgency: 'later' }
+  if (days < 0) return { text: t('Deadline passed'), urgency: 'past' }
+  if (days === 0) return { text: t('Due today'), urgency: 'now' }
+  if (days === 1) return { text: t('Due tomorrow'), urgency: 'now' }
+  const inDays = tn(days, 'Due in {n} day', 'Due in {n} days')
+  if (days <= 3) return { text: inDays, urgency: 'soon' }
+  if (days <= 7) return { text: inDays, urgency: 'week' }
+  if (days < 14) return { text: inDays, urgency: 'later' }
+  if (days < 60) return { text: tn(Math.floor(days / 7), 'Due in {n} week', 'Due in {n} weeks'), urgency: 'later' }
+  return { text: tn(Math.floor(days / 30), 'Due in {n} month', 'Due in {n} months'), urgency: 'later' }
 }
 
 /** "Decision expected 12 Mar" or "Decision on 12 Mar", for one that's been sent. */
@@ -141,9 +143,9 @@ export function decisionText(a: Pick<Application, 'decisionDate' | 'status'>, to
   if (!a.decisionDate || a.status === 'planning') return null
   const d = fromKey(a.decisionDate)
   if (Number.isNaN(d.getTime())) return null
-  const when = format(d, a.decisionDate.slice(0, 4) === today.slice(0, 4) ? 'd MMM' : 'd MMM yyyy')
+  const when = formatDateFns(d, a.decisionDate.slice(0, 4) === today.slice(0, 4) ? 'd MMM' : 'd MMM yyyy')
   const waiting = a.status === 'applied' || a.status === 'interview'
-  return waiting && a.decisionDate >= today ? `Decision expected ${when}` : `Decision on ${when}`
+  return waiting && a.decisionDate >= today ? t('Decision expected {date}', { date: when }) : t('Decision on {date}', { date: when })
 }
 
 const NO_DATE = '9999-12-31'
@@ -176,16 +178,16 @@ export function nextDeadline(apps: Application[], today: string): Application | 
 
 /** The line under the tab's title. */
 export function applicationsSummary(apps: Application[], today: string): string {
-  if (apps.length === 0) return 'Universities, jobs and scholarships in one place'
+  if (apps.length === 0) return t('Universities, jobs and scholarships in one place')
   const next = nextDeadline(apps, today)
   if (next) {
     const info = deadlineInfo(next, today)
-    return `Next deadline: ${next.name}. ${info?.text ?? ''}`.trim()
+    return info ? t('Next deadline: {name}. {due}', { name: next.name, due: info.text }) : t('Next deadline: {name}.', { name: next.name })
   }
   const offers = apps.filter((a) => a.status === 'offer' || a.status === 'conditional' || a.status === 'accepted').length
-  if (offers) return offers === 1 ? '1 offer so far' : `${offers} offers so far`
+  if (offers) return tn(offers, '{n} offer so far', '{n} offers so far')
   const open = apps.filter((a) => !isClosed(a.status)).length
-  return open === 1 ? '1 application in progress' : `${open} applications in progress`
+  return tn(open, '{n} application in progress', '{n} applications in progress')
 }
 
 /* ---------- Reminders ---------- */
@@ -208,12 +210,12 @@ export function applicationReminders(apps: Application[], now: Date, days: numbe
   for (const a of apps) {
     if (a.status !== 'planning' || !a.deadline || !DATE.test(a.deadline)) continue
     const due = fromKey(a.deadline)
-    const body = [a.programme, format(due, 'EEEE d MMM')].filter(Boolean).join(' · ')
+    const body = [a.programme, formatDateFns(due, 'EEEE d MMM')].filter(Boolean).join(' · ')
     const url = '#/school?tab=applications'
     const steps: [number, string, string][] = [
-      [7, `Deadline in a week: ${a.name}`, `app7-${a.id}`],
-      [1, `Deadline tomorrow: ${a.name}`, `app1-${a.id}`],
-      [0, `Deadline today: ${a.name}`, `app0-${a.id}`],
+      [7, t('Deadline in a week: {name}', { name: a.name }), `app7-${a.id}`],
+      [1, t('Deadline tomorrow: {name}', { name: a.name }), `app1-${a.id}`],
+      [0, t('Deadline today: {name}', { name: a.name }), `app0-${a.id}`],
     ]
     for (const [before, title, tag] of steps) {
       const when = at(toKey(new Date(due.getFullYear(), due.getMonth(), due.getDate() - before)), morning)

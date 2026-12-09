@@ -1,4 +1,5 @@
-import { addDays, differenceInCalendarDays, format } from 'date-fns'
+import { addDays, differenceInCalendarDays } from 'date-fns'
+import { formatDateFns, t } from '../../i18n'
 import { eventsOn, fromKey, timeToMinutes, toKey } from '../../lib/dates'
 import type { CalEvent, Course, Exam, Task } from '../../types'
 
@@ -132,15 +133,15 @@ export function parseTopics(text: string): string[] {
   const parts = lines.length === 1 ? lines[0].split(/[,;]/) : lines
   const out: string[] = []
   for (const raw of parts) {
-    let t = raw.trim().replace(/^([-*•·]|\d+[.)])\s*/, '')
+    let topic = raw.trim().replace(/^([-*•·]|\d+[.)])\s*/, '')
     let n = 1
-    const times = /(?:\s+[x×]|×)\s*(\d+)$/i.exec(t)
+    const times = /(?:\s+[x×]|×)\s*(\d+)$/i.exec(topic)
     if (times) {
       n = Math.max(1, Math.min(6, Number(times[1])))
-      t = t.slice(0, times.index).trim()
+      topic = topic.slice(0, times.index).trim()
     }
-    if (!t) continue
-    for (let i = 1; i <= n; i++) out.push(i === 1 ? t : `${t} (part ${i})`)
+    if (!topic) continue
+    for (let i = 1; i <= n; i++) out.push(i === 1 ? topic : t('{topic} (part {n})', { topic, n: i }))
   }
   return out
 }
@@ -152,7 +153,7 @@ export function topicsText(topics: { title: string; sessions: number }[]): strin
 
 /** Topics in session order: one each, several per session when there are more topics, then reviews. */
 export function topicsForSessions(n: number, topics: string[] = []): string[] {
-  const list = topics.map((t) => t.trim()).filter(Boolean)
+  const list = topics.map((x) => x.trim()).filter(Boolean)
   if (n <= 0) return []
   if (!list.length) return new Array<string>(n).fill('')
   if (n < list.length) {
@@ -168,7 +169,7 @@ export function topicsForSessions(n: number, topics: string[] = []): string[] {
   }
   const out = [...list]
   const extra = n - list.length
-  for (let j = 0; j < extra; j++) out.push(j === extra - 1 ? 'Final review' : `Review: ${list[j % list.length]}`)
+  for (let j = 0; j < extra; j++) out.push(j === extra - 1 ? t('Final review') : t('Review: {topic}', { topic: list[j % list.length] }))
   return out
 }
 
@@ -226,9 +227,9 @@ export function revisionPrefix(examId: string): string {
   return `${REVISION_PREFIX}${examId}-`
 }
 
-/** "60 min · …" in a revision task's notes -> 60 */
-export function sessionMinutes(t: Pick<Task, 'notes'>): number {
-  const m = /^(\d+) min/.exec(t.notes ?? '')
+/** "60 min · …" in a revision task's notes -> 60 (in any language: the number comes first). */
+export function sessionMinutes(task: Pick<Task, 'notes'>): number {
+  const m = /^(\d+)\s/.exec(task.notes ?? '')
   return m ? Number(m[1]) : 60
 }
 
@@ -255,7 +256,8 @@ export function busyOn(day: string, data: { events: CalEvent[]; exams: Pick<Exam
 
 export function sessionTitle(exam: Pick<Exam, 'title'>, course: Pick<Course, 'name' | 'code'> | undefined, topic: string): string {
   const what = course ? course.code?.trim() || course.name : exam.title
-  return topic ? `Revise ${what}: ${topic}` : `Revise for ${course ? `${what} ${exam.title}` : exam.title}`
+  if (topic) return t('Revise {what}: {topic}', { what, topic })
+  return course ? t('Revise for {course} {exam}', { course: what, exam: exam.title }) : t('Revise for {exam}', { exam: exam.title })
 }
 
 /** The tasks a plan becomes (ids start with the exam's revision prefix; `stamp` keeps them apart from an older plan's). */
@@ -265,13 +267,14 @@ export function revisionTasks(
   sessions: PlannedSession[],
   opts: { listId: string; now: number; stamp: string },
 ): Task[] {
-  const on = format(fromKey(exam.date), 'EEE d MMM')
+  const on = formatDateFns(fromKey(exam.date), 'EEE d MMM')
   return sessions.map((s, i) => {
     const mins = Math.max(15, timeToMinutes(s.end) - timeToMinutes(s.start))
     return {
       id: `${revisionPrefix(exam.id)}${opts.stamp}-${i}`,
       title: sessionTitle(exam, course, s.topic),
-      notes: `${mins} min · for ${exam.title} on ${on}`,
+      // The minutes as plain digits first, for sessionMinutes.
+      notes: t('{mins} min · for {exam} on {date}', { mins: String(mins), exam: exam.title, date: on }),
       listId: opts.listId,
       due: s.date,
       dueTime: s.start,

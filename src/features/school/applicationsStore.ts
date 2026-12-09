@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { removeWithUndo } from '../../components/Toast'
 import { db, newId } from '../../db'
+import { t } from '../../i18n'
 import { cleanDraft, type Application, type ApplicationDraft } from './applications'
 
 /** Every application; undefined while loading. */
@@ -29,5 +30,5 @@ export async function saveApplication(id: string | null, draft: ApplicationDraft
 
 /** Deletes one, with Undo. */
 export function removeApplication(a: Pick<Application, 'id' | 'name'>): Promise<void> {
-  return removeWithUndo('applications', a.id, `“${a.name}” deleted`)
+  return removeWithUndo('applications', a.id, t('“{name}” deleted', { name: a.name }))
 }

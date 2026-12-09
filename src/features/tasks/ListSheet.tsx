@@ -2,6 +2,7 @@ import { Archive, Link as LinkIcon, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, ColorPicker, Field, Segmented, Sheet } from '../../components/ui'
+import { t } from '../../i18n'
 import { asColor } from '../../lib/colors'
 import { haptic } from '../../lib/haptics'
 import { createList, deleteList, updateList } from '../../store'
@@ -37,7 +38,6 @@ export function ListSheet({
   const [goalId, setGoalId] = useState(list?.goalId)
   const [error, setError] = useState('')
   const isProject = kind === 'project'
-  const noun = isProject ? 'project' : 'list'
 
   async function save() {
     if (!name.trim()) return
@@ -46,7 +46,7 @@ export function ListSheet({
       if (!l.url.trim() && !l.label.trim()) continue
       const url = cleanUrl(l.url)
       if (!url) {
-        setError(`“${l.url || l.label}” isn’t a web link.`)
+        setError(t('“{link}” isn’t a web link.', { link: l.url || l.label }))
         return
       }
       clean.push({ label: l.label.trim() || new URL(url).hostname.replace(/^www\./, ''), url })
@@ -67,7 +67,7 @@ export function ListSheet({
     if (!list) return
     await updateList(list.id, { archived: on ? 1 : undefined })
     haptic()
-    toast(on ? `Archived “${list.name}”` : `“${list.name}” is back in Projects`, on ? { undo: () => updateList(list.id, { archived: undefined }) } : {})
+    toast(on ? t('Archived “{name}”', { name: list.name }) : t('“{name}” is back in Projects', { name: list.name }), on ? { undo: () => updateList(list.id, { archived: undefined }) } : {})
     onClose()
   }
 
@@ -80,7 +80,7 @@ export function ListSheet({
     <Sheet
       open
       onClose={onClose}
-      title={list ? `Edit ${noun}` : `New ${noun}`}
+      title={list ? (isProject ? t('Edit project') : t('Edit list')) : isProject ? t('New project') : t('New list')}
       footer={
         <>
           {list ? (
@@ -93,11 +93,11 @@ export function ListSheet({
                   onClose()
                 }}
               >
-                <Trash2 size={16} /> Delete
+                <Trash2 size={16} /> {t('Delete')}
               </Button>
               {isProject && list.kind === 'project' && (
                 <Button variant="ghost" onClick={() => void archive(!list.archived)}>
-                  {list.archived ? <Undo2 size={16} /> : <Archive size={16} />} {list.archived ? 'Unarchive' : 'Archive'}
+                  {list.archived ? <Undo2 size={16} /> : <Archive size={16} />} {list.archived ? t('Unarchive') : t('Archive')}
                 </Button>
               )}
             </div>
@@ -105,7 +105,7 @@ export function ListSheet({
             <span />
           )}
           <Button variant="primary" onClick={() => void save()} disabled={!name.trim()}>
-            {list ? 'Save' : 'Create'}
+            {list ? t('Save') : t('Create')}
           </Button>
         </>
       }
@@ -121,30 +121,30 @@ export function ListSheet({
           value={kind}
           onChange={setKind}
           options={[
-            { value: 'list', label: 'List' },
-            { value: 'project', label: 'Project' },
+            { value: 'list', label: t('List') },
+            { value: 'project', label: t('Project') },
           ]}
         />
-        <Field label="Name">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!list} placeholder={isProject ? 'e.g. Portfolio website' : 'e.g. Shopping'} />
+        <Field label={t('Name')}>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!list} placeholder={isProject ? t('e.g. Portfolio website') : t('e.g. Shopping')} />
         </Field>
-        <Field label="Colour">
+        <Field label={t('Colour')}>
           <ColorPicker value={color} onChange={setColor} />
         </Field>
         {isProject && (
           <>
-            <Field label="What it’s about">
-              <textarea className="field min-h-20" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="The aim, the next milestone, notes…" />
+            <Field label={t('What it’s about')}>
+              <textarea className="field min-h-20" value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('The aim, the next milestone, notes…')} />
             </Field>
-            <Field label="Due date">
+            <Field label={t('Due date')}>
               <input type="date" className="field" value={due} onChange={(e) => setDue(e.target.value)} />
             </Field>
             <div>
-              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Links</span>
+              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Links')}</span>
               <div className="space-y-2">
                 {links.map((l, i) => (
                   <div key={i} className="flex items-center gap-2">
-                    <input className="field w-[34%] shrink-0" value={l.label} onChange={(e) => setLink(i, { label: e.target.value })} placeholder="Label" aria-label="Link label" />
+                    <input className="field w-[34%] shrink-0" value={l.label} onChange={(e) => setLink(i, { label: e.target.value })} placeholder={t('Label')} aria-label={t('Link label')} />
                     <input
                       className="field min-w-0 flex-1"
                       value={l.url}
@@ -152,18 +152,18 @@ export function ListSheet({
                       placeholder="https://…"
                       inputMode="url"
                       autoCapitalize="off"
-                      aria-label="Link address"
+                      aria-label={t('Link address')}
                     />
-                    <button type="button" className="shrink-0 rounded p-1 text-slate-400 hover:text-rose-600" aria-label="Remove link" onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}>
+                    <button type="button" className="shrink-0 rounded p-1 text-slate-400 hover:text-rose-600" aria-label={t('Remove link')} onClick={() => setLinks((ls) => ls.filter((_, j) => j !== i))}>
                       <X size={16} />
                     </button>
                   </div>
                 ))}
                 <Button size="sm" onClick={() => setLinks((ls) => [...ls, { label: '', url: '' }])}>
-                  <Plus size={14} /> Add a link
+                  <Plus size={14} /> {t('Add a link')}
                 </Button>
                 <p className="flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
-                  <LinkIcon size={12} /> A public GitHub repository shows its latest activity.
+                  <LinkIcon size={12} /> {t('A public GitHub repository shows its latest activity.')}
                 </p>
                 {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
               </div>

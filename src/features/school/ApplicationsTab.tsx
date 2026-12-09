@@ -1,6 +1,8 @@
 import { Award, Briefcase, ChevronDown, ExternalLink, FileText, GraduationCap, Link2, Plus, Send, Trash2, X, type LucideIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button, Empty, Field, IconButton, PageHeader, Sheet, cx } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { LANG, formatNumber, msg, t } from '../../i18n'
 import { toKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { TabSkeleton } from '../help/Loading'
@@ -51,10 +53,27 @@ const STATUS_CHIP: Record<ApplicationStatus, string> = {
 
 /** What each kind's fields are called, and examples. */
 const WORDS: Record<ApplicationKind, { name: string; namePh: string; programme: string; programmePh: string; viaPh: string }> = {
-  university: { name: 'University or college', namePh: 'University name', programme: 'Course', programmePh: 'e.g. BSc Computer Science', viaPh: 'e.g. UCAS or Common App' },
-  job: { name: 'Company or organisation', namePh: 'Company name', programme: 'Role', programmePh: 'e.g. Summer intern, Analyst', viaPh: 'e.g. a careers site' },
-  scholarship: { name: 'Scholarship or funder', namePh: 'Scholarship name', programme: 'What it’s for', programmePh: 'e.g. Master’s tuition', viaPh: 'e.g. the funder’s website' },
-  other: { name: 'Name', namePh: 'What you’re applying for', programme: 'Details', programmePh: 'Optional', viaPh: 'Optional' },
+  university: {
+    name: msg('University or college'),
+    namePh: msg('University name'),
+    programme: msg('Course'),
+    programmePh: msg('e.g. BSc Computer Science'),
+    viaPh: msg('e.g. UCAS or Common App'),
+  },
+  job: { name: msg('Company or organisation'), namePh: msg('Company name'), programme: msg('Role'), programmePh: msg('e.g. Summer intern, Analyst'), viaPh: msg('e.g. a careers site') },
+  scholarship: {
+    name: msg('Scholarship or funder'),
+    namePh: msg('Scholarship name'),
+    programme: msg('What it’s for'),
+    programmePh: msg('e.g. Master’s tuition'),
+    viaPh: msg('e.g. the funder’s website'),
+  },
+  other: { name: msg('Name'), namePh: msg('What you’re applying for'), programme: msg('Details'), programmePh: msg('Optional'), viaPh: msg('Optional') },
+}
+
+/** A university's "Course" is the degree applied for, which Arabic calls something else than a course you take (مادة). */
+function programmeLabel(kind: ApplicationKind): string {
+  return kind === 'university' && LANG === 'ar' ? t('Course (degree)') : t((WORDS[kind] ?? WORDS.other).programme)
 }
 
 type Filter = ApplicationKind | 'all'
@@ -86,15 +105,15 @@ export function ApplicationsTab({ now }: { now: Date }) {
         subtitle={applicationsSummary(apps, today)}
         action={
           <Button variant="primary" size="sm" className="shrink-0" onClick={() => add()}>
-            <Plus size={15} /> Add
+            <Plus size={15} /> {t('Add')}
           </Button>
         }
       />
 
       {apps.length === 0 ? (
         <div className="card">
-          <Empty icon={<Send size={40} />} title="No applications yet">
-            Keep track of university, job and scholarship applications: deadlines, where each one is up to, and what you hear back. Hub reminds you before each deadline.
+          <Empty icon={<Send size={40} />} title={t('No applications yet')}>
+            {t('Keep track of university, job and scholarship applications: deadlines, where each one is up to, and what you hear back. {app} reminds you before each deadline.', { app: APP_NAME })}
           </Empty>
           <div className="-mt-4 flex flex-wrap justify-center gap-2 px-4 pb-6">
             {KINDS.filter((k) => k !== 'other').map((k) => {
@@ -106,7 +125,7 @@ export function ApplicationsTab({ now }: { now: Date }) {
                   onClick={() => add(k)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:border-slate-300 active:scale-95 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                 >
-                  <Icon size={14} /> {KIND_LABELS[k]}
+                  <Icon size={14} /> {t(KIND_LABELS[k])}
                 </button>
               )
             })}
@@ -115,7 +134,7 @@ export function ApplicationsTab({ now }: { now: Date }) {
       ) : (
         <>
           {kindsHere.length > 1 && (
-            <div className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden" role="group" aria-label="Show">
+            <div className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden" role="group" aria-label={t('Show')}>
               {(['all', ...kindsHere] as Filter[]).map((k) => (
                 <button
                   key={k}
@@ -130,7 +149,7 @@ export function ApplicationsTab({ now }: { now: Date }) {
                     filter === k ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700',
                   )}
                 >
-                  {k === 'all' ? 'All' : KIND_LABELS[k]}
+                  {k === 'all' ? t('All') : t(KIND_LABELS[k])}
                 </button>
               ))}
             </div>
@@ -138,9 +157,9 @@ export function ApplicationsTab({ now }: { now: Date }) {
 
           <div className="space-y-5">
             {open.map((g) => (
-              <section key={g.status} aria-label={STATUS_LABELS[g.status]}>
+              <section key={g.status} aria-label={t(STATUS_LABELS[g.status])}>
                 <h3 className="mb-1.5 px-1 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
-                  {STATUS_LABELS[g.status]} · {g.items.length}
+                  {t(STATUS_LABELS[g.status])} · {formatNumber(g.items.length)}
                 </h3>
                 <ul className="space-y-2">
                   {g.items.map((a) => (
@@ -149,7 +168,7 @@ export function ApplicationsTab({ now }: { now: Date }) {
                 </ul>
               </section>
             ))}
-            {open.length === 0 && closedCount === 0 && <p className="py-6 text-center text-sm text-slate-400">Nothing here.</p>}
+            {open.length === 0 && closedCount === 0 && <p className="py-6 text-center text-sm text-slate-400">{t('Nothing here.')}</p>}
           </div>
 
           {closedCount > 0 && (
@@ -161,7 +180,7 @@ export function ApplicationsTab({ now }: { now: Date }) {
                 className="flex items-center gap-1 px-1 py-1 text-xs font-semibold tracking-wide text-slate-400 uppercase hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
               >
                 <ChevronDown size={14} className={cx('transition', !showClosed && '-rotate-90 rtl:rotate-90')} />
-                Closed ({closedCount})
+                {t('Closed ({count})', { count: closedCount })}
               </button>
               {showClosed && (
                 <ul className="mt-1 space-y-2 opacity-75">
@@ -194,7 +213,7 @@ function ApplicationRow({ app: a, today, onOpen }: { app: Application; today: st
         <span className="min-w-0 flex-1">
           <span className="flex items-start justify-between gap-2">
             <span className="min-w-0 truncate font-semibold">{a.name}</span>
-            <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', STATUS_CHIP[a.status])}>{STATUS_LABELS[a.status]}</span>
+            <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', STATUS_CHIP[a.status])}>{t(STATUS_LABELS[a.status])}</span>
           </span>
           {sub && <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">{sub}</span>}
           {(due || decision || a.links.length > 0) && (
@@ -203,7 +222,7 @@ function ApplicationRow({ app: a, today, onOpen }: { app: Application; today: st
               {decision && <span className="text-slate-500 dark:text-slate-400">{decision}</span>}
               {a.links.length > 0 && (
                 <span className="inline-flex items-center gap-0.5 text-slate-400 dark:text-slate-500">
-                  <Link2 size={12} /> {a.links.length}
+                  <Link2 size={12} /> {formatNumber(a.links.length)}
                 </span>
               )}
             </span>
@@ -230,7 +249,7 @@ function ApplicationSheet({ app, kind, onClose }: { app: Application | null; kin
   function addLink() {
     if (!link.trim()) return
     const href = cleanLink(link)
-    if (!href) return setLinkError('That doesn’t look like a web address.')
+    if (!href) return setLinkError(t('That doesn’t look like a web address.'))
     setD((x) => ({ ...x, links: x.links.includes(href) ? x.links : [...x.links, href] }))
     setLink('')
     setLinkError('')
@@ -240,7 +259,7 @@ function ApplicationSheet({ app, kind, onClose }: { app: Application | null; kin
     if (!ok || saving) return
     // A link typed but not added yet still counts.
     const href = link.trim() ? cleanLink(link) : null
-    if (link.trim() && !href) return setLinkError('That doesn’t look like a web address.')
+    if (link.trim() && !href) return setLinkError(t('That doesn’t look like a web address.'))
     setSaving(true)
     try {
       await saveApplication(app?.id ?? null, href ? { ...d, links: [...d.links, href] } : d)
@@ -255,7 +274,7 @@ function ApplicationSheet({ app, kind, onClose }: { app: Application | null; kin
     <Sheet
       open
       onClose={onClose}
-      title={app ? 'Edit application' : 'New application'}
+      title={app ? t('Edit application') : t('New application')}
       footer={
         <>
           {app ? (
@@ -266,13 +285,13 @@ function ApplicationSheet({ app, kind, onClose }: { app: Application | null; kin
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" onClick={() => void save()} disabled={!ok || saving}>
-            {app ? 'Save' : 'Add application'}
+            {app ? t('Save') : t('Add application')}
           </Button>
         </>
       }
@@ -284,7 +303,7 @@ function ApplicationSheet({ app, kind, onClose }: { app: Application | null; kin
           void save()
         }}
       >
-        <div role="radiogroup" aria-label="Type" className="grid grid-cols-4 gap-1.5">
+        <div role="radiogroup" aria-label={t('Type')} className="grid grid-cols-4 gap-1.5">
           {KINDS.map((k) => {
             const Icon = KIND_ICON[k]
             const on = d.kind === k
@@ -301,40 +320,40 @@ function ApplicationSheet({ app, kind, onClose }: { app: Application | null; kin
                 )}
               >
                 <Icon size={18} />
-                <span className="max-w-full truncate">{KIND_LABELS[k]}</span>
+                <span className="max-w-full truncate">{t(KIND_LABELS[k])}</span>
               </button>
             )
           })}
         </div>
-        <Field label={words.name}>
-          <input className="field" value={d.name} autoFocus={!app} onChange={(e) => set('name', e.target.value)} placeholder={words.namePh} />
+        <Field label={t(words.name)}>
+          <input className="field" value={d.name} autoFocus={!app} onChange={(e) => set('name', e.target.value)} placeholder={t(words.namePh)} />
         </Field>
-        <Field label={words.programme}>
-          <input className="field" value={d.programme ?? ''} onChange={(e) => set('programme', e.target.value)} placeholder={words.programmePh} />
+        <Field label={programmeLabel(d.kind)}>
+          <input className="field" value={d.programme ?? ''} onChange={(e) => set('programme', e.target.value)} placeholder={t(words.programmePh)} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Status">
+          <Field label={t('Status')}>
             <select className="field" value={d.status} onChange={(e) => set('status', e.target.value as ApplicationStatus)}>
               {STATUS_ORDER.map((s) => (
                 <option key={s} value={s}>
-                  {STATUS_LABELS[s]}
+                  {t(STATUS_LABELS[s])}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="Deadline">
+          <Field label={t('Deadline')}>
             <input type="date" className="field" value={d.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || undefined)} />
           </Field>
         </div>
-        <Field label="Decision date" hint="When you expect to hear back, or did.">
+        <Field label={t('Decision date')} hint={t('When you expect to hear back, or did.')}>
           <input type="date" className="field" value={d.decisionDate ?? ''} onChange={(e) => set('decisionDate', e.target.value || undefined)} />
         </Field>
-        <Field label="Applied through">
-          <input className="field" value={d.via ?? ''} onChange={(e) => set('via', e.target.value)} placeholder={words.viaPh} />
+        <Field label={t('Applied through')}>
+          <input className="field" value={d.via ?? ''} onChange={(e) => set('via', e.target.value)} placeholder={t(words.viaPh)} />
         </Field>
 
         <div>
-          <p className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Links</p>
+          <p className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Links')}</p>
           {d.links.length > 0 && (
             <ul className="mb-2 space-y-1">
               {d.links.map((href) => (
@@ -343,7 +362,7 @@ function ApplicationSheet({ app, kind, onClose }: { app: Application | null; kin
                     <ExternalLink size={13} className="shrink-0" />
                     <span className="truncate">{linkLabel(href)}</span>
                   </a>
-                  <IconButton label={`Remove ${linkLabel(href)}`} className="h-7 w-7 shrink-0" onClick={() => set('links', d.links.filter((l) => l !== href))}>
+                  <IconButton label={t('Remove {link}', { link: linkLabel(href) })} className="h-7 w-7 shrink-0" onClick={() => set('links', d.links.filter((l) => l !== href))}>
                     <X size={14} />
                   </IconButton>
                 </li>
@@ -367,18 +386,18 @@ function ApplicationSheet({ app, kind, onClose }: { app: Application | null; kin
                   addLink()
                 }
               }}
-              placeholder="Portal, course page or job advert"
-              aria-label="Add a link"
+              placeholder={t('Portal, course page or job advert')}
+              aria-label={t('Add a link')}
             />
             <Button onClick={() => addLink()} disabled={!link.trim()}>
-              <Plus size={15} /> Add
+              <Plus size={15} /> {t('Add')}
             </Button>
           </div>
           {linkError && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{linkError}</p>}
         </div>
 
-        <Field label="Notes">
-          <textarea className="field min-h-20" value={d.notes ?? ''} onChange={(e) => set('notes', e.target.value)} placeholder="Requirements, references, what to send…" />
+        <Field label={t('Notes')}>
+          <textarea className="field min-h-20" value={d.notes ?? ''} onChange={(e) => set('notes', e.target.value)} placeholder={t('Requirements, references, what to send…')} />
         </Field>
         <button type="submit" hidden />
       </form>

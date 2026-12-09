@@ -1,9 +1,10 @@
+import { LOCALE, t } from '../../i18n'
 import type { ColorName, Course } from '../../types'
 import type { Urgency } from './schedule'
 
-const pctFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-const pointsFmt = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })
-const gpaFmt = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const pctFmt = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 })
+const pointsFmt = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 2 })
+const gpaFmt = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 /** 86.25 -> "86.3%" */
 export const fmtPct = (n: number) => `${pctFmt.format(n)}%`
@@ -45,5 +46,5 @@ export const STROKE: Record<ColorName, string> = {
 export const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s)
 
 export function courseLabel(c: Pick<Course, 'name' | 'code'> | undefined): string {
-  return c ? c.name : 'No course'
+  return c ? c.name : t('No course')
 }
