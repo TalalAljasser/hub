@@ -14,6 +14,16 @@ export interface InstallSnapshot {
   prefs: string[]
   /** Per-device settings saved, e.g. 'lock', 'prayer'. */
   kv: string[]
+  /**
+   * The saved profile's `onboarded` flag, if there's a profile. False means first-run
+   * setup has started (here, or on another device of this account).
+   */
+  onboarded?: boolean
+  /**
+   * This device has been set up before (it remembers even after signing out or erasing
+   * everything, which keep the device's own settings such as the lock and location).
+   */
+  setUpBefore?: boolean
 }
 
 /**
@@ -42,7 +52,14 @@ const AUTOMATIC_KV = [
 /** Synced settings Hub saves by itself as soon as the hub opens (the streak), or for setup. */
 const AUTOMATIC_PREFS = [/^profile$/, /^hub-streak$/, /^whoop-days$/]
 
+/**
+ * Whether this is an install from before profiles, to fill in and let through without
+ * setup. Never once setup has started (what setup saves would look like an old install),
+ * nor on a device that has been set up before: its profile is gone because it was signed
+ * out or erased, so whoever uses it now is starting again.
+ */
 export function isExistingInstall(s: InstallSnapshot): boolean {
+  if (s.onboarded === false || s.setUpBefore) return false
   if (Object.values(s.counts).some((n) => n > 0)) return true
   if (s.prefs.some((id) => !AUTOMATIC_PREFS.some((re) => re.test(id)))) return true
   return s.kv.some((key) => !AUTOMATIC_KV.some((re) => re.test(key)))

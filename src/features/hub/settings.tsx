@@ -3,8 +3,8 @@ import { useState, type ReactNode } from 'react'
 import { Button, Card, Toggle } from '../../components/ui'
 import { haptic, hapticsOn, setHapticsOn } from '../../lib/haptics'
 import { useProfile } from '../../lib/profile'
+import { useLocation } from '../profile/useLocation'
 import { celebrate, celebrationsOn, setCelebrationsOn } from './celebrate'
-import { usePrayerSettings } from './dayData'
 import { openSheet } from './sheetStore'
 import { useFeel } from './useTimeOfDay'
 
@@ -14,9 +14,12 @@ export function FeelCard() {
   const [party, setParty] = useState(celebrationsOn)
   const [feel, setFeel] = useFeel()
   const [profile] = useProfile()
-  const { settings } = usePrayerSettings()
-  const located = typeof settings.lat === 'number' && typeof settings.lng === 'number'
+  const { located, loaded } = useLocation()
   const faith = profile.faith === 'islam'
+  const follows = faith
+    ? 'The accent and the top of the hub shift gently from dawn to night, following prayer times.'
+    : 'The accent and the top of the hub shift gently from dawn to night, following sunrise and sunset.'
+  const needsPlace = loaded && !located ? 'Set your location in Settings → You → Location for exact times.' : ''
 
   return (
     <Card title="Feel" icon={<Sparkles size={16} className="text-accent-500" />}>
@@ -38,10 +41,7 @@ export function FeelCard() {
         />
         <Row
           title="Colours through the day"
-          desc={
-            `The accent and the top of the hub shift gently from dawn to night, ${faith ? 'following prayer times' : 'following sunrise and sunset'}.` +
-            (located ? '' : ' Set your location under Prayer times for exact times.')
-          }
+          desc={needsPlace ? `${follows} ${needsPlace}` : follows}
           control={<Toggle label="Colours through the day" checked={feel.timeOfDay} onChange={(on) => void setFeel({ timeOfDay: on })} />}
         />
         <Row

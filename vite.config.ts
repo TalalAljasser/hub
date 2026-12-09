@@ -24,7 +24,7 @@ export default defineConfig({
         name: 'Hub',
         short_name: 'Hub',
         description: 'Tasks, calendar, habits, money and the rest of life in one place. Works offline; your things stay on your devices.',
-        lang: 'en-GB',
+        lang: 'en',
         dir: 'ltr',
         // The light "Clean" theme's background; the app switches the bar colour to your theme once it opens.
         theme_color: '#F2F2F7',

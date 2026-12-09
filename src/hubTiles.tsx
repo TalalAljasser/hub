@@ -9,7 +9,7 @@ import { ROUTINE_LOOK, RoutinesSquare } from './features/hub/RoutinesSheet'
 import { LifeSquare } from './features/life/tiles'
 import { MailSquare } from './features/mail/tiles'
 import { MoneySquare } from './features/money/tiles'
-import { useEnabledSections } from './features/profile/hooks'
+import { useSectionState } from './features/profile/hooks'
 import { SchoolSquare } from './features/school/tiles'
 import type { SquareProps, SquareSize } from './features/types'
 import { haptic } from './lib/haptics'
@@ -83,8 +83,9 @@ export function arrange(layout: HubLayout, squares: HubSquare[] = HUB_SQUARES): 
  */
 export function useHubLayout(): [HubSquare[], HubLayout, (l: HubLayout) => void] {
   const [layout, setLayout] = useSetting<HubLayout>('hub-grid', DEFAULT_LAYOUT)
-  const enabled = useEnabledSections()
-  const offered = HUB_SQUARES.filter((s) => !s.section || enabled.has(s.section))
+  const { enabled, loaded } = useSectionState()
+  // No squares until the profile has loaded, so Faith and School never flash in or out.
+  const offered = loaded ? HUB_SQUARES.filter((s) => !s.section || enabled.has(s.section)) : []
   return [arrange(layout, offered), layout, (l) => void setLayout(l)]
 }
 

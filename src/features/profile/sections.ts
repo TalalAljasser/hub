@@ -13,7 +13,7 @@ const ALL_SECTIONS: SectionRoute[] = ['tasks', 'calendar', 'mail', 'ideas', 'pra
 
 /** Sections that can be turned off, with the words used for their switch. */
 export const OPTIONAL_SECTIONS: { route: 'prayer' | 'school'; title: string; desc: string }[] = [
-  { route: 'prayer', title: 'Faith', desc: 'Prayer times, Qibla, Quran, adhkar and fasting (Islam).' },
+  { route: 'prayer', title: 'Faith', desc: 'Islam: prayer times, Qibla, Quran, adhkar and fasting. More faiths are coming.' },
   { route: 'school', title: 'School', desc: 'Courses, timetable, exams, grades and a study timer.' },
 ]
 

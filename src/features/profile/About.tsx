@@ -1,11 +1,11 @@
 import { ChevronRight, Info } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Card, Sheet } from '../../components/ui'
+import { APP_NAME, PRIVACY_URL, SERVER_URL, SUPPORT_EMAIL, SUPPORT_URL, TERMS_URL } from '../../config'
 import { SYNC_URL } from '../../db'
-import { PUSH_URL } from '../../lib/push'
 import { platform } from '../../platform'
 
-/** Settings → About Hub: version, what's kept where, privacy in plain words, credits. */
+/** Settings → About: version, what's kept where, privacy in plain words, help, credits. */
 export function AboutCard() {
   const [open, setOpen] = useState(false)
   return (
@@ -16,13 +16,13 @@ export function AboutCard() {
           platform.haptic()
           setOpen(true)
         }}
-        className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+        className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-start transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
       >
         <span>
-          <span className="block text-sm font-medium">About Hub</span>
-          <span className="block text-xs text-slate-500 dark:text-slate-400">Version {__APP_VERSION__}, privacy and credits</span>
+          <span className="block text-sm font-medium">{`About ${APP_NAME}`}</span>
+          <span className="block text-xs text-slate-500 dark:text-slate-400">{`Version ${__APP_VERSION__}, privacy, help and credits`}</span>
         </span>
-        <ChevronRight size={18} className="shrink-0 text-slate-400" />
+        <ChevronRight size={18} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
       </button>
       <AboutSheet open={open} onClose={() => setOpen(false)} />
     </Card>
@@ -37,6 +37,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     </section>
   )
 }
+
+const LINK = 'inline-block font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400'
 
 const CREDITS: [string, string][] = [
   ['React', 'https://react.dev'],
@@ -53,12 +55,12 @@ const CREDITS: [string, string][] = [
 
 export function AboutSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Sheet open={open} onClose={onClose} title="About Hub">
+    <Sheet open={open} onClose={onClose} title={`About ${APP_NAME}`}>
       <div className="space-y-5">
         <div className="flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-12 w-12 rounded-xl" />
           <div>
-            <p className="font-semibold">Hub</p>
+            <p className="font-semibold">{APP_NAME}</p>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Version {__APP_VERSION__} · {platform.installed() ? 'installed app' : 'in the browser'}
             </p>
@@ -67,33 +69,59 @@ export function AboutSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
         <Section title="What’s kept where">
           <p>
-            <b>On this device:</b> everything. Hub keeps all of it in the browser’s storage, so it opens and works with no internet.
+            <b>On this device:</b> everything. It’s all kept in the app’s own storage, so it opens and works with no internet.
           </p>
           {SYNC_URL && (
             <p>
-              <b>Synced:</b> when you sign in under Sync, your tasks, calendar, notes, money, health and the rest go to Dexie Cloud so all your devices match. Only your account can read it.
+              <b>Synced:</b> when you sign in under Sync, your tasks, calendar, notes, money, health, where you live and the rest go to Dexie Cloud so all your devices match. Only your account can read it.
             </p>
           )}
           <p>
-            <b>This device only:</b> the app lock, this device’s location, the colour theme and the hub layout.
+            <b>This device only:</b> the app lock, the prayer calculation method, the colour theme and the hub layout.
           </p>
-          {PUSH_URL && (
+          {SERVER_URL && (
             <p>
-              <b>The Hub server:</b> only for things that need it: reminders, email, AI, Siri, calendar links, Whoop and Apple Pay. It keeps what those need (for example your upcoming reminders and email sign-ins), not copies of your data.
+              <b>The server:</b> only for things that need it: reminders, email, AI, Siri, calendar links, Whoop and Apple Pay. It keeps what those need (for example your upcoming reminders and email sign-ins), not copies of your data.
             </p>
           )}
         </Section>
 
         <Section title="Privacy in plain words">
-          <ul className="list-disc space-y-1 pl-5">
+          <ul className="list-disc space-y-1 ps-5">
             <li>No adverts, no tracking, no analytics. Nothing is sold or shared.</li>
             <li>Weather and place search send only a rounded location or the name you type, to Open-Meteo.</li>
             <li>AI features send what you ask about to Anthropic’s Claude, only when you use them.</li>
             <li>Export a backup or erase everything any time under Data and offline.</li>
           </ul>
-          <a className="inline-block font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400" href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">
-            Read the full privacy policy
-          </a>
+          <ul className="space-y-1">
+            <li>
+              <a className={LINK} href={PRIVACY_URL} target="_blank" rel="noreferrer">
+                Read the full privacy policy
+              </a>
+            </li>
+            <li>
+              <a className={LINK} href={TERMS_URL} target="_blank" rel="noreferrer">
+                Read the terms of use
+              </a>
+            </li>
+          </ul>
+        </Section>
+
+        <Section title="Help">
+          <ul className="space-y-1">
+            <li>
+              <a className={LINK} href={SUPPORT_URL} target="_blank" rel="noreferrer">
+                Get help and answers to common questions
+              </a>
+            </li>
+            {SUPPORT_EMAIL && (
+              <li>
+                <a className={LINK} href={`mailto:${SUPPORT_EMAIL}`}>
+                  {`Email ${SUPPORT_EMAIL}`}
+                </a>
+              </li>
+            )}
+          </ul>
         </Section>
 
         <Section title="Made with">

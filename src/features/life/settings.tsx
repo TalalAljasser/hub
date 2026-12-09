@@ -1,8 +1,7 @@
 import { BellRing } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Card, Toggle } from '../../components/ui'
-import { useSetting } from '../../lib/hooks'
-import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from '../../lib/prayer'
+import { useLocation } from '../profile/useLocation'
 import { DEFAULT_ALERTS, useLifeAlerts } from './alerts'
 
 // 16px on phones: iOS zooms the page into any smaller input when it's tapped.
@@ -33,8 +32,7 @@ function TimeToggle({ label, value, fallback, onChange }: { label: string; value
 /** Settings → Life alerts: the rain alert, get-in-touch nudges and trip reminders. */
 export function LifeAlertsCard() {
   const [a, setA] = useLifeAlerts()
-  const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
-  const located = hasLocation(prayer)
+  const { located, loaded } = useLocation()
 
   return (
     <Card title="Life alerts" icon={<BellRing size={16} className="text-sky-500" />}>
@@ -45,10 +43,10 @@ export function LifeAlertsCard() {
           desc={
             !a.rain ? (
               'Off'
-            ) : located ? (
+            ) : located || !loaded ? (
               'On days rain is likely, with when it starts.'
             ) : (
-              <span className="text-amber-700 dark:text-amber-300">Needs your location: set it under Prayer times.</span>
+              <span className="text-amber-700 dark:text-amber-300">Needs your location. Set it in Settings → You → Location.</span>
             )
           }
           control={<TimeToggle label="Rain alert" value={a.rain} fallback={DEFAULT_ALERTS.rain} onChange={(rain) => void setA({ rain })} />}

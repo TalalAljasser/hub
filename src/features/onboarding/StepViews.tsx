@@ -1,6 +1,8 @@
-import { Check, Cloud, GraduationCap, Loader2, MapPin, Moon, Music, Sparkles, Wallet } from 'lucide-react'
+import { useObservable } from 'dexie-react-hooks'
+import { Check, Cloud, ExternalLink, FileText, GraduationCap, Loader2, MapPin, Moon, Music, ShieldCheck, Sparkles, Wallet } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Toggle, cx } from '../../components/ui'
+import { APP_NAME, PRIVACY_URL, TERMS_URL } from '../../config'
 import { SYNC_URL, db } from '../../db'
 import type { MusicApp } from '../../lib/profile'
 import { platform } from '../../platform'
@@ -25,6 +27,8 @@ export interface Draft {
   music: MusicApp
   currency: string
   second: string
+  /** Ticked "I'm 13 or older and agree" */
+  agreed: boolean
 }
 
 interface StepProps {
@@ -56,7 +60,7 @@ function Choices<T extends string>({ value, onChange, options, label }: { value:
             onChange(o.value)
           }}
           className={cx(
-            'flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition active:scale-[0.98]',
+            'flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-start text-sm font-medium transition active:scale-[0.98]',
             value === o.value
               ? 'border-accent-500 bg-accent-50 text-accent-800 ring-2 ring-accent-500/20 dark:bg-accent-500/10 dark:text-accent-200'
               : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700',
@@ -70,9 +74,44 @@ function Choices<T extends string>({ value, onChange, options, label }: { value:
   )
 }
 
+/** A link that opens outside the app (the legal pages). */
+function OutLink({ href, icon, children }: { href: string; icon: ReactNode; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm font-medium transition hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
+    >
+      <span className="shrink-0 text-accent-600 dark:text-accent-400">{icon}</span>
+      <span className="min-w-0 flex-1">{children}</span>
+      <ExternalLink size={16} className="shrink-0 text-slate-400" />
+    </a>
+  )
+}
+
 /* ---------- Welcome ---------- */
 
-export function WelcomeStep({ canSignIn, afterSignIn }: { canSignIn: boolean; afterSignIn: () => Promise<void> }) {
+export function WelcomeStep() {
+  return (
+    <div className="flex min-h-[60dvh] flex-col justify-center text-center">
+      <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mx-auto mb-6 h-20 w-20 rounded-[22px] shadow-lg shadow-slate-900/10" />
+      <h1 className="text-[32px] leading-tight font-bold tracking-tight">{`Welcome to ${APP_NAME}`}</h1>
+      <p className="mx-auto mt-3 max-w-sm text-[15px] text-slate-500 dark:text-slate-400">
+        Tasks, calendar, habits, money and the rest of life in one place. It works offline, and your things stay on your device unless you choose to sync.
+      </p>
+      <p className="mt-2 text-sm text-slate-400">A few quick questions to make it yours. You can skip any of them.</p>
+      {SYNC_URL && <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">Already using it on another device? You can sign in on the next screen.</p>}
+    </div>
+  )
+}
+
+/* ---------- Account (sync) ---------- */
+
+/** Create an account or sign in (both the same: an email address and a one-time code). Skippable. */
+export function AccountStep({ afterSignIn }: { afterSignIn: () => Promise<void> }) {
+  const user = useObservable(db.cloud.currentUser)
+  const signedIn = !!user?.isLoggedIn
   const [state, setState] = useState<'idle' | 'signing' | 'syncing'>('idle')
   const [error, setError] = useState('')
 
@@ -82,10 +121,7 @@ export function WelcomeStep({ canSignIn, afterSignIn }: { canSignIn: boolean; af
     setState('signing')
     try {
       await db.cloud.login()
-      if (!db.cloud.currentUser.value?.isLoggedIn) {
-        setState('idle')
-        return
-      }
+      if (!db.cloud.currentUser.value?.isLoggedIn) return
       setState('syncing')
       await afterSignIn()
     } catch (e) {
@@ -97,23 +133,37 @@ export function WelcomeStep({ canSignIn, afterSignIn }: { canSignIn: boolean; af
   }
 
   return (
-    <div className="flex min-h-[60dvh] flex-col justify-center text-center">
-      <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mx-auto mb-6 h-20 w-20 rounded-[22px] shadow-lg shadow-slate-900/10" />
-      <h1 className="text-[32px] leading-tight font-bold tracking-tight">Welcome to Hub</h1>
-      <p className="mx-auto mt-3 max-w-sm text-[15px] text-slate-500 dark:text-slate-400">
-        Tasks, calendar, habits, money and the rest of life in one place. It works offline, and your things stay on your device unless you choose to sync.
-      </p>
-      <p className="mt-2 text-sm text-slate-400">A few quick questions to make it yours. Skip any of them.</p>
-      {canSignIn && (
-        <div className="mt-8">
-          <Button variant="ghost" onClick={() => void signIn()} disabled={state !== 'idle'}>
-            {state === 'idle' ? <Cloud size={16} /> : <Loader2 size={16} className="animate-spin" />}
-            {state === 'syncing' ? 'Getting your things…' : 'I already use Hub on another device'}
-          </Button>
-          {error && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+    <>
+      <Title sub="With an account, your tasks, calendar, money and the rest stay the same on your phone, tablet and computer.">{`Use ${APP_NAME} on all your devices`}</Title>
+      {signedIn ? (
+        <div className="mb-5 flex items-center gap-3 rounded-xl border border-accent-500/40 bg-accent-50 px-3 py-3 dark:bg-accent-500/10">
+          <Check size={18} className="shrink-0 text-accent-600 dark:text-accent-400" />
+          <span className="min-w-0 flex-1 text-sm font-medium break-words">{user?.email ? `Signed in as ${user.email}.` : 'You’re signed in.'}</span>
         </div>
+      ) : (
+        <Button variant="primary" className="mb-5 w-full py-3 text-base" onClick={() => void signIn()} disabled={state !== 'idle'}>
+          {state === 'idle' ? <Cloud size={18} /> : <Loader2 size={18} className="animate-spin" />}
+          {state === 'syncing' ? 'Getting your things…' : state === 'signing' ? 'Signing in…' : 'Create an account or sign in'}
+        </Button>
       )}
-    </div>
+      {error && <p className="mb-4 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+      <ul className="space-y-3">
+        {[
+          'You sign in with your email address and a one-time code. There’s no password to remember.',
+          'Already use it on another device? Sign in with the same email address and your things come straight here.',
+          'Rather not? Skip this. Everything stays on this device, and you can sign in later in Settings → Sync.',
+        ].map((t) => (
+          <li key={t} className="flex gap-3 text-[15px] text-slate-600 dark:text-slate-300">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" />
+            {t}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-6 text-xs text-slate-500 dark:text-slate-400">Your email address is only used to sign you in and keep your devices in sync.</p>
+      <a className="mt-1 inline-block text-xs font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400" href={PRIVACY_URL} target="_blank" rel="noreferrer">
+        Read the privacy policy
+      </a>
+    </>
   )
 }
 
@@ -162,7 +212,15 @@ export function PlaceStep({ draft, update }: StepProps) {
 
   return (
     <>
-      <Title sub={`For weather${draft.faith ? ', prayer times' : ''} and local extras. Only a rounded location ever leaves your device.`}>Where do you live?</Title>
+      <Title
+        sub={
+          draft.faith
+            ? 'For weather, rain alerts, prayer times and local extras. Only a rounded location ever leaves your device.'
+            : 'For weather, rain alerts and local extras. Only a rounded location ever leaves your device.'
+        }
+      >
+        Where do you live?
+      </Title>
       {chosen ? (
         <div className="mb-5 flex items-center gap-3 rounded-xl border border-accent-500/40 bg-accent-50 px-3 py-3 dark:bg-accent-500/10">
           <MapPin size={18} className="shrink-0 text-accent-600 dark:text-accent-400" />
@@ -232,17 +290,25 @@ function SectionSwitch({ icon, title, desc, on, onChange }: { icon: ReactNode; t
 export function SectionsStep({ draft, update }: StepProps) {
   return (
     <>
-      <Title sub="Tasks, calendar, ideas, money, health and life are always there. Choose the extras; change them any time in Settings.">What do you want in Hub?</Title>
+      <Title sub="Tasks, calendar, ideas, money, health and life are always there. Turn on any extras you want; you can change them any time in Settings.">{`What do you want in ${APP_NAME}?`}</Title>
       <div className="space-y-2.5">
         <SectionSwitch
-          icon={<span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500"><Moon size={18} /></span>}
+          icon={
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500">
+              <Moon size={18} />
+            </span>
+          }
           title="Faith"
-          desc="Prayer times, Qibla, Quran, adhkar and fasting (Islam)."
+          desc="Islam: prayer times, Qibla, Quran, adhkar and fasting. More faiths are coming."
           on={draft.faith}
           onChange={(faith) => update({ faith })}
         />
         <SectionSwitch
-          icon={<span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500"><GraduationCap size={18} /></span>}
+          icon={
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500">
+              <GraduationCap size={18} />
+            </span>
+          }
           title="School"
           desc="Courses, timetable, exams, grades and a study timer."
           on={draft.student}
@@ -294,14 +360,50 @@ export function LookStep(theme: ThemeProps) {
   )
 }
 
+/* ---------- Agree ---------- */
+
+/** The Terms of use and Privacy policy, and "I'm 13 or older and agree": needed to finish. */
+export function AgreeStep({ draft, update }: StepProps) {
+  return (
+    <>
+      <Title sub="Please read how the app works and how your data is looked after.">One last thing</Title>
+      <div className="space-y-2.5">
+        <OutLink href={TERMS_URL} icon={<FileText size={18} />}>
+          Terms of use
+        </OutLink>
+        <OutLink href={PRIVACY_URL} icon={<ShieldCheck size={18} />}>
+          Privacy policy
+        </OutLink>
+      </div>
+      <label
+        className={cx(
+          'mt-6 flex cursor-pointer items-start gap-3 rounded-xl border px-3 py-3 transition',
+          draft.agreed ? 'border-accent-500 bg-accent-50 ring-2 ring-accent-500/20 dark:bg-accent-500/10' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900',
+        )}
+      >
+        <input
+          type="checkbox"
+          className="mt-0.5 h-5 w-5 shrink-0 accent-accent-600"
+          checked={draft.agreed}
+          onChange={(e) => {
+            platform.haptic()
+            update({ agreed: e.target.checked })
+          }}
+        />
+        <span className="text-[15px]">I’m 13 or older, and I agree to the Terms of use and the Privacy policy.</span>
+      </label>
+    </>
+  )
+}
+
 /* ---------- Done ---------- */
 
 export function DoneStep({ name }: { name: string }) {
   const first = name.trim().split(/\s+/)[0]
   const signedIn = !!SYNC_URL && !!db.cloud.currentUser.value?.isLoggedIn
   const tips = [
-    'Add anything from the top of the hub. Try “essay due fri 5pm” or “gym every weekday 6am”.',
-    !platform.installed() && 'Install Hub so it opens like an app: Settings → Install on your devices shows how.',
+    'Add anything from the top of the hub. Try “call the dentist fri 5pm” or “gym every weekday 6am”.',
+    !platform.installed() && `Install ${APP_NAME} so it opens like an app: Settings → Install on your devices shows how.`,
     SYNC_URL && !signedIn && 'Using more than one device? Sign in under Settings → Sync to keep them the same.',
     'Change any of this later in Settings → You.',
   ].filter((t): t is string => !!t)

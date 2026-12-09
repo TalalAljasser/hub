@@ -19,15 +19,54 @@ export const METHODS: { key: MethodKey; label: string }[] = [
   { key: 'Tehran', label: 'Tehran' },
 ]
 
+/**
+ * This device's 'prayer' setting: the calculation method and Asr time (per device), and a
+ * copy of the location kept in step with the profile's (features/profile/location.ts).
+ * Read the location through features/profile/useLocation.ts, which prefers the profile's.
+ */
 export interface PrayerSettings {
   lat?: number
   lng?: number
   place?: string
+  /** ISO country code of that place, when known (so a move to another country can change the method). */
+  country?: string
   method: MethodKey
   madhab: 'shafi' | 'hanafi'
 }
 
-export const DEFAULT_PRAYER: PrayerSettings = { method: 'UmmAlQura', madhab: 'shafi' }
+/** Muslim World League until a location is set; then the usual method for that country (lib/autolocate.ts). */
+export const DEFAULT_PRAYER: PrayerSettings = { method: 'MuslimWorldLeague', madhab: 'shafi' }
+
+/** The default before a location came with its own method. */
+const OLD_DEFAULT_METHOD: MethodKey = 'UmmAlQura'
+
+/**
+ * A location saved without a method was read with the old default (Umm al-Qura): the
+ * change that keeps it, so its prayer times don't move. Null when there's nothing to keep.
+ */
+export function keepOldMethod(saved: Partial<PrayerSettings> | undefined): Partial<PrayerSettings> | null {
+  if (!saved || saved.method || typeof saved.lat !== 'number' || typeof saved.lng !== 'number') return null
+  return { method: OLD_DEFAULT_METHOD }
+}
+
+/** Where you live, from the profile (synced). */
+export interface HomeLocation {
+  lat?: number
+  lng?: number
+  city?: string
+  country?: string
+}
+
+/**
+ * The settings everything location-based works from: this device's method and Asr time,
+ * at where you live (the profile) when that has a usable location, otherwise at this
+ * device's own location.
+ */
+export function atHome(device: PrayerSettings, home: HomeLocation): PrayerSettings {
+  if (typeof home.lat !== 'number' || typeof home.lng !== 'number') return device
+  const at: PrayerSettings = { ...device, lat: home.lat, lng: home.lng, place: home.city || device.place, country: home.country || device.country }
+  return hasLocation(at) ? at : device
+}
 
 export type PrayerKey = 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'
 

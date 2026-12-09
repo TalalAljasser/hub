@@ -1,12 +1,12 @@
 import { useEffect } from 'react'
 import { db } from '../db'
+import { useLocation } from '../features/profile/useLocation'
 import { useSetting } from './hooks'
-import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from './prayer'
 
 /**
- * Weather from Open-Meteo (free, no account), for the place set under Prayer times.
- * The location is rounded to about 1 km before it's sent. Kept on the device so the
- * tile still shows the last forecast offline.
+ * Weather from Open-Meteo (free, no account), for your location (Settings → You →
+ * Location; see features/profile/useLocation.ts). The location is rounded to about 1 km
+ * before it's sent. Kept on the device so the tile still shows the last forecast offline.
  */
 
 export interface Weather {
@@ -88,13 +88,12 @@ export function kindOf(code: number): WeatherKind {
   return 'storm'
 }
 
-/** The latest weather for the prayer location: cached straight away, refreshed when stale. */
+/** The latest weather for your location: cached straight away, refreshed when stale. */
 export function useWeather(): { weather: Weather | null; located: boolean; place?: string } {
-  const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+  const { settings: at, located } = useLocation()
   const [cached, , loaded] = useSetting<Weather>(KEY, EMPTY)
-  const located = hasLocation(prayer)
-  const lat = prayer.lat
-  const lng = prayer.lng
+  const lat = at.lat
+  const lng = at.lng
   const moved = located && cached.fetchedAt > 0 && (Math.abs(cached.lat - lat!) > 0.05 || Math.abs(cached.lng - lng!) > 0.05)
   const stale = Date.now() - cached.fetchedAt > STALE
 
@@ -103,5 +102,5 @@ export function useWeather(): { weather: Weather | null; located: boolean; place
     if (stale || moved) fetchWeather(lat!, lng!).catch((e) => console.warn('Weather:', e))
   }, [loaded, located, stale, moved, lat, lng])
 
-  return { weather: located && cached.fetchedAt > 0 && !moved ? cached : null, located, place: prayer.place }
+  return { weather: located && cached.fetchedAt > 0 && !moved ? cached : null, located, place: at.place }
 }

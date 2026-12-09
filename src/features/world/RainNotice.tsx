@@ -8,7 +8,7 @@ import { DAY_FROM, DAY_TO, hourWords, rainLine, rainSpell } from './rain'
 /**
  * A one-line heads-up when rain is likely for the rest of today ("Rain from 3pm. Take an
  * umbrella."), or tomorrow once it's evening. Shows nothing on dry days, without a place
- * set (Settings → Prayer times) or before the first forecast has arrived.
+ * set (Settings → You → Location) or before the first forecast has arrived.
  */
 export function RainNotice({ className }: { className?: string }) {
   const now = useNow(5 * 60_000)

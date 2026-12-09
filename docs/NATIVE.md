@@ -139,11 +139,11 @@ that check in the native `haptic` too.
   local notifications and leave the server.
 - **CORS.** The Worker's allowed origins need `capacitor://localhost` and
   `https://localhost`.
-- **Accounts.** The Worker only lets its owner register devices today (`register()` in
-  `server/src/index.ts`). An App Store app has to work for everyone, including the
-  reviewer: make the server multi-user first, or make sure the app is complete without it
-  (it is: those features show "Reminders, email and AI aren't available on this account
-  yet").
+- **Accounts.** The Worker keeps each user's things apart, and serves its owner and the
+  people on its allow list (`ALLOWED_SUBS_SHA256`, see `docs/OPERATIONS.md`). An App Store
+  app has to work for everyone, including the reviewer: open the server to every signed-in
+  user (with fair limits), or make sure the app is complete without it (it is: those
+  features say plainly that they aren't available on this account).
 
 ## 4. What the stores need
 
@@ -160,7 +160,9 @@ that check in the native `haptic` too.
   linked to you, not for tracking); user content (tasks, notes, journal; app
   functionality); health and fitness (if HealthKit is on); coarse location (weather and
   prayer times, not linked to you); no tracking, no advertising data.
-- A public privacy policy URL: `public/privacy.html` is written for any user.
+- A public privacy policy URL: `public/privacy.html` is written for any user, and
+  `src/config.ts` links it (and the terms of use) from first-run setup and Settings → About.
+  Set `VITE_APP_URL` so a native build links to the live pages.
 - In-app account deletion (guideline 5.1.1(v)), because sync creates an account: add
   "Delete my account" next to Sign out that erases the data and deletes the Dexie Cloud
   user.
@@ -178,8 +180,8 @@ that check in the native `haptic` too.
 
 ## 5. Checklist
 
-1. Make the Hub server multi-user (or confirm the app is complete without it) and add
-   native origins to its CORS list.
+1. Open the Hub server to everyone who signs in, with fair limits (or confirm the app is
+   complete without it), and add native origins to its CORS list.
 2. Add Capacitor (section 1), build, `npx cap sync`, and run on a simulator and a real
    phone. Check sign-in, sync, offline use and the safe areas.
 3. Write `src/platform/native.ts` and select it in `src/platform/index.ts`. Skip the

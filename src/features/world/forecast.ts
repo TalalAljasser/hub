@@ -1,13 +1,14 @@
 import { useEffect } from 'react'
 import { db, getSetting } from '../../db'
 import { useSetting } from '../../lib/hooks'
-import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from '../../lib/prayer'
+import { hasLocation } from '../../lib/prayer'
+import { getLocation, useLocation } from '../profile/useLocation'
 import type { RainHour } from './rain'
 
 /**
- * Hourly rain for where you are, from Open-Meteo (free, no account), for the place set
- * under Prayer times (the same place the weather uses). Rounded to about 1 km before it's
- * sent, and kept on the device so the last forecast still shows offline.
+ * Hourly rain for where you are, from Open-Meteo (free, no account), for your location
+ * (Settings → You → Location, the same place the weather uses). Rounded to about 1 km
+ * before it's sent, and kept on the device so the last forecast still shows offline.
  */
 
 export interface RainForecast {
@@ -58,14 +59,14 @@ const near = (f: RainForecast, lat: number, lng: number) => Math.abs(f.lat - lat
  * (when online). Falls back to an older copy if fetching fails; null with no place set.
  */
 export async function loadRainForecast(): Promise<RainForecast | null> {
-  const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
-  if (!hasLocation(prayer)) return null
+  const at = await getLocation()
+  if (!hasLocation(at)) return null
   const cached = await getSetting<RainForecast>(RAIN_KEY, EMPTY)
-  const usable = cached.fetchedAt > 0 && near(cached, prayer.lat, prayer.lng)
+  const usable = cached.fetchedAt > 0 && near(cached, at.lat, at.lng)
   if (usable && Date.now() - cached.fetchedAt < STALE) return cached
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return usable ? cached : null
   try {
-    return await fetchRainForecast(prayer.lat, prayer.lng)
+    return await fetchRainForecast(at.lat, at.lng)
   } catch (e) {
     console.warn('Rain forecast:', e)
     return usable ? cached : null
@@ -74,11 +75,10 @@ export async function loadRainForecast(): Promise<RainForecast | null> {
 
 /** The kept forecast straight away, refreshed when it's an hour old or you've moved. */
 export function useRainForecast(): { forecast: RainForecast | null; located: boolean } {
-  const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+  const { settings: at, located } = useLocation()
   const [cached, , loaded] = useSetting<RainForecast>(RAIN_KEY, EMPTY)
-  const located = hasLocation(prayer)
-  const lat = prayer.lat
-  const lng = prayer.lng
+  const lat = at.lat
+  const lng = at.lng
   const moved = located && cached.fetchedAt > 0 && !near(cached, lat!, lng!)
   const fetchedAt = cached.fetchedAt
 

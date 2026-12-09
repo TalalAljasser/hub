@@ -6,11 +6,11 @@ import { getProfile } from './profile'
 import { serverApi } from './push'
 
 /**
- * Sets prayer times (and so the weather) to roughly where this device is, the first
- * time Hub runs here without a location. Uses the Hub server's guess from the
- * connection (city level) when this account may use the server, otherwise the
- * device's time zone (as first-run setup does), so there's no permission prompt;
- * Settings → Location → "Use my location" switches to exact GPS.
+ * When you haven't said where you live, sets this device's location (weather, rain and
+ * prayer times) to roughly where it is, the first time Hub runs here without one. Uses
+ * the Hub server's guess from the connection (city level) when this account may use the
+ * server, otherwise the device's time zone (as first-run setup does), so there's no
+ * permission prompt; Settings → You → Location sets it properly ("Use my location" for GPS).
  */
 
 interface Guess {
@@ -80,7 +80,10 @@ export async function autoLocate(): Promise<boolean> {
   if (running) return false
   // First-run setup picks the home city itself; a location saved before it's done would
   // also make this device look already set up (features/profile/existing.ts).
-  if (!(await getProfile()).onboarded) return false
+  const profile = await getProfile()
+  if (!profile.onboarded) return false
+  // Where you live is set: this device follows that instead (features/profile/location.ts).
+  if (typeof profile.lat === 'number' && typeof profile.lng === 'number') return false
   const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
   // Only once per device, and never over a location you set.
   if (hasLocation(prayer) || (await getSetting<boolean>(DONE_KEY, false))) return false
@@ -93,8 +96,9 @@ export async function autoLocate(): Promise<boolean> {
       lat: Math.round(here.lat * 1000) / 1000,
       lng: Math.round(here.lng * 1000) / 1000,
       place: here.city || prayer.place,
+      country: (here.country || '').toUpperCase() || undefined,
       method: methodForCountry(here.country),
-    })
+    } satisfies PrayerSettings)
     await setSetting(DONE_KEY, true)
     return true
   } finally {
