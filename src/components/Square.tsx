@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { SquareSize } from '../features/types'
+import { t } from '../i18n'
 import { haptic } from '../lib/haptics'
 import type { Go } from '../lib/hooks'
 import { SECTION_BY_ROUTE, type Section } from '../sections'
@@ -39,7 +40,9 @@ export function Square({
   size?: SquareSize
   children: ReactNode
 }) {
-  const { title, icon: Icon, tone } = head ?? SECTION_BY_ROUTE[section ?? 'tasks']
+  const { title: english, icon: Icon, tone } = head ?? SECTION_BY_ROUTE[section ?? 'tasks']
+  // Titles are English marked with msg() (a section's, Countdowns, Routines); one already translated stays as it is.
+  const title = t(english)
   const open = () => {
     haptic()
     if (onOpen) onOpen()
@@ -55,11 +58,11 @@ export function Square({
     <div
       role="button"
       tabIndex={0}
-      aria-label={`Open ${title}`}
+      aria-label={t('Open {title}', { title })}
       onClick={open}
       onKeyDown={onKey}
       className={cx(
-        'card relative flex h-full min-h-0 min-w-0 cursor-pointer flex-col overflow-hidden p-3.5 text-left transition duration-150 outline-none select-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.97] md:p-4 dark:hover:border-slate-700',
+        'card relative flex h-full min-h-0 min-w-0 cursor-pointer flex-col overflow-hidden p-3.5 text-start transition duration-150 outline-none select-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.97] md:p-4 dark:hover:border-slate-700',
         SIZE_CLASS[size],
       )}
     >
@@ -69,7 +72,7 @@ export function Square({
           <Icon size={16} strokeWidth={2.25} />
         </span>
         <span className="shrink-0 text-[15px] font-semibold tracking-tight">{title}</span>
-        {meta && <span className="ml-auto flex min-w-0 items-center gap-1 truncate text-xs text-slate-400 tabular-nums dark:text-slate-500">{meta}</span>}
+        {meta && <span className="ms-auto flex min-w-0 items-center gap-1 truncate text-xs text-slate-400 tabular-nums dark:text-slate-500">{meta}</span>}
       </div>
       <div className="relative mt-3 flex min-h-0 flex-1 flex-col">{children}</div>
     </div>

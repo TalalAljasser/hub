@@ -1,5 +1,6 @@
 import { ChevronLeft, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { t } from '../i18n'
 import { IconButton, cx, useModal } from './ui'
 
 /**
@@ -78,13 +79,13 @@ export function Panel({
                 !back && 'md:hidden',
               )}
             >
-              <ChevronLeft size={24} strokeWidth={2.25} className="rtl:-scale-x-100" /> {back ? back.label : 'Hub'}
+              <ChevronLeft size={24} strokeWidth={2.25} className="rtl:-scale-x-100" /> {back ? back.label : t('Hub')}
             </button>
             <h1 className="pointer-events-none absolute inset-x-0 text-center text-[17px] font-semibold md:static md:flex-1 md:text-start md:text-xl md:font-bold md:tracking-tight">
               {title}
             </h1>
             <span className="hidden md:block">
-              <IconButton label="Close" onClick={onClose}>
+              <IconButton label={t('Close')} onClick={onClose}>
                 <X size={20} />
               </IconButton>
             </span>

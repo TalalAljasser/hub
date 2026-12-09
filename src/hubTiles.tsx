@@ -12,6 +12,7 @@ import { MoneySquare } from './features/money/tiles'
 import { useSectionState } from './features/profile/hooks'
 import { SchoolSquare } from './features/school/tiles'
 import type { SquareProps, SquareSize } from './features/types'
+import { msg, t } from './i18n'
 import { haptic } from './lib/haptics'
 import { useSetting } from './lib/hooks'
 import { SECTION_BY_ROUTE, type Section } from './sections'
@@ -19,6 +20,7 @@ import { SECTION_BY_ROUTE, type Section } from './sections'
 /** A square on the hub grid: a section's, or one of the hub's own (Countdowns, Routines). */
 export interface HubSquare {
   id: string
+  /** English, marked with msg(): show it with t(). */
   title: string
   icon: LucideIcon
   tone: string
@@ -107,11 +109,11 @@ export class TileBoundary extends Component<{ children: ReactNode }, { failed: b
   }
 }
 
-/** A small square, a wide rectangle, a big square. */
-const SIZES: { value: SquareSize; label: string; icon: LucideIcon; px: number }[] = [
-  { value: 'small', label: 'Small', icon: SquareIcon, px: 11 },
-  { value: 'wide', label: 'Wide', icon: RectangleHorizontal, px: 17 },
-  { value: 'large', label: 'Large', icon: SquareIcon, px: 17 },
+/** A small square, a wide rectangle, a big square. `aria` names the button, with the square's {title}. */
+const SIZES: { value: SquareSize; label: string; aria: string; icon: LucideIcon; px: number }[] = [
+  { value: 'small', label: msg('Small'), aria: msg('Small {title}'), icon: SquareIcon, px: 11 },
+  { value: 'wide', label: msg('Wide'), aria: msg('Wide {title}'), icon: RectangleHorizontal, px: 17 },
+  { value: 'large', label: msg('Large'), aria: msg('Large {title}'), icon: SquareIcon, px: 17 },
 ]
 
 export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -139,24 +141,25 @@ export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => 
     <Sheet
       open={open}
       onClose={onClose}
-      title="Edit hub"
+      title={t('Edit hub')}
       footer={
         <>
           <Button variant="ghost" onClick={() => setLayout(DEFAULT_LAYOUT)}>
-            Reset
+            {t('Reset')}
           </Button>
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t('Done')}
           </Button>
         </>
       }
     >
       <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
-        Choose the squares on your hub, their order and size: small, wide or large (bigger ones show more). This device only, so your phone and laptop can differ. A hidden section still opens from search (⌘K).
+        {t('Choose the squares on your hub, their order and size: small, wide or large (bigger ones show more). This device only, so your phone and laptop can differ. A hidden section still opens from search (⌘K).')}
       </p>
       <ul className="divide-y divide-slate-100 dark:divide-slate-800">
         {squares.map((s, i) => {
-          const { title, icon: Icon, tone } = s
+          const { icon: Icon, tone } = s
+          const title = t(s.title)
           const hidden = layout.hidden.includes(s.id)
           const size = sizeOf(layout, s.id)
           return (
@@ -165,7 +168,7 @@ export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => 
                 type="button"
                 onClick={() => toggle(s.id)}
                 aria-pressed={!hidden}
-                aria-label={hidden ? `Show ${title}` : `Hide ${title}`}
+                aria-label={hidden ? t('Show {title}', { title }) : t('Hide {title}', { title })}
                 className={cx(
                   'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition active:scale-90',
                   hidden ? 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800' : 'text-accent-600 hover:bg-accent-50 dark:text-accent-400 dark:hover:bg-slate-800',
@@ -177,16 +180,16 @@ export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => 
                 <Icon size={16} />
               </span>
               <span className={cx('min-w-0 flex-1 truncate text-[15px]', hidden && 'text-slate-400 line-through dark:text-slate-500')}>{title}</span>
-              <span role="group" aria-label={`${title} size`} className={cx('flex shrink-0 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800', hidden && 'opacity-40')}>
-                {SIZES.map(({ value, label, icon: SizeIcon, px }) => (
+              <span role="group" aria-label={t('{title} size', { title })} className={cx('flex shrink-0 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800', hidden && 'opacity-40')}>
+                {SIZES.map(({ value, label, aria, icon: SizeIcon, px }) => (
                   <button
                     key={value}
                     type="button"
                     disabled={hidden}
                     onClick={() => resize(s.id, value)}
                     aria-pressed={size === value}
-                    aria-label={`${label} ${title}`}
-                    title={label}
+                    aria-label={t(aria, { title })}
+                    title={t(label)}
                     className={cx(
                       'flex h-7 w-7 items-center justify-center rounded-md transition active:scale-90',
                       size === value ? 'bg-white text-accent-600 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200',
@@ -196,10 +199,10 @@ export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => 
                   </button>
                 ))}
               </span>
-              <IconButton label={`Move ${title} up`} onClick={() => move(s.id, -1)} disabled={i === 0} className="h-8 w-8 shrink-0 disabled:opacity-30">
+              <IconButton label={t('Move {title} up', { title })} onClick={() => move(s.id, -1)} disabled={i === 0} className="h-8 w-8 shrink-0 disabled:opacity-30">
                 <ArrowUp size={16} />
               </IconButton>
-              <IconButton label={`Move ${title} down`} onClick={() => move(s.id, 1)} disabled={i === squares.length - 1} className="h-8 w-8 shrink-0 disabled:opacity-30">
+              <IconButton label={t('Move {title} down', { title })} onClick={() => move(s.id, 1)} disabled={i === squares.length - 1} className="h-8 w-8 shrink-0 disabled:opacity-30">
                 <ArrowDown size={16} />
               </IconButton>
             </li>

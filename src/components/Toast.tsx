@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../db'
+import { t } from '../i18n'
 import { haptic } from '../lib/haptics'
 import { cx, reducedMotion } from './ui'
 
@@ -76,21 +77,21 @@ export function Toaster() {
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)]" aria-live="polite">
       {list.map((t) => (
-        <ToastView key={t.id} t={t} />
+        <ToastView key={t.id} item={t} />
       ))}
     </div>
   )
 }
 
-function ToastView({ t }: { t: ToastItem }) {
+function ToastView({ item }: { item: ToastItem }) {
   const [dx, setDx] = useState(0)
   const start = useRef<{ x: number; id: number } | null>(null)
   const run = (fn: () => void | Promise<void>) => {
-    dismiss(t.id)
+    dismiss(item.id)
     haptic()
     void Promise.resolve()
       .then(fn)
-      .catch((e: unknown) => toast(e instanceof Error ? e.message : 'Couldn’t do that', { tone: 'error' }))
+      .catch((e: unknown) => toast(e instanceof Error ? e.message : t('Couldn’t do that'), { tone: 'error' }))
   }
   return (
     <div
@@ -103,7 +104,7 @@ function ToastView({ t }: { t: ToastItem }) {
       onPointerMove={(e) => start.current?.id === e.pointerId && setDx(e.clientX - start.current.x)}
       onPointerUp={() => {
         start.current = null
-        if (Math.abs(dx) > 70) dismiss(t.id)
+        if (Math.abs(dx) > 70) dismiss(item.id)
         else setDx(0)
       }}
       onPointerCancel={() => {
@@ -113,24 +114,24 @@ function ToastView({ t }: { t: ToastItem }) {
       style={dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(0.2, 1 - Math.abs(dx) / 220) } : undefined}
       className={cx(
         'pointer-events-auto flex w-full max-w-md touch-pan-y items-center gap-3 rounded-2xl px-4 py-3 text-sm shadow-lg ring-1 ring-black/5 select-none md:w-auto md:min-w-72',
-        t.leaving ? 'animate-toast-out' : 'animate-toast',
+        item.leaving ? 'animate-toast-out' : 'animate-toast',
         !dx && 'transition-[transform,opacity] duration-200',
-        t.tone === 'error'
+        item.tone === 'error'
           ? 'bg-rose-600 text-white'
-          : t.tone === 'success'
+          : item.tone === 'success'
             ? 'bg-emerald-600 text-white'
             : 'bg-slate-900/95 text-white backdrop-blur dark:bg-slate-100/95 dark:text-slate-900',
       )}
     >
-      <span className="min-w-0 flex-1">{t.text}</span>
-      {t.action && (
-        <button type="button" className="shrink-0 rounded-md px-1.5 py-0.5 font-semibold opacity-80 transition hover:opacity-100 active:scale-95" onClick={() => run(t.action!.run)}>
-          {t.action.label}
+      <span className="min-w-0 flex-1">{item.text}</span>
+      {item.action && (
+        <button type="button" className="shrink-0 rounded-md px-1.5 py-0.5 font-semibold opacity-80 transition hover:opacity-100 active:scale-95" onClick={() => run(item.action!.run)}>
+          {item.action.label}
         </button>
       )}
-      {t.undo && (
-        <button type="button" className="shrink-0 rounded-md px-1.5 py-0.5 font-semibold underline-offset-2 transition hover:underline active:scale-95" onClick={() => run(t.undo!)}>
-          Undo
+      {item.undo && (
+        <button type="button" className="shrink-0 rounded-md px-1.5 py-0.5 font-semibold underline-offset-2 transition hover:underline active:scale-95" onClick={() => run(item.undo!)}>
+          {t('Undo')}
         </button>
       )}
     </div>

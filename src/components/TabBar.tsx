@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useMedia } from '../features/calendar/hooks'
+import { formatNumber, t } from '../i18n'
 import { haptic } from '../lib/haptics'
 import { GRID_COLUMNS, nextTabIndex, planTabs, selectedPill } from './tabLayout'
 import { Sheet, cx } from './ui'
@@ -125,11 +126,11 @@ export function TabBar<T extends string>({
           {inMore ? (
             <>
               {/* The open tab is behind More, so More shows its name (without its icon, to leave room). */}
-              <span className="sr-only">More: </span>
+              <span className="sr-only">{t('More:')} </span>
               <span className="min-w-0 truncate">{tabs[index].label}</span>
             </>
           ) : (
-            <span>More</span>
+            <span>{t('More')}</span>
           )}
           <ChevronDown size={14} aria-hidden className="shrink-0 opacity-70" />
         </button>
@@ -171,7 +172,7 @@ export function TabBar<T extends string>({
                   >
                     {t.icon}
                     <span className="min-w-0 flex-1 truncate">{t.label}</span>
-                    {!!t.count && <span className="text-sm text-slate-400 tabular-nums dark:text-slate-500">{t.count}</span>}
+                    {!!t.count && <span className="text-sm text-slate-400 tabular-nums dark:text-slate-500">{formatNumber(t.count)}</span>}
                     {on && <Check size={18} aria-hidden className="shrink-0" />}
                   </button>
                 </li>
@@ -230,7 +231,7 @@ function TabPill<T extends string>({
       >
         {tab.icon}
         <span className="min-w-0">{tab.label}</span>
-        {!!tab.count && <span className={cx('text-xs tabular-nums', selected ? 'text-white/80' : 'text-slate-400 dark:text-slate-500')}>{tab.count}</span>}
+        {!!tab.count && <span className={cx('text-xs tabular-nums', selected ? 'text-white/80' : 'text-slate-400 dark:text-slate-500')}>{formatNumber(tab.count)}</span>}
       </button>
     </>
   )

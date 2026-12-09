@@ -1,8 +1,11 @@
 import { Bell, ChevronRight, Cloud, CloudOff, Download, ExternalLink, HardDrive, Lock, Palette, RefreshCw, ScanFace, Share, Trash2, Upload } from 'lucide-react'
 import { useObservable } from 'dexie-react-hooks'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { APP_NAME } from '../config'
 import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup } from '../db'
 import { Button, Card, Field, Sheet, Toggle, cx } from '../components/ui'
+import { LOCALE, formatNumber, msg, t, tn } from '../i18n'
+import { tx } from '../i18n/react'
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { FaithRemindersCard } from '../features/faith/settings'
@@ -80,7 +83,7 @@ function SettingsIndex({ go }: { go: Go }) {
     groups[groups.length - 1].push(p)
   }
   return (
-    <nav aria-label="Settings" className="flex flex-col gap-5">
+    <nav aria-label={t('Settings')} className="flex flex-col gap-5">
       {groups.map((group) => (
         <ul key={group[0].id} className="card divide-y divide-slate-100 overflow-hidden dark:divide-slate-800">
           {group.map((p) => {
@@ -99,8 +102,8 @@ function SettingsIndex({ go }: { go: Go }) {
                     <Icon size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-medium">{p.title}</span>
-                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{p.desc}</span>
+                    <span className="block text-[15px] font-medium">{t(p.title)}</span>
+                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{t(p.desc, { app: APP_NAME })}</span>
                   </span>
                   <ChevronRight size={18} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
                 </button>
@@ -109,7 +112,7 @@ function SettingsIndex({ go }: { go: Go }) {
           })}
         </ul>
       ))}
-      <p className="text-center text-xs text-slate-500 dark:text-slate-400">Hub version {__APP_VERSION__}</p>
+      <p className="text-center text-xs text-slate-500 dark:text-slate-400">{t('{app} version {version}', { app: APP_NAME, version: __APP_VERSION__ })}</p>
     </nav>
   )
 }
@@ -168,7 +171,7 @@ function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: Se
             <LanguageCard />
           </Spot>
           <Spot id="appearance">
-            <Card title="Theme" icon={<Palette size={16} className="text-accent-500" />}>
+            <Card title={t('Theme')} icon={<Palette size={16} className="text-accent-500" />}>
               <ThemePicker theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
             </Card>
           </Spot>
@@ -197,8 +200,8 @@ function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: Se
           ) : (
             <PageNote>
               {serverClosed
-                ? 'Reminders on your phone or computer need the Hub server, which your account can’t use yet. The alerts below are saved and start working once it can.'
-                : 'This copy of Hub can’t send reminders to your devices. The alerts below are saved for when it can.'}
+                ? t('Reminders on your phone or computer need the {app} server, which your account can’t use yet. The alerts below are saved and start working once it can.', { app: APP_NAME })
+                : t('This copy of {app} can’t send reminders to your devices. The alerts below are saved for when it can.', { app: APP_NAME })}
             </PageNote>
           )}
           {PUSH_CONFIGURED && (
@@ -224,7 +227,7 @@ function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: Se
               <SyncCard />
             </Spot>
           ) : (
-            <PageNote>This copy of Hub doesn’t sync. Everything is saved on this device, and Export backup under Privacy & data copies it to another.</PageNote>
+            <PageNote>{t('This copy of {app} doesn’t sync. Everything is saved on this device, and Export backup under Privacy & data copies it to another.', { app: APP_NAME })}</PageNote>
           )}
           {serverClosed && (
             <Spot id="server">
@@ -304,7 +307,7 @@ function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: Se
             target="_blank"
             rel="noreferrer"
           >
-            Read the privacy policy <ExternalLink size={14} />
+            {t('Read the privacy policy')} <ExternalLink size={14} className="rtl:-scale-x-100" />
           </a>
         </Cards>
       )
@@ -326,13 +329,13 @@ function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: Se
 /* ---------- Sync ---------- */
 
 const PHASE_LABEL: Record<string, string> = {
-  initial: 'Getting ready…',
-  'not-in-sync': 'Waiting to sync…',
-  pushing: 'Sending changes…',
-  pulling: 'Getting changes…',
-  'in-sync': 'Up to date',
-  error: 'Sync problem',
-  offline: 'Offline: changes will sync when you’re back online',
+  initial: msg('Getting ready…'),
+  'not-in-sync': msg('Waiting to sync…'),
+  pushing: msg('Sending changes…'),
+  pulling: msg('Getting changes…'),
+  'in-sync': msg('Up to date'),
+  error: msg('Sync problem'),
+  offline: msg('Offline: changes will sync when you’re back online'),
 }
 
 function SyncCard() {
@@ -348,7 +351,7 @@ function SyncCard() {
       await fn()
       if (done) setMsg(done)
     } catch (e) {
-      const text = e instanceof Error ? e.message : 'Something went wrong.'
+      const text = e instanceof Error ? e.message : t('Something went wrong.')
       if (!/cancel/i.test(text)) setMsg(text) // closing the sign-in window isn't an error
     } finally {
       setBusy(false)
@@ -357,12 +360,13 @@ function SyncCard() {
 
   const signedIn = !!user?.isLoggedIn
   const lic = user?.license
+  const phase = PHASE_LABEL[state?.phase ?? 'initial']
   return (
-    <Card title="Sync" icon={<Cloud size={16} className="text-accent-500" />}>
+    <Card title={t('Sync')} icon={<Cloud size={16} className="text-accent-500" />}>
       {!signedIn ? (
         <div className="space-y-3">
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Sign in with your email to keep Hub the same on all your devices. Everything still works offline and syncs when you’re back online.
+            {t('Sign in with your email to keep {app} the same on all your devices. Everything still works offline and syncs when you’re back online.', { app: APP_NAME })}
           </p>
           <Button
             variant="primary"
@@ -376,46 +380,52 @@ function SyncCard() {
               })
             }}
           >
-            <Cloud size={14} /> Sign in to sync
+            <Cloud size={14} /> {t('Sign in to sync')}
           </Button>
         </div>
       ) : (
         <div className="space-y-3">
           <Row
-            title={user?.email ?? 'Signed in'}
-            desc={state?.error ? `Sync problem: ${state.error.message}` : PHASE_LABEL[state?.phase ?? 'initial'] ?? state?.phase}
+            title={user?.email ?? t('Signed in')}
+            desc={state?.error ? t('Sync problem: {error}', { error: state.error.message }) : phase ? t(phase) : state?.phase}
             control={
               state?.phase === 'offline' ? (
                 <CloudOff size={18} className="text-amber-500" />
               ) : (
-                <Button size="sm" disabled={busy} onClick={() => run(() => db.cloud.sync({ wait: true, purpose: 'pull' }), 'Synced.')}>
-                  <RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Sync now
+                <Button size="sm" disabled={busy} onClick={() => run(() => db.cloud.sync({ wait: true, purpose: 'pull' }), t('Synced.'))}>
+                  <RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> {t('Sync now')}
                 </Button>
               )
             }
           />
           {lic && lic.type === 'eval' && (
             <p className="text-xs text-amber-600 dark:text-amber-400">
-              Trial account{typeof lic.evalDaysLeft === 'number' ? `: ${lic.evalDaysLeft} days left` : ''}. It needs to be switched to a free production seat before then.
+              {typeof lic.evalDaysLeft === 'number'
+                ? tn(
+                    lic.evalDaysLeft,
+                    'Trial account: {n} day left. It needs to be switched to a free production seat before then.',
+                    'Trial account: {n} days left. It needs to be switched to a free production seat before then.',
+                  )
+                : t('Trial account. It needs to be switched to a free production seat before then.')}
             </p>
           )}
-          {lic && lic.status !== 'ok' && <p className="text-xs text-rose-600 dark:text-rose-400">Sync is paused: the account’s licence is {lic.status}.</p>}
+          {lic && lic.status !== 'ok' && <p className="text-xs text-rose-600 dark:text-rose-400">{t('Sync is paused: the account’s licence is {status}.', { status: lic.status })}</p>}
           <Button
             size="sm"
             variant="ghost"
             disabled={busy}
             onClick={() => {
-              if (confirm('Sign out on this device? Synced items are removed from this device but stay in your account. Reminders stop on this device.')) {
+              if (confirm(t('Sign out on this device? Synced items are removed from this device but stay in your account. Reminders stop on this device.'))) {
                 void run(signOut)
               }
             }}
           >
-            Sign out
+            {t('Sign out')}
           </Button>
         </div>
       )}
       {msg && <p className="mt-2 text-sm text-accent-700 dark:text-accent-400">{msg}</p>}
-      <p className="mt-3 text-xs text-slate-400">This device’s location, app lock and theme stay separate on each device.</p>
+      <p className="mt-3 text-xs text-slate-400">{t('This device’s location, app lock and theme stay separate on each device.')}</p>
     </Card>
   )
 }
@@ -441,6 +451,9 @@ async function signOut() {
 }
 
 /* ---------- Reminders ---------- */
+
+/** "iPhone, Mac" in the app's language. */
+const DEVICE_LIST = new Intl.ListFormat(LOCALE, { type: 'unit', style: 'short' })
 
 function RemindersCard({ prayers }: { prayers: boolean }) {
   const user = useObservable(db.cloud.currentUser)
@@ -498,57 +511,61 @@ function RemindersCard({ prayers }: { prayers: boolean }) {
   const note = (text: string) => <p className="text-sm text-slate-500 dark:text-slate-400">{text}</p>
 
   return (
-    <Card title="Reminders" icon={<Bell size={16} className="text-rose-500" />}>
+    <Card title={t('Reminders')} icon={<Bell size={16} className="text-rose-500" />}>
       <div className="space-y-3">
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Notifications for tasks, events, renewals and more, even when Hub is closed. Choose the times under Reminder times.
+          {t('Notifications for tasks, events, renewals and more, even when {app} is closed. Choose the times under Reminder times.', { app: APP_NAME })}
         </p>
         {!signedIn
-          ? note('Sign in under Sync & account first. Reminders use it so a task you add on one device can remind you on the other.')
+          ? note(t('Sign in under Sync & account first. Reminders use it so a task you add on one device can remind you on the other.'))
           : support === 'install'
-            ? note('On iPhone and iPad, reminders work in the Home Screen app: open Hub from your Home Screen and turn them on there.')
+            ? note(t('On iPhone and iPad, reminders work in the Home Screen app: open {app} from your Home Screen and turn them on there.', { app: APP_NAME }))
             : support === 'unsupported'
-              ? note('This browser can’t show notifications. Use Hub installed on your phone or computer.')
+              ? note(t('This browser can’t show notifications. Use {app} installed on your phone or computer.', { app: APP_NAME }))
               : support === 'denied'
-                ? note('Notifications are blocked for Hub. On iPhone: Settings → Notifications → Hub. On a Mac: System Settings → Notifications. In a browser: the site settings next to the address.')
+                ? note(
+                    t('Notifications are blocked for {app}. On iPhone: Settings → Notifications → {app}. On a Mac: System Settings → Notifications. In a browser: the site settings next to the address.', {
+                      app: APP_NAME,
+                    }),
+                  )
                 : !st.on
                   ? (
-                    <Button variant="primary" size="sm" disabled={busy || !online} onClick={() => run(() => turnOn(reg), 'Reminders are on. A test notification is on its way.')}>
-                      <Bell size={14} /> Turn on reminders
+                    <Button variant="primary" size="sm" disabled={busy || !online} onClick={() => run(() => turnOn(reg), t('Reminders are on. A test notification is on its way.'))}>
+                      <Bell size={14} /> {t('Turn on reminders')}
                     </Button>
                   )
                   : (
                     <>
                       <Row
-                        title="Reminders on this device"
-                        desc={`Notifications come to this ${deviceName()}.`}
-                        control={<Toggle label="Reminders on this device" checked disabled={busy || !online} onChange={(on) => !on && run(turnOff, 'Reminders are off on this device.')} />}
+                        title={t('Reminders on this device')}
+                        desc={t('Notifications come to this {device}.', { device: deviceName() })}
+                        control={<Toggle label={t('Reminders on this device')} checked disabled={busy || !online} onChange={(on) => !on && run(turnOff, t('Reminders are off on this device.'))} />}
                       />
                       {prayers && (
                         <Row
-                          title="Prayer times"
-                          desc={located ? `A reminder at each prayer${prayer.place ? ` in ${prayer.place}` : ''}.` : 'Set this device’s location under You first.'}
+                          title={t('Prayer times')}
+                          desc={located ? (prayer.place ? t('A reminder at each prayer in {place}.', { place: prayer.place }) : t('A reminder at each prayer.')) : t('Set this device’s location under You first.')}
                           control={
                             <Toggle
-                              label="Prayer time reminders"
+                              label={t('Prayer time reminders')}
                               checked={st.prayers && located}
                               disabled={busy || !online || !located}
-                              onChange={(on) => run(() => setPrayerReminders(on), on ? 'Prayer reminders are on.' : 'Prayer reminders are off.')}
+                              onChange={(on) => run(() => setPrayerReminders(on), on ? t('Prayer reminders are on.') : t('Prayer reminders are off.'))}
                             />
                           }
                         />
                       )}
-                      <Button size="sm" disabled={busy || !online} onClick={() => run(sendTest, 'Test sent. It should arrive in a few seconds.')}>
-                        Send a test
+                      <Button size="sm" disabled={busy || !online} onClick={() => run(sendTest, t('Test sent. It should arrive in a few seconds.'))}>
+                        {t('Send a test')}
                       </Button>
                     </>
                   )}
-        {signedIn && !online && note('You’re offline. Turning reminders on or off needs a connection.')}
+        {signedIn && !online && note(t('You’re offline. Turning reminders on or off needs a connection.'))}
         {msg && <p className={cx('text-sm', msg.error ? 'text-rose-600 dark:text-rose-400' : 'text-accent-700 dark:text-accent-400')}>{msg.text}</p>}
         {(others.length > 0 || st.scheduleAt) && (
           <p className="text-xs text-slate-400">
-            {others.length > 0 && <>Also on: {others.join(', ')}. </>}
-            {st.scheduleAt && <>Planned two weeks ahead, updated {formatClock(new Date(st.scheduleAt))}.</>}
+            {others.length > 0 && <>{t('Also on: {devices}.', { devices: DEVICE_LIST.format(others) })} </>}
+            {st.scheduleAt && t('Planned two weeks ahead, updated {time}.', { time: formatClock(new Date(st.scheduleAt)) })}
           </p>
         )}
       </div>
@@ -577,29 +594,29 @@ function LockSettingsCard() {
       const credentialId = await registerBiometric()
       await setCfg({ credentialId })
       platform.haptic('success')
-      setMsg(`${Bio} is on.`)
+      setMsg(t('{method} is on.', { method: Bio }))
     } catch (e) {
-      setMsg(e instanceof Error && e.name === 'NotAllowedError' ? 'Setup was cancelled.' : `Couldn’t set up ${bio} on this device.`)
+      setMsg(e instanceof Error && e.name === 'NotAllowedError' ? t('Setup was cancelled.') : t('Couldn’t set up {method} on this device.', { method: bio }))
     }
   }
 
   return (
-    <Card title="App lock" icon={<Lock size={16} className="text-slate-500" />}>
+    <Card title={t('App lock')} icon={<Lock size={16} className="text-slate-500" />}>
       {!secure ? (
-        <p className="text-sm text-slate-500">The lock needs the app to be opened over a secure (https) address.</p>
+        <p className="text-sm text-slate-500">{t('The lock needs the app to be opened over a secure (https) address.')}</p>
       ) : (
         <div className="space-y-4">
           <Row
-            title="Lock Hub"
-            desc={`Ask for ${bio} or your PIN when opening the app.`}
+            title={t('Lock {app}', { app: APP_NAME })}
+            desc={t('Ask for {method} or your PIN when opening the app.', { method: bio })}
             control={
               <Toggle
-                label="Lock Hub"
+                label={t('Lock {app}', { app: APP_NAME })}
                 checked={cfg.enabled}
                 onChange={(on) => {
                   platform.haptic()
                   if (on) setPinSheet(true)
-                  else if (confirm('Turn off the app lock?')) void setCfg({ ...DEFAULT_LOCK, pinHash: undefined, salt: undefined, pinLength: undefined, credentialId: undefined })
+                  else if (confirm(t('Turn off the app lock?'))) void setCfg({ ...DEFAULT_LOCK, pinHash: undefined, salt: undefined, pinLength: undefined, credentialId: undefined })
                 }}
               />
             }
@@ -608,7 +625,7 @@ function LockSettingsCard() {
             <>
               <Row
                 title={Bio}
-                desc={bioOk ? 'Unlock with your face or fingerprint. Your PIN still works as a backup.' : 'Not available in this browser or device.'}
+                desc={bioOk ? t('Unlock with your face or fingerprint. Your PIN still works as a backup.') : t('Not available in this browser or device.')}
                 control={
                   <Toggle
                     label={Bio}
@@ -619,27 +636,27 @@ function LockSettingsCard() {
                 }
               />
               <Row
-                title="Lock after"
-                desc="Time in the background before it locks again."
+                title={t('Lock after')}
+                desc={t('Time in the background before it locks again.')}
                 control={
                   <select className="field w-auto py-1.5" value={cfg.autoLockMinutes} onChange={(e) => setCfg({ autoLockMinutes: Number(e.target.value) })}>
-                    <option value={0}>Right away</option>
-                    <option value={1}>1 minute</option>
-                    <option value={5}>5 minutes</option>
-                    <option value={15}>15 minutes</option>
-                    <option value={60}>1 hour</option>
+                    <option value={0}>{t('Right away')}</option>
+                    <option value={1}>{tn(1, '{n} minute', '{n} minutes')}</option>
+                    <option value={5}>{tn(5, '{n} minute', '{n} minutes')}</option>
+                    <option value={15}>{tn(15, '{n} minute', '{n} minutes')}</option>
+                    <option value={60}>{tn(1, '{n} hour', '{n} hours')}</option>
                   </select>
                 }
               />
               <Button size="sm" onClick={() => setPinSheet(true)}>
-                Change PIN
+                {t('Change PIN')}
               </Button>
             </>
           )}
           {msg && <p className="text-sm text-accent-700 dark:text-accent-400">{msg}</p>}
           <p className="flex items-start gap-1.5 text-xs text-slate-400">
             <ScanFace size={14} className="mt-px shrink-0" />
-            This keeps people who pick up your phone or laptop out of Hub. It isn’t encryption of the data stored on the device.
+            {t('This keeps people who pick up your phone or laptop out of {app}. It isn’t encryption of the data stored on the device.', { app: APP_NAME })}
           </p>
         </div>
       )}
@@ -652,7 +669,7 @@ function LockSettingsCard() {
             await setCfg({ enabled: true, salt, pinHash, pinLength: pin.length })
             platform.haptic('success')
             setPinSheet(false)
-            if (!cfg.enabled && bioOk && !cfg.credentialId) setMsg(`PIN set. Turn on ${bio} below for faster unlocking.`)
+            if (!cfg.enabled && bioOk && !cfg.credentialId) setMsg(t('PIN set. Turn on {method} below for faster unlocking.', { method: bio }))
           }}
         />
       )}
@@ -669,21 +686,23 @@ function PinSheet({ onClose, onSave }: { onClose: () => void; onSave: (pin: stri
     <Sheet
       open
       onClose={onClose}
-      title="Set a PIN"
+      title={t('Set a PIN')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant="primary" disabled={!valid || !match} onClick={() => onSave(pin)}>
-            Save PIN
+            {t('Save PIN')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-slate-500 dark:text-slate-400">4 to 6 digits. You’ll use it if {biometricName(platform.device)} doesn’t work.</p>
-        <Field label="PIN">
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {t('{min} to {max} digits. You’ll use it if {method} doesn’t work.', { min: 4, max: 6, method: biometricName(platform.device) })}
+        </p>
+        <Field label={t('PIN')}>
           <input
             className="field tracking-[0.5em]"
             type="password"
@@ -695,7 +714,7 @@ function PinSheet({ onClose, onSave }: { onClose: () => void; onSave: (pin: stri
             onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
           />
         </Field>
-        <Field label="Repeat PIN" hint={again && !match ? 'PINs don’t match' : undefined}>
+        <Field label={t('Repeat PIN')} hint={again && !match ? t('PINs don’t match') : undefined}>
           <input
             className="field tracking-[0.5em]"
             type="password"
@@ -722,7 +741,7 @@ function DataCard() {
   useEffect(() => {
     void platform.storage.persisted().then(setPersisted)
     void platform.storage.usage().then((bytes) => {
-      if (bytes !== null) setUsage(`${(bytes / 1024 / 1024).toFixed(1)} MB used`)
+      if (bytes !== null) setUsage(formatNumber(bytes / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }))
     })
   }, [])
 
@@ -743,27 +762,35 @@ function DataCard() {
       platform.haptic('success')
       setMsg(
         vaultSkipped
-          ? `Backup restored, apart from ${vaultSkipped} vault ${vaultSkipped === 1 ? 'item' : 'items'}: ${vaultSkipped === 1 ? 'it uses' : 'they use'} a different passphrase from the vault here, so the vault was left as it is.`
-          : 'Backup restored.',
+          ? tn(
+              vaultSkipped,
+              'Backup restored, apart from {n} vault item: it uses a different passphrase from the vault here, so the vault was left as it is.',
+              'Backup restored, apart from {n} vault items: they use a different passphrase from the vault here, so the vault was left as it is.',
+            )
+          : t('Backup restored.'),
       )
     } catch (e) {
-      setMsg(e instanceof SyntaxError ? 'That file isn’t a Hub backup.' : e instanceof Error ? e.message : 'Couldn’t read that file.')
+      setMsg(e instanceof SyntaxError ? t('That file isn’t a {app} backup.', { app: APP_NAME }) : e instanceof Error ? e.message : t('Couldn’t read that file.'))
     }
   }
 
   return (
-    <Card title="Data and offline" icon={<HardDrive size={16} className="text-sky-500" />}>
+    <Card title={t('Data and offline')} icon={<HardDrive size={16} className="text-sky-500" />}>
       <div className="space-y-4">
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Everything is saved on this device, so Hub opens and works with no internet.
-          {usage && ` ${usage}.`}
+          {t('Everything is saved on this device, so {app} opens and works with no internet.', { app: APP_NAME })}
+          {usage && ` ${t('{size} MB used.', { size: usage })}`}
         </p>
         <Row
-          title="Keep data safe from clean-up"
-          desc={persisted ? 'On: the device won’t clear Hub’s data when space runs low.' : 'Ask the device not to clear Hub’s data when space runs low.'}
+          title={t('Keep data safe from clean-up')}
+          desc={
+            persisted
+              ? t('On: the device won’t clear {app}’s data when space runs low.', { app: APP_NAME })
+              : t('Ask the device not to clear {app}’s data when space runs low.', { app: APP_NAME })
+          }
           control={
             persisted ? (
-              <span className="text-sm font-medium text-accent-700 dark:text-accent-400">On</span>
+              <span className="text-sm font-medium text-accent-700 dark:text-accent-400">{t('On')}</span>
             ) : (
               <Button
                 size="sm"
@@ -771,20 +798,20 @@ function DataCard() {
                   platform.haptic()
                   const ok = await platform.storage.persist()
                   setPersisted(ok)
-                  if (!ok) setMsg('The browser said no for now. Installing Hub usually lets it keep data safe: see Install under About in Settings.')
+                  if (!ok) setMsg(t('The browser said no for now. Installing {app} usually lets it keep data safe: see Install under About in Settings.', { app: APP_NAME }))
                 }}
               >
-                Turn on
+                {t('Turn on')}
               </Button>
             )
           }
         />
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={download}>
-            <Download size={14} /> Export backup
+            <Download size={14} /> {t('Export backup')}
           </Button>
           <Button size="sm" onClick={() => fileRef.current?.click()}>
-            <Upload size={14} /> Restore backup
+            <Upload size={14} /> {t('Restore backup')}
           </Button>
           <input
             ref={fileRef}
@@ -802,15 +829,17 @@ function DataCard() {
             variant="danger"
             onClick={async () => {
               const synced = SYNC_URL && db.cloud.currentUser.value.isLoggedIn
-              const where = synced ? 'on ALL your synced devices' : 'on this device'
-              if (confirm(`Erase everything in Hub ${where} (tasks, calendar, ideas, school, money, health, life, faith and settings)? This can’t be undone. Export a backup first if you want to keep them.`)) {
+              const question = synced
+                ? t('Erase everything in {app} on ALL your synced devices (tasks, calendar, ideas, school, money, health, life, faith and settings)? This can’t be undone. Export a backup first if you want to keep them.', { app: APP_NAME })
+                : t('Erase everything in {app} on this device (tasks, calendar, ideas, school, money, health, life, faith and settings)? This can’t be undone. Export a backup first if you want to keep them.', { app: APP_NAME })
+              if (confirm(question)) {
                 platform.haptic('warning')
                 await eraseEverything()
-                setMsg('Everything was erased.')
+                setMsg(t('Everything was erased.'))
               }
             }}
           >
-            <Trash2 size={14} /> Erase everything
+            <Trash2 size={14} /> {t('Erase everything')}
           </Button>
         </div>
         {msg && <p className="text-sm text-accent-700 dark:text-accent-400">{msg}</p>}
@@ -821,38 +850,41 @@ function DataCard() {
 
 /* ---------- Install ---------- */
 
-const INSTALL_STEPS: Record<string, { device: string; how: ReactNode }> = {
-  ios: {
-    device: 'iPhone and iPad',
-    how: (
-      <>
-        open Hub in Safari, tap <Share size={13} className="inline" /> Share, then <b>Add to Home Screen</b>.
-      </>
-    ),
-  },
-  'mac-safari': { device: 'Mac (Safari)', how: <>choose <b>File → Add to Dock</b>.</> },
-  'desktop-chromium': { device: 'Computer (Chrome or Edge)', how: <>click the install icon at the right of the address bar, or the menu → <b>Install Hub</b>.</> },
-  android: { device: 'Android', how: <>open the browser menu (⋮) → <b>Install app</b> or <b>Add to Home screen</b>.</> },
+/** How to install on each kind of device. Made when shown, so it's in the app's language. */
+function installSteps(): Record<string, { device: string; how: ReactNode }> {
+  return {
+    ios: {
+      device: t('iPhone and iPad'),
+      how: tx('open {app} in Safari, tap {share} Share, then {add}.', { share: <Share size={13} className="inline" />, add: <b>{t('Add to Home Screen')}</b> }, { app: APP_NAME }),
+    },
+    'mac-safari': { device: t('Mac (Safari)'), how: tx('choose {menu}.', { menu: <b>{t('File → Add to Dock')}</b> }) },
+    'desktop-chromium': {
+      device: t('Computer (Chrome or Edge)'),
+      how: tx('click the install icon at the right of the address bar, or the menu → {install}.', { install: <b>{t('Install {app}', { app: APP_NAME })}</b> }),
+    },
+    android: { device: 'Android', how: tx('open the browser menu (⋮) → {install} or {add}.', { install: <b>{t('Install app')}</b>, add: <b>{t('Add to Home screen')}</b> }) },
+  }
 }
 
 function InstallCard() {
   const help = platform.installHelp()
-  const here = INSTALL_STEPS[help]
+  const steps = installSteps()
+  const here = steps[help]
   return (
-    <Card title="Install on your devices" icon={<Download size={16} className="text-slate-500" />}>
+    <Card title={t('Install on your devices')} icon={<Download size={16} className="text-slate-500" />}>
       {platform.installed() ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">You’re using the installed app. 🎉</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t('You’re using the installed app. 🎉')}</p>
       ) : here ? (
         <p className="text-sm text-slate-600 dark:text-slate-300">
-          <b>On this {here.device}:</b> {here.how}
+          <b>{t('On this {device}:', { device: here.device })}</b> {here.how}
         </p>
       ) : (
-        <p className="text-sm text-slate-600 dark:text-slate-300">This browser can’t install apps. Open Hub in Safari, Chrome or Edge to install it.</p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">{t('This browser can’t install apps. Open {app} in Safari, Chrome or Edge to install it.', { app: APP_NAME })}</p>
       )}
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer text-xs font-medium text-slate-500 dark:text-slate-400">Other devices</summary>
+        <summary className="cursor-pointer text-xs font-medium text-slate-500 dark:text-slate-400">{t('Other devices')}</summary>
         <ul className="mt-2 space-y-1.5 text-slate-600 dark:text-slate-300">
-          {Object.entries(INSTALL_STEPS)
+          {Object.entries(steps)
             .filter(([k]) => k !== help)
             .map(([k, s]) => (
               <li key={k}>
@@ -861,7 +893,7 @@ function InstallCard() {
             ))}
         </ul>
       </details>
-      <p className="mt-3 text-xs text-slate-400">Hub v{__APP_VERSION__} · works offline</p>
+      <p className="mt-3 text-xs text-slate-400">{t('{app} v{version} · works offline', { app: APP_NAME, version: __APP_VERSION__ })}</p>
     </Card>
   )
 }

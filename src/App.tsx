@@ -13,6 +13,7 @@ import { useTimeOfDayTheme } from './features/hub/useTimeOfDay'
 import { useSectionState } from './features/profile/hooks'
 import { SectionOff } from './features/profile/SectionOff'
 import type { PageProps } from './features/types'
+import { t } from './i18n'
 import { AI_CONFIGURED } from './lib/ai'
 import { useRoute, useSetting, useTheme, type Route, type RouteState } from './lib/hooks'
 import { DEFAULT_LOCK, type LockConfig } from './lib/lock'
@@ -78,7 +79,7 @@ const SearchOverlay = lazyPart(() => import('./components/Search').then((m) => m
 /** What a section shows while its code loads (a moment, the first time only). */
 function SectionLoading() {
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4" role="status" aria-label="Loading">
+    <div className="mx-auto flex max-w-2xl flex-col gap-4" role="status" aria-label={t('Loading')}>
       <Skeleton className="h-9 w-2/3 rounded-lg" />
       {[0, 1, 2].map((i) => (
         <div key={i} className="card flex flex-col gap-3 p-4">
@@ -206,7 +207,7 @@ export default function App() {
 
   // A page inside Settings (Notifications…) titles the panel and gets "‹ Settings" back to the list.
   const settingsPage = sectionLoc.route === 'settings' ? settingsPageFor(sectionLoc.params) : null
-  const title = settingsPage ? settingsPage.title : sectionLoc.route === 'home' ? '' : SECTION_BY_ROUTE[sectionLoc.route].title
+  const title = settingsPage ? t(settingsPage.title) : sectionLoc.route === 'home' ? '' : t(SECTION_BY_ROUTE[sectionLoc.route].title)
   const tab = settingsPage ? settingsPage.id : (sectionLoc.params.get('tab') ?? '')
 
   return (
@@ -216,7 +217,7 @@ export default function App() {
         <HubPage go={go} lockEnabled={lock.enabled} onLock={lockNow} onSearch={() => setSearching(true)} />
       </div>
       {mounted && sectionLoc.route !== 'home' && (
-        <Panel title={title} onClose={close} closing={closing} back={settingsPage ? { label: 'Settings', onClick: () => go('settings') } : undefined}>
+        <Panel title={title} onClose={close} closing={closing} back={settingsPage ? { label: t('Settings'), onClick: () => go('settings') } : undefined}>
           <ErrorBoundary key={`${sectionLoc.route}:${tab}`} fallback={(error, retry) => <SectionCrashed name={title} error={error} retry={retry} onClose={close} />}>
             <Suspense fallback={<SectionLoading />}>{section}</Suspense>
           </ErrorBoundary>

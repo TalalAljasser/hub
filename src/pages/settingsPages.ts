@@ -1,4 +1,5 @@
 import { Bell, Cloud, Info, Palette, Plug, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
+import { msg } from '../i18n'
 
 /*
  * The pages of Settings. Kept apart from Settings.tsx (which loads only when opened) so
@@ -12,8 +13,9 @@ export type SettingsPageId = 'you' | 'appearance' | 'notifications' | 'sync' | '
 
 export interface SettingsPageInfo {
   id: SettingsPageId
+  /** English, marked with msg(): show it with t(). */
   title: string
-  /** One line under the title in the list. */
+  /** One line under the title in the list. English, marked with msg(): show it with t(desc, { app: APP_NAME }). */
   desc: string
   icon: LucideIcon
   /** The icon tile's colour. */
@@ -22,13 +24,13 @@ export interface SettingsPageInfo {
 
 /** In the order the list shows them; a gap goes before each `id` in SETTINGS_BREAKS. */
 export const SETTINGS_PAGES: SettingsPageInfo[] = [
-  { id: 'you', title: 'You', desc: 'Name, location, currency, what’s in Hub', icon: UserRound, tone: 'bg-accent-600' },
-  { id: 'appearance', title: 'Appearance', desc: 'Language, theme, colours, feel and your hub', icon: Palette, tone: 'bg-fuchsia-600' },
-  { id: 'notifications', title: 'Notifications', desc: 'Reminders and alerts, all in one place', icon: Bell, tone: 'bg-rose-600' },
-  { id: 'sync', title: 'Sync & account', desc: 'Keep Hub the same on all your devices', icon: Cloud, tone: 'bg-sky-600' },
-  { id: 'connections', title: 'Connections', desc: 'Email, calendars, Siri, music and more', icon: Plug, tone: 'bg-emerald-600' },
-  { id: 'privacy', title: 'Privacy & data', desc: 'App lock, backups and erasing', icon: ShieldCheck, tone: 'bg-slate-600' },
-  { id: 'about', title: 'About', desc: 'Install, what’s new, help and feedback', icon: Info, tone: 'bg-slate-500' },
+  { id: 'you', title: msg('You'), desc: msg('Name, location, currency, what’s in {app}'), icon: UserRound, tone: 'bg-accent-600' },
+  { id: 'appearance', title: msg('Appearance'), desc: msg('Language, theme, colours, feel and your hub'), icon: Palette, tone: 'bg-fuchsia-600' },
+  { id: 'notifications', title: msg('Notifications'), desc: msg('Reminders and alerts, all in one place'), icon: Bell, tone: 'bg-rose-600' },
+  { id: 'sync', title: msg('Sync & account'), desc: msg('Keep {app} the same on all your devices'), icon: Cloud, tone: 'bg-sky-600' },
+  { id: 'connections', title: msg('Connections'), desc: msg('Email, calendars, Siri, music and more'), icon: Plug, tone: 'bg-emerald-600' },
+  { id: 'privacy', title: msg('Privacy & data'), desc: msg('App lock, backups and erasing'), icon: ShieldCheck, tone: 'bg-slate-600' },
+  { id: 'about', title: msg('About'), desc: msg('Install, what’s new, help and feedback'), icon: Info, tone: 'bg-slate-500' },
 ]
 
 export const SETTINGS_BREAKS: ReadonlySet<SettingsPageId> = new Set(['sync', 'privacy'])

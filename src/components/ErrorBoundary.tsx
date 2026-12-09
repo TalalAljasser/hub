@@ -1,5 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
 import { Component, type ReactNode } from 'react'
+import { APP_NAME } from '../config'
+import { t } from '../i18n'
 import { Button } from './ui'
 
 /**
@@ -29,13 +31,13 @@ export function SectionCrashed({ name, error, retry, onClose }: { name: string; 
       <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
         <AlertTriangle size={22} />
       </span>
-      <h2 className="mt-3 font-semibold">{name} hit a problem</h2>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Your data is safe. Try again, or go back to the hub.</p>
-      <p className="mt-3 rounded-lg bg-slate-100 px-2 py-1.5 font-mono text-[11px] break-words text-slate-500 dark:bg-slate-800 dark:text-slate-400">{error.message}</p>
+      <h2 className="mt-3 font-semibold">{t('{name} hit a problem', { name })}</h2>
+      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{t('Your data is safe. Try again, or go back to the hub.')}</p>
+      <p className="mt-3 rounded-lg bg-slate-100 px-2 py-1.5 font-mono text-xs break-words text-slate-500 dark:bg-slate-800 dark:text-slate-400">{error.message}</p>
       <div className="mt-4 flex justify-center gap-2">
-        <Button onClick={retry}>Try again</Button>
+        <Button onClick={retry}>{t('Try again')}</Button>
         <Button variant="primary" onClick={onClose}>
-          Back to hub
+          {t('Back to hub')}
         </Button>
       </div>
     </div>
@@ -46,9 +48,9 @@ export function SectionCrashed({ name, error, retry, onClose }: { name: string; 
 export function AppCrashed({ error }: { error: Error }) {
   return (
     <div className="pt-safe mx-auto max-w-md px-6 pt-24 text-center">
-      <h1 className="text-xl font-bold">Hub hit a problem</h1>
-      <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Your data is safe on this device.</p>
-      <p className="mt-3 rounded-lg bg-slate-100 px-2 py-1.5 font-mono text-[11px] break-words text-slate-500 dark:bg-slate-800 dark:text-slate-400">{error.message}</p>
+      <h1 className="text-xl font-bold">{t('{app} hit a problem', { app: APP_NAME })}</h1>
+      <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{t('Your data is safe on this device.')}</p>
+      <p className="mt-3 rounded-lg bg-slate-100 px-2 py-1.5 font-mono text-xs break-words text-slate-500 dark:bg-slate-800 dark:text-slate-400">{error.message}</p>
       <div className="mt-4 flex justify-center">
         <Button
           variant="primary"
@@ -57,7 +59,7 @@ export function AppCrashed({ error }: { error: Error }) {
             location.reload()
           }}
         >
-          Reload Hub
+          {t('Reload {app}', { app: APP_NAME })}
         </Button>
       </div>
     </div>
