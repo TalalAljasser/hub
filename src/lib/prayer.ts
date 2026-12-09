@@ -1,22 +1,24 @@
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from 'adhan'
 import { addDays } from 'date-fns'
+import { msg, t } from '../i18n'
 import { hijriMonth } from './dates'
 
 export type MethodKey = keyof typeof CalculationMethod
 
+/** Labels are msg() text: show them with t(m.label). */
 export const METHODS: { key: MethodKey; label: string }[] = [
-  { key: 'UmmAlQura', label: 'Umm al-Qura (Makkah)' },
-  { key: 'MuslimWorldLeague', label: 'Muslim World League' },
-  { key: 'Egyptian', label: 'Egyptian General Authority' },
-  { key: 'Karachi', label: 'University of Islamic Sciences, Karachi' },
-  { key: 'Dubai', label: 'Dubai' },
-  { key: 'Kuwait', label: 'Kuwait' },
-  { key: 'Qatar', label: 'Qatar' },
-  { key: 'NorthAmerica', label: 'ISNA (North America)' },
-  { key: 'MoonsightingCommittee', label: 'Moonsighting Committee' },
-  { key: 'Singapore', label: 'Singapore' },
-  { key: 'Turkey', label: 'Diyanet (Turkey)' },
-  { key: 'Tehran', label: 'Tehran' },
+  { key: 'UmmAlQura', label: msg('Umm al-Qura (Makkah)') },
+  { key: 'MuslimWorldLeague', label: msg('Muslim World League') },
+  { key: 'Egyptian', label: msg('Egyptian General Authority') },
+  { key: 'Karachi', label: msg('University of Islamic Sciences, Karachi') },
+  { key: 'Dubai', label: msg('Dubai') },
+  { key: 'Kuwait', label: msg('Kuwait') },
+  { key: 'Qatar', label: msg('Qatar') },
+  { key: 'NorthAmerica', label: msg('ISNA (North America)') },
+  { key: 'MoonsightingCommittee', label: msg('Moonsighting Committee') },
+  { key: 'Singapore', label: msg('Singapore') },
+  { key: 'Turkey', label: msg('Diyanet (Turkey)') },
+  { key: 'Tehran', label: msg('Tehran') },
 ]
 
 /**
@@ -72,6 +74,7 @@ export type PrayerKey = 'fajr' | 'sunrise' | 'dhuhr' | 'asr' | 'maghrib' | 'isha
 
 export interface PrayerTime {
   key: PrayerKey
+  /** In the app's language. */
   name: string
   time: Date
   /** Sunrise is shown for reference but is not a prayer. */
@@ -79,12 +82,12 @@ export interface PrayerTime {
 }
 
 const NAMES: Record<PrayerKey, string> = {
-  fajr: 'Fajr',
-  sunrise: 'Sunrise',
-  dhuhr: 'Dhuhr',
-  asr: 'Asr',
-  maghrib: 'Maghrib',
-  isha: 'Isha',
+  fajr: msg('Fajr'),
+  sunrise: msg('Sunrise'),
+  dhuhr: msg('Dhuhr'),
+  asr: msg('Asr'),
+  maghrib: msg('Maghrib'),
+  isha: msg('Isha'),
 }
 
 /** A usable location: a typo like latitude 515 counts as none (it would give impossible times). */
@@ -103,7 +106,7 @@ export function prayerTimesFor(s: PrayerSettings, date: Date): PrayerTime[] | nu
   return (['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const)
     .map((key) => ({
       key,
-      name: NAMES[key],
+      name: t(NAMES[key]),
       time: pt[key],
       isPrayer: key !== 'sunrise',
     }))
@@ -123,8 +126,8 @@ export function nextPrayer(s: PrayerSettings, now: Date = new Date()): PrayerTim
 /** "2h 15m", "14m", "under a minute" */
 export function countdown(to: Date, now: Date = new Date()): string {
   const mins = Math.max(0, Math.round((to.getTime() - now.getTime()) / 60000))
-  if (mins < 1) return 'now'
+  if (mins < 1) return t('now')
   const h = Math.floor(mins / 60)
   const m = mins % 60
-  return h > 0 ? `${h}h ${m}m` : `${m}m`
+  return h > 0 ? t('{h}h {m}m', { h, m }) : t('{m}m', { m })
 }

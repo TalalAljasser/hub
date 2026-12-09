@@ -2,6 +2,7 @@ import { MapPin, Navigation } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Card, Field, Segmented, Sheet } from '../../components/ui'
 import { toast } from '../../components/Toast'
+import { t } from '../../i18n'
 import { formatClock } from '../../lib/dates'
 import { useNow, useSetting } from '../../lib/hooks'
 import { DEFAULT_PRAYER, METHODS, hasLocation, prayerTimesFor, type MethodKey, type PrayerSettings } from '../../lib/prayer'
@@ -30,86 +31,88 @@ export function LocationCard() {
   const typedCoords = typeof p.lat === 'number' || typeof p.lng === 'number'
 
   return (
-    <Card title="Location" icon={<Navigation size={16} className="text-violet-500" />}>
+    <Card title={t('Location')} icon={<Navigation size={16} className="text-violet-500" />}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-sm font-medium">
-              <PlaceText place={home} empty="Not set" />
+              <PlaceText place={home} empty={t('Not set')} />
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              {faith ? 'Weather, rain alerts and prayer times use it, on all your devices.' : 'Weather and rain alerts use it, on all your devices.'}
+              {faith ? t('Weather, rain alerts and prayer times use it, on all your devices.') : t('Weather and rain alerts use it, on all your devices.')}
             </p>
             {!homeLocated && located && (
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{`Until you set it, this device uses ${s.place || 'its own location'}.`}</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                {s.place ? t('Until you set it, this device uses {place}.', { place: s.place }) : t('Until you set it, this device uses its own location.')}
+              </p>
             )}
-            {home && !homeLocated && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">Search for your city to get the weather there.</p>}
+            {home && !homeLocated && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">{t('Search for your city to get the weather there.')}</p>}
           </div>
           <Button size="sm" variant={home ? 'subtle' : 'primary'} onClick={() => setPicking(true)}>
-            <MapPin size={14} /> {home ? 'Change' : 'Set location'}
+            <MapPin size={14} /> {home ? t('Change') : t('Set location')}
           </Button>
         </div>
 
         <details className="text-sm">
-          <summary className="cursor-pointer text-xs font-medium text-slate-500 dark:text-slate-400">Coordinates</summary>
+          <summary className="cursor-pointer text-xs font-medium text-slate-500 dark:text-slate-400">{t('Coordinates')}</summary>
           <div className="mt-3 space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Latitude">
-                <NumberInput value={p.lat} onChange={(lat) => void setP({ lat, lng: p.lng ?? s.lng, city: p.city || s.place || 'My location' })} placeholder="e.g. 12.3456" />
+              <Field label={t('Latitude')}>
+                <NumberInput value={p.lat} onChange={(lat) => void setP({ lat, lng: p.lng ?? s.lng, city: p.city || s.place || t('My location') })} placeholder={t('e.g. {example}', { example: '12.3456' })} />
               </Field>
-              <Field label="Longitude">
-                <NumberInput value={p.lng} onChange={(lng) => void setP({ lng, lat: p.lat ?? s.lat, city: p.city || s.place || 'My location' })} placeholder="e.g. −45.6789" />
+              <Field label={t('Longitude')}>
+                <NumberInput value={p.lng} onChange={(lng) => void setP({ lng, lat: p.lat ?? s.lat, city: p.city || s.place || t('My location') })} placeholder={t('e.g. {example}', { example: '−45.6789' })} />
               </Field>
             </div>
             {typedCoords && !hasLocation({ ...DEFAULT_PRAYER, lat: p.lat, lng: p.lng }) && (
-              <p className="text-sm text-rose-600 dark:text-rose-400">Check the location: latitude is −90 to 90 and longitude −180 to 180.</p>
+              <p className="text-sm text-rose-600 dark:text-rose-400">{t('Check the location: latitude is −90 to 90 and longitude −180 to 180.')}</p>
             )}
-            <Field label="Place name (shown on the hub)">
-              <TextInput value={p.city} onSave={(city) => void setP({ city })} placeholder="e.g. Home" />
+            <Field label={t('Place name (shown on the hub)')}>
+              <TextInput value={p.city} onSave={(city) => void setP({ city })} placeholder={t('e.g. Home')} />
             </Field>
           </div>
         </details>
 
         {faith && (
           <>
-            <Field label="Calculation method (this device)">
+            <Field label={t('Calculation method (this device)')}>
               <select className="field" value={s.method} onChange={(e) => void setDevice({ method: e.target.value as MethodKey })}>
                 {METHODS.map((m) => (
                   <option key={m.key} value={m.key}>
-                    {m.label}
+                    {t(m.label)}
                   </option>
                 ))}
               </select>
             </Field>
-            <Field label="Asr time">
+            <Field label={t('Asr time')}>
               <Segmented
                 value={s.madhab}
                 onChange={(madhab) => void setDevice({ madhab })}
                 options={[
-                  { value: 'shafi', label: 'Standard' },
-                  { value: 'hanafi', label: 'Hanafi' },
+                  { value: 'shafi', label: t('Standard') },
+                  { value: 'hanafi', label: t('Hanafi') },
                 ]}
               />
             </Field>
             {times ? (
               <div className="grid grid-cols-3 gap-1.5 text-center text-xs sm:grid-cols-6">
-                {times.map((t) => (
-                  <div key={t.key} className="rounded-lg bg-slate-50 py-1.5 dark:bg-slate-800/60">
-                    <div className="text-slate-500 dark:text-slate-400">{t.name}</div>
-                    <div className="font-semibold tabular-nums">{formatClock(t.time)}</div>
+                {times.map((x) => (
+                  <div key={x.key} className="rounded-lg bg-slate-50 py-1.5 dark:bg-slate-800/60">
+                    <div className="text-slate-500 dark:text-slate-400">{x.name}</div>
+                    <div className="font-semibold tabular-nums">{formatClock(x.time)}</div>
                   </div>
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Set a location to see today’s prayer times.</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t('Set a location to see today’s prayer times.')}</p>
             )}
           </>
         )}
       </div>
 
-      <Sheet open={picking} onClose={() => setPicking(false)} title="Location">
+      <Sheet open={picking} onClose={() => setPicking(false)} title={t('Location')}>
         <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
-          {faith ? 'It’s the same on all your devices, for weather, rain alerts and prayer times.' : 'It’s the same on all your devices, for weather and rain alerts.'}
+          {faith ? t('It’s the same on all your devices, for weather, rain alerts and prayer times.') : t('It’s the same on all your devices, for weather and rain alerts.')}
         </p>
         <PlacePicker
           autoFocus
@@ -117,12 +120,12 @@ export function LocationCard() {
           onPick={async (place) => {
             await setHome(place)
             setPicking(false)
-            toast(`Location set to ${place.name}.`, { tone: 'success' })
+            toast(t('Location set to {place}.', { place: place.name }), { tone: 'success' })
           }}
           onManual={async (city, country) => {
             await setHomeByName(city, country)
             setPicking(false)
-            toast(`Location set to ${city.trim()}.`, { tone: 'success' })
+            toast(t('Location set to {place}.', { place: city.trim() }), { tone: 'success' })
           }}
         />
       </Sheet>

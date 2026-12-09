@@ -1,16 +1,19 @@
+import { msg } from '../../i18n'
+
 /*
  * What's new: the highlights of each version, shown once after Hub updates (WhatsNew.tsx)
  * and any time from Settings → About.
  *
  * When you bump the version in package.json, add an entry at the top with the same
- * version and a few short, whole sentences about what people will notice. A version
+ * version and a few short, whole sentences about what people will notice, each in msg()
+ * (WhatsNew shows them with t(), so add their Arabic to src/i18n/ar/base.ts). A version
  * without an entry simply shows nothing.
  */
 
 export interface Release {
   /** The version in package.json, e.g. '1.2.0'. */
   version: string
-  /** Each one a short, whole sentence. */
+  /** Each one a short, whole sentence, in msg(). */
   highlights: string[]
 }
 
@@ -19,23 +22,23 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.10.0',
     highlights: [
-      'Every tab now fits on your phone. Pages with lots of tabs get a More button instead of hiding them off the edge.',
-      'Tiles open the most useful tab: Health opens Today, and School opens your timetable or upcoming exams.',
-      'Ask, Brain dump and Snap sit together under a labelled AI button.',
-      'New in School: an Applications tracker for universities, jobs and scholarships, with deadline reminders.',
-      'Helpful tips show where a section is still empty, and an Explore checklist helps new people find their way.',
-      'Undo now works when you delete a habit or discard a workout.',
-      'Settings are sorted into short pages, with every reminder under Notifications.',
+      msg('Every tab now fits on your phone. Pages with lots of tabs get a More button instead of hiding them off the edge.'),
+      msg('Tiles open the most useful tab: Health opens Today, and School opens your timetable or upcoming exams.'),
+      msg('Ask, Brain dump and Snap sit together under a labelled AI button.'),
+      msg('New in School: an Applications tracker for universities, jobs and scholarships, with deadline reminders.'),
+      msg('Helpful tips show where a section is still empty, and an Explore checklist helps new people find their way.'),
+      msg('Undo now works when you delete a habit or discard a workout.'),
+      msg('Settings are sorted into short pages, with every reminder under Notifications.'),
     ],
   },
   {
     version: '0.9.1',
     highlights: [
-      'Settings are sorted into short pages: You, Appearance, Notifications, Sync & account, Connections, Privacy & data and About.',
-      'Every reminder and alert is now under Notifications, in one place.',
-      'Hub opens faster: each section loads the first time you open it, and still works offline.',
-      'Grey text is easier to read, and small buttons and switches are easier to tap.',
-      'Send feedback or report a problem from Settings → About.',
+      msg('Settings are sorted into short pages: You, Appearance, Notifications, Sync & account, Connections, Privacy & data and About.'),
+      msg('Every reminder and alert is now under Notifications, in one place.'),
+      msg('Hub opens faster: each section loads the first time you open it, and still works offline.'),
+      msg('Grey text is easier to read, and small buttons and switches are easier to tap.'),
+      msg('Send feedback or report a problem from Settings → About.'),
     ],
   },
 ]

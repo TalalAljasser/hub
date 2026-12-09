@@ -1,5 +1,6 @@
 import { Umbrella } from 'lucide-react'
 import { cx } from '../../components/ui'
+import { formatNumber, t } from '../../i18n'
 import { toKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
 import { useRainForecast } from './forecast'
@@ -23,7 +24,7 @@ export function RainNotice({ className }: { className?: string }) {
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
     const next = rainSpell(forecast.hours, toKey(tomorrow), DAY_FROM, DAY_TO)
     if (next) {
-      text = next.allDay ? 'Tomorrow: rain on and off all day.' : `Tomorrow: rain from ${hourWords(next.start)}.`
+      text = next.allDay ? t('Tomorrow: rain on and off all day.') : t('Tomorrow: rain from {time}.', { time: hourWords(next.start) })
       chance = next.chance
     }
   }
@@ -39,7 +40,7 @@ export function RainNotice({ className }: { className?: string }) {
     >
       <Umbrella size={16} className="shrink-0 text-sky-600 dark:text-sky-300" aria-hidden />
       <span className="min-w-0 flex-1">{text}</span>
-      {chance !== undefined && <span className="shrink-0 text-xs text-sky-700/80 tabular-nums dark:text-sky-200/70">{chance}%</span>}
+      {chance !== undefined && <span className="shrink-0 text-xs text-sky-700/80 tabular-nums dark:text-sky-200/70">{formatNumber(chance / 100, { style: 'percent' })}</span>}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button, cx } from '../../components/ui'
 import { APP_NAME, TERMS_VERSION } from '../../config'
 import { SYNC_URL, db } from '../../db'
+import { t } from '../../i18n'
 import { guessCurrency, readPref, setPref, type MoneyPrefs } from '../../lib/prefs'
 import { NEW_PROFILE, type Profile } from '../../lib/profile'
 import { platform } from '../../platform'
@@ -95,7 +96,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
         await saveProfile({ secondCurrency: draft.second })
         break
       case 'agree':
-        if (!draft.agreed) throw new Error('Tick the box to agree before you carry on.')
+        if (!draft.agreed) throw new Error(t('Tick the box to agree before you carry on.'))
         await saveProfile(agreement(TERMS_VERSION, new Date()))
         break
     }
@@ -112,7 +113,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
       if (to === 'money') update({ currency: suggestedCurrency(draft.place?.country ?? draft.manual?.country ?? '', moneySaved, guessCurrency()) })
       setStep(to)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t save that. Try again.')
+      setError(e instanceof Error ? e.message : t('Couldn’t save that. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -131,7 +132,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
       await saveProfile({ onboarded: true })
       platform.haptic('success')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t save that. Try again.')
+      setError(e instanceof Error ? e.message : t('Couldn’t save that. Try again.'))
       setBusy(false)
     }
   }
@@ -152,7 +153,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
       }
       setStep('agree')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t save that. Try again.')
+      setError(e instanceof Error ? e.message : t('Couldn’t save that. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -175,7 +176,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
   const canSkip = step !== 'agree' && step !== 'done'
 
   return (
-    <div className="animate-fade fixed inset-0 z-[90] flex flex-col bg-slate-50 dark:bg-slate-950" role="dialog" aria-modal="true" aria-label={`Set up ${APP_NAME}`}>
+    <div className="animate-fade fixed inset-0 z-[90] flex flex-col bg-slate-50 dark:bg-slate-950" role="dialog" aria-modal="true" aria-label={t('Set up {app}', { app: APP_NAME })}>
       <header className="pt-safe shrink-0">
         <div className="mx-auto flex h-14 w-full max-w-lg items-center justify-between gap-3 px-3">
           {index > 0 && step !== 'done' ? (
@@ -188,13 +189,13 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
               }}
               className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[17px] text-accent-600 dark:text-accent-400"
             >
-              <ChevronLeft size={22} strokeWidth={2.25} className="rtl:-scale-x-100" /> Back
+              <ChevronLeft size={22} strokeWidth={2.25} className="rtl:-scale-x-100" /> {t('Back')}
             </button>
           ) : (
             <span className="w-16" />
           )}
           {at >= 0 ? (
-            <div className="flex gap-1.5" aria-label={`Step ${at + 1} of ${middle.length}`}>
+            <div className="flex gap-1.5" aria-label={t('Step {step} of {total}', { step: at + 1, total: middle.length })}>
               {middle.map((s, i) => (
                 <span key={s} className={cx('h-1.5 rounded-full transition-all duration-300', i === at ? 'w-6 bg-accent-600' : i < at ? 'w-1.5 bg-accent-600/60' : 'w-1.5 bg-slate-300 dark:bg-slate-700')} />
               ))}
@@ -204,7 +205,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
           )}
           {canSkip ? (
             <button type="button" onClick={() => void skip()} disabled={busy} className="w-16 rounded-lg px-1.5 py-1 text-end text-[15px] text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100">
-              Skip
+              {t('Skip')}
             </button>
           ) : (
             <span className="w-16" />
@@ -231,7 +232,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
         <div className="mx-auto w-full max-w-lg px-5 py-3">
           {step === 'done' ? (
             <Button variant="primary" className="w-full py-3 text-base" disabled={busy} onClick={() => void finish()}>
-              {`Open ${APP_NAME}`}
+              {t('Open {app}', { app: APP_NAME })}
             </Button>
           ) : (
             <Button variant="primary" className="w-full py-3 text-base" disabled={busy || (step === 'agree' && !draft.agreed)} onClick={() => void next()}>
@@ -245,10 +246,10 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
 }
 
 function nextLabel(step: StepId, d: Draft, signedIn: boolean): string {
-  if (step === 'welcome') return 'Get started'
-  if (step === 'account' && !signedIn) return 'Skip for now'
-  if (step === 'name' && !d.name.trim()) return 'Skip for now'
-  if (step === 'place' && !d.place && !d.manual) return 'Skip for now'
-  if (step === 'agree') return 'Agree and continue'
-  return 'Next'
+  if (step === 'welcome') return t('Get started')
+  if (step === 'account' && !signedIn) return t('Skip for now')
+  if (step === 'name' && !d.name.trim()) return t('Skip for now')
+  if (step === 'place' && !d.place && !d.manual) return t('Skip for now')
+  if (step === 'agree') return t('Agree and continue')
+  return t('Next')
 }

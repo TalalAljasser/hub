@@ -1,10 +1,11 @@
 import { Bus, Check, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Sheet, cx } from '../../components/ui'
+import { t, tn } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import { LineSwatch } from './TransitParts'
 import { TONE_TEXT } from './tones'
-import { KNOWN_LINES, MODE_NAMES, RAIL_MODES, fetchLineStatuses, fetchRailLines, isBusRoute, type LineStatus } from './tfl'
+import { KNOWN_LINES, MODE_NAMES, RAIL_MODES, TflError, fetchLineStatuses, fetchRailLines, isBusRoute, statusText, type LineStatus } from './tfl'
 
 type PickLine = { id: string; name: string; mode: string; status?: LineStatus }
 
@@ -37,7 +38,7 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
     const route = bus.trim().toUpperCase()
     if (!route) return
     if (!isBusRoute(route)) {
-      setBusError('That doesn’t look like a bus number, e.g. 25 or N29.')
+      setBusError(t('That doesn’t look like a bus number, e.g. 25 or N29.'))
       return
     }
     if (picked.some((p) => p.toUpperCase() === route)) {
@@ -50,7 +51,7 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
       // Check TfL knows it (when online); offline, trust it.
       if (navigator.onLine) {
         const [found] = await fetchLineStatuses([route])
-        if (!found || found.mode !== 'bus') throw new Error(`TfL doesn’t run a bus ${route}.`)
+        if (!found || found.mode !== 'bus') throw new Error(t('TfL doesn’t run a bus {route}.', { route }))
         setPicked((p) => [...p, found.id])
       } else {
         setPicked((p) => [...p, route.toLowerCase()])
@@ -59,7 +60,7 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
       setBus('')
     } catch (e) {
       const msg = e instanceof Error ? e.message : ''
-      setBusError(/doesn’t know/.test(msg) ? `TfL doesn’t run a bus ${route}.` : msg || 'Couldn’t check that bus.')
+      setBusError(e instanceof TflError && e.status === 404 ? t('TfL doesn’t run a bus {route}.', { route }) : msg || t('Couldn’t check that bus.'))
     } finally {
       setChecking(false)
     }
@@ -69,10 +70,10 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
     <Sheet
       open
       onClose={onClose}
-      title="Your lines"
+      title={t('Your lines')}
       footer={
         <>
-          <span className="text-sm text-slate-500 dark:text-slate-400">{picked.length ? `${picked.length} chosen` : 'None chosen'}</span>
+          <span className="text-sm text-slate-500 dark:text-slate-400">{picked.length ? tn(picked.length, '{n} chosen', '{n} chosen') : t('None chosen')}</span>
           <Button
             variant="primary"
             onClick={async () => {
@@ -81,7 +82,7 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
               onClose()
             }}
           >
-            Save
+            {t('Save')}
           </Button>
         </>
       }
@@ -92,7 +93,7 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
           if (!lines.length) return null
           return (
             <section key={mode}>
-              <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{MODE_NAMES[mode]}</h3>
+              <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t(MODE_NAMES[mode])}</h3>
               <div className="grid grid-cols-2 gap-1.5">
                 {lines.map((l) => {
                   const on = picked.includes(l.id)
@@ -104,7 +105,7 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
                       aria-checked={on}
                       onClick={() => toggle(l.id)}
                       className={cx(
-                        'flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-sm transition',
+                        'flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 text-start text-sm transition',
                         on
                           ? 'border-accent-500 bg-accent-50 dark:border-accent-400 dark:bg-accent-500/15'
                           : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800',
@@ -113,7 +114,7 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
                       <LineSwatch id={l.id} mode={l.mode} className="h-6" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-medium">{l.name}</span>
-                        {l.status && <span className={cx('block truncate text-[11px]', TONE_TEXT[l.status.tone])}>{l.status.status}</span>}
+                        {l.status && <span className={cx('block truncate text-xs', TONE_TEXT[l.status.tone])}>{statusText(l.status.status)}</span>}
                       </span>
                       {on && <Check size={15} className="shrink-0 text-accent-600 dark:text-accent-400" />}
                     </button>
@@ -125,13 +126,13 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
         })}
 
         <section>
-          <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">Buses</h3>
+          <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t('Buses')}</h3>
           {buses.length > 0 && (
             <ul className="mb-2 flex flex-wrap gap-1.5">
               {buses.map((id) => (
-                <li key={id} className="flex items-center gap-1 rounded-md bg-rose-600 py-0.5 pr-1 pl-2 text-sm font-semibold text-white">
+                <li key={id} className="flex items-center gap-1 rounded-md bg-rose-600 py-0.5 ps-2 pe-1 text-sm font-semibold text-white">
                   <Bus size={13} /> {id.toUpperCase()}
-                  <button type="button" aria-label={`Remove bus ${id.toUpperCase()}`} onClick={() => toggle(id)} className="rounded p-0.5 hover:bg-white/20">
+                  <button type="button" aria-label={t('Remove bus {route}', { route: id.toUpperCase() })} onClick={() => toggle(id)} className="rounded p-0.5 hover:bg-white/20">
                     <X size={13} />
                   </button>
                 </li>
@@ -152,13 +153,13 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
                 setBus(e.target.value)
                 setBusError('')
               }}
-              placeholder="Bus number, e.g. 25"
-              aria-label="Bus number"
+              placeholder={t('Bus number, e.g. 25')}
+              aria-label={t('Bus number')}
               autoCapitalize="characters"
               autoComplete="off"
             />
             <Button type="submit" disabled={!bus.trim() || checking}>
-              <Plus size={15} /> {checking ? 'Checking…' : 'Add'}
+              <Plus size={15} /> {checking ? t('Checking…') : t('Add')}
             </Button>
           </form>
           {busError && <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">{busError}</p>}

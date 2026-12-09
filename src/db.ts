@@ -1,6 +1,8 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import dexieCloud from 'dexie-cloud-addon'
+import { APP_NAME, SYNC_URL as SYNC_ADDRESS } from './config'
 import type { Application } from './features/school/applications'
+import { t } from './i18n'
 import { OLD_ID_PREFIXES, hasOldId, mergeCopies, oldId, privateId, toPrivateRows, withoutSync } from './lib/privateId'
 import type {
   Assessment,
@@ -44,8 +46,8 @@ import type {
   WorkoutTemplate,
 } from './types'
 
-/** Dexie Cloud database used to sync between devices (set in .env). */
-export const SYNC_URL = (import.meta.env.VITE_DEXIE_CLOUD_URL as string | undefined) || undefined
+/** Dexie Cloud database used to sync between devices (set in .env, read in config.ts). */
+export const SYNC_URL = SYNC_ADDRESS || undefined
 
 /**
  * Everything is stored on the device in IndexedDB, so the app keeps working
@@ -336,7 +338,7 @@ export function vaultClash(current: unknown, backup: unknown): boolean {
 export async function importBackup(data: unknown): Promise<{ vaultSkipped: number }> {
   const b = data as Partial<Backup>
   if (!b || b.app !== 'hub' || !Array.isArray(b.tasks)) {
-    throw new Error('This file is not a Hub backup.')
+    throw new Error(t('This file is not a {app} backup.', { app: APP_NAME }))
   }
   const tables: Record<string, unknown[]> = { tasks: b.tasks, lists: b.lists ?? [], events: b.events ?? [], ideas: b.ideas ?? [], ...b.tables }
   const isHeader = (r: unknown) => !!r && typeof r === 'object' && privateId(String((r as { id?: unknown }).id)) === VAULT_HEADER_ID

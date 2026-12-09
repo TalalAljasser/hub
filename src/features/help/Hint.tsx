@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button, IconButton, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 
 /**
@@ -47,7 +48,7 @@ export function HintCard({
           </Button>
         )}
       </div>
-      <IconButton label="Hide this tip" className="-me-2 -mt-1.5 h-8 w-8 shrink-0" onClick={onClose}>
+      <IconButton label={t('Hide this tip')} className="-me-2 -mt-1.5 h-8 w-8 shrink-0" onClick={onClose}>
         <X size={16} />
       </IconButton>
     </section>
@@ -72,8 +73,8 @@ export function HintPill({ icon, children, onClick, onClose }: { icon: ReactNode
         </button>
         <button
           type="button"
-          aria-label="Hide this tip"
-          title="Hide this tip"
+          aria-label={t('Hide this tip')}
+          title={t('Hide this tip')}
           onClick={onClose}
           className="me-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 active:scale-90 dark:hover:bg-slate-800 dark:hover:text-slate-200"
         >

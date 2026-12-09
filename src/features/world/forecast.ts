@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { db, getSetting } from '../../db'
+import { t } from '../../i18n'
 import { useSetting } from '../../lib/hooks'
 import { hasLocation } from '../../lib/prayer'
 import { getLocation, useLocation } from '../profile/useLocation'
@@ -29,13 +30,13 @@ export async function fetchRainForecast(lat: number, lng: number): Promise<RainF
     `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}` +
     '&hourly=precipitation_probability,precipitation,weather_code&timezone=auto&forecast_days=3'
   const res = await fetch(url)
-  if (!res.ok) throw new Error(`Forecast unavailable (${res.status})`)
+  if (!res.ok) throw new Error(t('Forecast unavailable ({status})', { status: res.status }))
   const d = (await res.json()) as {
     timezone?: string
     hourly?: { time?: string[]; precipitation_probability?: (number | null)[]; precipitation?: (number | null)[]; weather_code?: (number | null)[] }
   }
   const h = d.hourly
-  if (!h?.time?.length) throw new Error('The forecast came back empty.')
+  if (!h?.time?.length) throw new Error(t('The forecast came back empty.'))
   const f: RainForecast = {
     lat,
     lng,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { db } from '../db'
+import { t } from '../i18n'
 import { addToHistory, type WhoopDay } from '../features/health/coach'
 import { dayKeyOf } from './dates'
 import { useSetting } from './hooks'
@@ -109,7 +110,7 @@ export function useWhoop(enabled = true): {
     try {
       await fetchWhoop()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t load Whoop.')
+      setError(e instanceof Error ? e.message : t('Couldn’t load Whoop.'))
     } finally {
       setLoading(false)
     }

@@ -1,4 +1,5 @@
 import ICAL from 'ical.js'
+import { t } from '../i18n'
 import { hash, type Occurrence } from './feeds'
 
 /*
@@ -36,7 +37,7 @@ export function readCalendar(text: string, from: Date, to: Date, max = 1500): Oc
     const cats = ev.component.getFirstPropertyValue('categories')
     out.push({
       uid: ev.uid,
-      title: (ev.summary || 'Untitled').trim(),
+      title: (ev.summary || t('Untitled')).trim(),
       start: s,
       end: e,
       allDay: start.isDate,

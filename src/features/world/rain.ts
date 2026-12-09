@@ -1,3 +1,8 @@
+import { LANG, t } from '../../i18n'
+
+/** Arabic lists use the Arabic comma. */
+const COMMA = LANG === 'ar' ? '، ' : ', '
+
 /**
  * When will it rain today? Works on Open-Meteo's hourly forecast (times are local to the
  * place, 'yyyy-MM-ddTHH:mm'). Pure, so it's easy to test; fetching lives in forecast.ts.
@@ -69,25 +74,25 @@ export function rainSpell(hours: RainHour[], date: string, from = DAY_FROM, to =
 /** 15 -> '3pm', 0 -> 'midnight', 12 -> 'midday', 24 -> 'midnight'. */
 export function hourWords(hour: number): string {
   const h = ((hour % 24) + 24) % 24
-  if (h === 0) return 'midnight'
-  if (h === 12) return 'midday'
-  return h < 12 ? `${h}am` : `${h - 12}pm`
+  if (h === 0) return t('midnight')
+  if (h === 12) return t('midday')
+  return h < 12 ? t('{hour}am', { hour: h }) : t('{hour}pm', { hour: h - 12 })
 }
 
 /** The notification: "Rain from 3pm — take an umbrella". */
 export function rainMessage(spell: RainSpell): { title: string; body: string } {
-  const title = spell.allDay ? 'Rain on and off all day — take an umbrella' : `Rain from ${hourWords(spell.start)} — take an umbrella`
-  const parts = [`${spell.chance}% chance`]
-  if (spell.mm >= 0.5) parts.push(`about ${spell.mm >= 10 ? Math.round(spell.mm) : spell.mm} mm`)
-  if (!spell.allDay) parts.push(spell.end >= 24 ? 'into the night' : `dry again by ${hourWords(spell.end)}`)
-  return { title, body: `${parts.join(', ')}.` }
+  const title = spell.allDay ? t('Rain on and off all day — take an umbrella') : t('Rain from {time} — take an umbrella', { time: hourWords(spell.start) })
+  const parts = [t('{chance}% chance', { chance: spell.chance })]
+  if (spell.mm >= 0.5) parts.push(t('about {mm} mm', { mm: spell.mm >= 10 ? Math.round(spell.mm) : spell.mm }))
+  if (!spell.allDay) parts.push(spell.end >= 24 ? t('into the night') : t('dry again by {time}', { time: hourWords(spell.end) }))
+  return { title, body: `${parts.join(COMMA)}.` }
 }
 
 /** A short line for the screen, depending on whether the rain has started yet. */
 export function rainLine(spell: RainSpell, nowHour: number): string {
-  if (spell.allDay) return 'Rain on and off all day. Take an umbrella.'
-  if (nowHour >= spell.start) return spell.end >= 24 ? 'Rain now, on into the night.' : `Rain now, easing by ${hourWords(spell.end)}.`
-  return `Rain from ${hourWords(spell.start)}. Take an umbrella.`
+  if (spell.allDay) return t('Rain on and off all day. Take an umbrella.')
+  if (nowHour >= spell.start) return spell.end >= 24 ? t('Rain now, on into the night.') : t('Rain now, easing by {time}.', { time: hourWords(spell.end) })
+  return t('Rain from {time}. Take an umbrella.', { time: hourWords(spell.start) })
 }
 
 export interface RainReminder {

@@ -1,9 +1,10 @@
 import { Bus, ChevronDown, TrainFront } from 'lucide-react'
 import { useState } from 'react'
 import { cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { formatClock } from '../../lib/dates'
 import { useArrivals, type SavedStop } from './live'
-import { groupArrivals, lineColour, lineLabel, minutesWords, type LineStatus } from './tfl'
+import { arrivalWords, groupArrivals, lineColour, lineLabel, statusText, type LineStatus } from './tfl'
 import { TONE_TEXT } from './tones'
 
 /** The line's colour as a small rounded bar. */
@@ -22,12 +23,12 @@ export function LineRow({ line }: { line: LineStatus }) {
         disabled={!canOpen}
         aria-expanded={canOpen ? open : undefined}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition enabled:hover:bg-slate-50 dark:enabled:hover:bg-slate-800/60"
+        className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-start transition enabled:hover:bg-slate-50 dark:enabled:hover:bg-slate-800/60"
       >
         <LineSwatch id={line.id} mode={line.mode} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{lineLabel(line)}</span>
-          <span className={cx('block truncate text-xs', TONE_TEXT[line.tone])}>{line.status}</span>
+          <span className={cx('block truncate text-xs', TONE_TEXT[line.tone])}>{statusText(line.status)}</span>
         </span>
         {canOpen && <ChevronDown size={16} className={cx('shrink-0 text-slate-400 transition', open && 'rotate-180')} />}
       </button>
@@ -45,10 +46,10 @@ export function StopArrivals({ stop, max = 6, compact }: { stop: SavedStop; max?
   const live = useArrivals(stop.id)
   const groups = live.data ? groupArrivals(live.data).slice(0, max) : []
   if (!live.data) {
-    return <p className="px-1 py-1.5 text-xs text-slate-400">{live.error || 'Loading arrivals…'}</p>
+    return <p className="px-1 py-1.5 text-xs text-slate-400">{live.error || t('Loading arrivals…')}</p>
   }
   if (!groups.length) {
-    return <p className="px-1 py-1.5 text-xs text-slate-400">{live.error || 'Nothing due in the next half hour.'}</p>
+    return <p className="px-1 py-1.5 text-xs text-slate-400">{live.error || t('Nothing due in the next half hour.')}</p>
   }
   return (
     <div>
@@ -56,21 +57,21 @@ export function StopArrivals({ stop, max = 6, compact }: { stop: SavedStop; max?
         {groups.map((g) => (
           <li key={g.key} className="flex items-center gap-2 text-sm">
             <span
-              className="inline-flex h-5 min-w-9 shrink-0 items-center justify-center rounded px-1 text-[11px] font-semibold text-white"
+              className="inline-flex h-5 min-w-9 shrink-0 items-center justify-center rounded px-1 text-xs font-semibold text-white"
               style={{ background: lineColour(g.lineId, g.mode) }}
             >
               {g.mode === 'bus' ? g.line : g.line.slice(0, 3)}
             </span>
             <span className="min-w-0 flex-1 truncate">{g.destination}</span>
             <span className="shrink-0 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-              {g.minutes.map(minutesWords).join(', ').replace(/ min(?=,)/g, '')}
+              {arrivalWords(g.minutes)}
             </span>
           </li>
         ))}
       </ul>
       {!compact && live.at > 0 && (
-        <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">
-          {live.error ? `${live.error} Showing ${formatClock(new Date(live.at))}.` : `Updated ${formatClock(new Date(live.at))}`}
+        <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
+          {live.error ? t('{error} Showing {time}.', { error: live.error, time: formatClock(new Date(live.at)) }) : t('Updated {time}', { time: formatClock(new Date(live.at)) })}
         </p>
       )}
     </div>

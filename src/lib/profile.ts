@@ -137,5 +137,5 @@ export async function getProfile(): Promise<Profile> {
 
 /** London-only features (TfL). */
 export function inLondon(p: Pick<Profile, 'country' | 'city'>): boolean {
-  return p.country.toUpperCase() === 'GB' && /london/i.test(p.city)
+  return p.country.toUpperCase() === 'GB' && /london|لندن/i.test(p.city)
 }

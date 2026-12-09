@@ -1,3 +1,4 @@
+import { msg } from '../../i18n'
 import type { Route } from '../../lib/hooks'
 import { inLondon, type MusicApp, type Profile } from '../../lib/profile'
 
@@ -11,10 +12,10 @@ export type SectionRoute = Exclude<Route, 'home'>
 
 const ALL_SECTIONS: SectionRoute[] = ['tasks', 'calendar', 'mail', 'ideas', 'prayer', 'school', 'health', 'money', 'life', 'settings']
 
-/** Sections that can be turned off, with the words used for their switch. */
+/** Sections that can be turned off, with the words used for their switch (msg() text: show with t()). */
 export const OPTIONAL_SECTIONS: { route: 'prayer' | 'school'; title: string; desc: string }[] = [
-  { route: 'prayer', title: 'Faith', desc: 'Islam: prayer times, Qibla, Quran, adhkar and fasting. More faiths are coming.' },
-  { route: 'school', title: 'School', desc: 'Courses, timetable, exams, grades and a study timer.' },
+  { route: 'prayer', title: msg('Faith'), desc: msg('Islam: prayer times, Qibla, Quran, adhkar and fasting. More faiths are coming.') },
+  { route: 'school', title: msg('School'), desc: msg('Courses, timetable, exams, grades and a study timer.') },
 ]
 
 type SectionSwitches = Pick<Profile, 'faith' | 'student'>

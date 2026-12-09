@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Toggle, cx } from '../../components/ui'
 import { APP_NAME, PRIVACY_URL, TERMS_URL } from '../../config'
 import { SYNC_URL, db } from '../../db'
+import { LANG, msg, t } from '../../i18n'
 import type { MusicApp } from '../../lib/profile'
 import { platform } from '../../platform'
 import { MUSIC_SERVICES, SERVICE_NAME } from '../connect/music'
@@ -85,7 +86,7 @@ function OutLink({ href, icon, children }: { href: string; icon: ReactNode; chil
     >
       <span className="shrink-0 text-accent-600 dark:text-accent-400">{icon}</span>
       <span className="min-w-0 flex-1">{children}</span>
-      <ExternalLink size={16} className="shrink-0 text-slate-400" />
+      <ExternalLink size={16} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
     </a>
   )
 }
@@ -96,12 +97,12 @@ export function WelcomeStep() {
   return (
     <div className="flex min-h-[60dvh] flex-col justify-center text-center">
       <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mx-auto mb-6 h-20 w-20 rounded-[22px] shadow-lg shadow-slate-900/10" />
-      <h1 className="text-[32px] leading-tight font-bold tracking-tight">{`Welcome to ${APP_NAME}`}</h1>
+      <h1 className="text-[32px] leading-tight font-bold tracking-tight">{t('Welcome to {app}', { app: APP_NAME })}</h1>
       <p className="mx-auto mt-3 max-w-sm text-[15px] text-slate-500 dark:text-slate-400">
-        Tasks, calendar, habits, money and the rest of life in one place. It works offline, and your things stay on your device unless you choose to sync.
+        {t('Tasks, calendar, habits, money and the rest of life in one place. It works offline, and your things stay on your device unless you choose to sync.')}
       </p>
-      <p className="mt-2 text-sm text-slate-400">A few quick questions to make it yours. You can skip any of them.</p>
-      {SYNC_URL && <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">Already using it on another device? You can sign in on the next screen.</p>}
+      <p className="mt-2 text-sm text-slate-400">{t('A few quick questions to make it yours. You can skip any of them.')}</p>
+      {SYNC_URL && <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">{t('Already using it on another device? You can sign in on the next screen.')}</p>}
     </div>
   )
 }
@@ -125,7 +126,7 @@ export function AccountStep({ afterSignIn }: { afterSignIn: () => Promise<void> 
       setState('syncing')
       await afterSignIn()
     } catch (e) {
-      const text = e instanceof Error ? e.message : 'Couldn’t sign in.'
+      const text = e instanceof Error ? e.message : t('Couldn’t sign in.')
       if (!/cancel/i.test(text)) setError(text)
     } finally {
       setState('idle')
@@ -134,34 +135,34 @@ export function AccountStep({ afterSignIn }: { afterSignIn: () => Promise<void> 
 
   return (
     <>
-      <Title sub="With an account, your tasks, calendar, money and the rest stay the same on your phone, tablet and computer.">{`Use ${APP_NAME} on all your devices`}</Title>
+      <Title sub={t('With an account, your tasks, calendar, money and the rest stay the same on your phone, tablet and computer.')}>{t('Use {app} on all your devices', { app: APP_NAME })}</Title>
       {signedIn ? (
         <div className="mb-5 flex items-center gap-3 rounded-xl border border-accent-500/40 bg-accent-50 px-3 py-3 dark:bg-accent-500/10">
           <Check size={18} className="shrink-0 text-accent-600 dark:text-accent-400" />
-          <span className="min-w-0 flex-1 text-sm font-medium break-words">{user?.email ? `Signed in as ${user.email}.` : 'You’re signed in.'}</span>
+          <span className="min-w-0 flex-1 text-sm font-medium break-words">{user?.email ? t('Signed in as {email}.', { email: user.email }) : t('You’re signed in.')}</span>
         </div>
       ) : (
         <Button variant="primary" className="mb-5 w-full py-3 text-base" onClick={() => void signIn()} disabled={state !== 'idle'}>
           {state === 'idle' ? <Cloud size={18} /> : <Loader2 size={18} className="animate-spin" />}
-          {state === 'syncing' ? 'Getting your things…' : state === 'signing' ? 'Signing in…' : 'Create an account or sign in'}
+          {state === 'syncing' ? t('Getting your things…') : state === 'signing' ? t('Signing in…') : t('Create an account or sign in')}
         </Button>
       )}
       {error && <p className="mb-4 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
       <ul className="space-y-3">
         {[
-          'You sign in with your email address and a one-time code. There’s no password to remember.',
-          'Already use it on another device? Sign in with the same email address and your things come straight here.',
-          'Rather not? Skip this. Everything stays on this device, and you can sign in later in Settings → Sync & account.',
-        ].map((t) => (
-          <li key={t} className="flex gap-3 text-[15px] text-slate-600 dark:text-slate-300">
+          t('You sign in with your email address and a one-time code. There’s no password to remember.'),
+          t('Already use it on another device? Sign in with the same email address and your things come straight here.'),
+          t('Rather not? Skip this. Everything stays on this device, and you can sign in later in Settings → Sync & account.'),
+        ].map((line) => (
+          <li key={line} className="flex gap-3 text-[15px] text-slate-600 dark:text-slate-300">
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" />
-            {t}
+            {line}
           </li>
         ))}
       </ul>
-      <p className="mt-6 text-xs text-slate-500 dark:text-slate-400">Your email address is only used to sign you in and keep your devices in sync.</p>
+      <p className="mt-6 text-xs text-slate-500 dark:text-slate-400">{t('Your email address is only used to sign you in and keep your devices in sync.')}</p>
       <a className="mt-1 inline-block text-xs font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400" href={PRIVACY_URL} target="_blank" rel="noreferrer">
-        Read the privacy policy
+        {t('Read the privacy policy')}
       </a>
     </>
   )
@@ -172,7 +173,7 @@ export function AccountStep({ afterSignIn }: { afterSignIn: () => Promise<void> 
 export function NameStep({ draft, update, onEnter }: StepProps & { onEnter: () => void }) {
   return (
     <>
-      <Title sub="For greetings and signing your emails. You can leave it empty.">What should we call you?</Title>
+      <Title sub={t('For greetings and signing your emails. You can leave it empty.')}>{t('What should we call you?')}</Title>
       <input
         className="field py-3 text-lg"
         autoFocus
@@ -181,8 +182,8 @@ export function NameStep({ draft, update, onEnter }: StepProps & { onEnter: () =
         value={draft.name}
         onChange={(e) => update({ name: e.target.value })}
         onKeyDown={(e) => e.key === 'Enter' && onEnter()}
-        placeholder="First name is fine"
-        aria-label="Your name"
+        placeholder={t('First name is fine')}
+        aria-label={t('Your name')}
       />
       {draft.name.trim() && <p className="animate-fade mt-3 text-sm text-slate-500 dark:text-slate-400">{welcomeLine(draft.name)}</p>}
     </>
@@ -215,26 +216,26 @@ export function PlaceStep({ draft, update }: StepProps) {
       <Title
         sub={
           draft.faith
-            ? 'For weather, rain alerts, prayer times and local extras. Only a rounded location ever leaves your device.'
-            : 'For weather, rain alerts and local extras. Only a rounded location ever leaves your device.'
+            ? t('For weather, rain alerts, prayer times and local extras. Only a rounded location ever leaves your device.')
+            : t('For weather, rain alerts and local extras. Only a rounded location ever leaves your device.')
         }
       >
-        Where do you live?
+        {t('Where do you live?')}
       </Title>
       {chosen ? (
         <div className="mb-5 flex items-center gap-3 rounded-xl border border-accent-500/40 bg-accent-50 px-3 py-3 dark:bg-accent-500/10">
           <MapPin size={18} className="shrink-0 text-accent-600 dark:text-accent-400" />
-          <span className="min-w-0 flex-1 text-sm font-medium">{draft.place ? placeLabel(draft.place) : [chosen.name, countryName(chosen.country)].filter(Boolean).join(', ')}</span>
+          <span className="min-w-0 flex-1 text-sm font-medium">{draft.place ? placeLabel(draft.place) : [chosen.name, countryName(chosen.country)].filter(Boolean).join(LANG === 'ar' ? '، ' : ', ')}</span>
           <Check size={18} className="shrink-0 text-accent-600 dark:text-accent-400" />
         </div>
       ) : guessing ? (
         <p className="mb-5 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-          <Loader2 size={14} className="animate-spin" /> Finding where you are…
+          <Loader2 size={14} className="animate-spin" /> {t('Finding where you are…')}
         </p>
       ) : (
         guess && (
           <div className="mb-5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-            <p className="text-sm text-slate-500 dark:text-slate-400">Looks like you’re in</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{t('Looks like you’re in')}</p>
             <p className="mt-0.5 font-semibold">{placeLabel(guess)}</p>
             <Button
               variant="primary"
@@ -245,12 +246,12 @@ export function PlaceStep({ draft, update }: StepProps) {
                 update({ place: guess, manual: null })
               }}
             >
-              <Check size={14} /> Yes, that’s right
+              <Check size={14} /> {t('Yes, that’s right')}
             </Button>
           </div>
         )
       )}
-      <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{chosen || guess ? 'Somewhere else?' : 'Find your city'}</p>
+      <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{chosen || guess ? t('Somewhere else?') : t('Find your city')}</p>
       <PlacePicker current={draft.place ?? guess} onPick={(place) => update({ place, manual: null })} onManual={(city, country) => update({ manual: { city: city.trim(), country }, place: null })} />
     </>
   )
@@ -258,14 +259,15 @@ export function PlaceStep({ draft, update }: StepProps) {
 
 /* ---------- What's in Hub ---------- */
 
+/** Brand names stay as they are; the rest are msg() text, translated where they're shown. */
 const HEALTH: { value: HealthChoice; label: string }[] = [
   { value: 'whoop', label: 'Whoop' },
   { value: 'apple', label: 'Apple Health' },
-  { value: 'both', label: 'Both' },
-  { value: 'neither', label: 'Neither' },
+  { value: 'both', label: msg('Both') },
+  { value: 'neither', label: msg('Neither') },
 ]
 
-const MUSIC: { value: MusicApp; label: string }[] = [...MUSIC_SERVICES.map((s) => ({ value: s as MusicApp, label: SERVICE_NAME[s] })), { value: 'none', label: 'None' }]
+const MUSIC: { value: MusicApp; label: string }[] = [...MUSIC_SERVICES.map((s) => ({ value: s as MusicApp, label: SERVICE_NAME[s] })), { value: 'none', label: msg('None') }]
 
 function SectionSwitch({ icon, title, desc, on, onChange }: { icon: ReactNode; title: string; desc: string; on: boolean; onChange: (on: boolean) => void }) {
   return (
@@ -290,7 +292,7 @@ function SectionSwitch({ icon, title, desc, on, onChange }: { icon: ReactNode; t
 export function SectionsStep({ draft, update }: StepProps) {
   return (
     <>
-      <Title sub="Tasks, calendar, ideas, money, health and life are always there. Turn on any extras you want; you can change them any time in Settings.">{`What do you want in ${APP_NAME}?`}</Title>
+      <Title sub={t('Tasks, calendar, ideas, money, health and life are always there. Turn on any extras you want; you can change them any time in Settings.')}>{t('What do you want in {app}?', { app: APP_NAME })}</Title>
       <div className="space-y-2.5">
         <SectionSwitch
           icon={
@@ -298,8 +300,8 @@ export function SectionsStep({ draft, update }: StepProps) {
               <Moon size={18} />
             </span>
           }
-          title="Faith"
-          desc="Islam: prayer times, Qibla, Quran, adhkar and fasting. More faiths are coming."
+          title={t('Faith')}
+          desc={t('Islam: prayer times, Qibla, Quran, adhkar and fasting. More faiths are coming.')}
           on={draft.faith}
           onChange={(faith) => update({ faith })}
         />
@@ -309,21 +311,21 @@ export function SectionsStep({ draft, update }: StepProps) {
               <GraduationCap size={18} />
             </span>
           }
-          title="School"
-          desc="Courses, timetable, exams, grades and a study timer."
+          title={t('School')}
+          desc={t('Courses, timetable, exams, grades and a study timer.')}
           on={draft.student}
           onChange={(student) => update({ student })}
         />
       </div>
       <h2 className="mt-7 mb-2 flex items-center gap-1.5 text-sm font-semibold">
-        <Sparkles size={15} className="text-rose-500" /> Health numbers from
+        <Sparkles size={15} className="text-rose-500" /> {t('Health numbers from')}
       </h2>
-      <Choices label="Health numbers from" value={draft.health} onChange={(health) => update({ health })} options={HEALTH} />
+      <Choices label={t('Health numbers from')} value={draft.health} onChange={(health) => update({ health })} options={HEALTH.map((o) => ({ ...o, label: t(o.label) }))} />
       <h2 className="mt-7 mb-2 flex items-center gap-1.5 text-sm font-semibold">
-        <Music size={15} className="text-red-500" /> Your music app
+        <Music size={15} className="text-red-500" /> {t('Your music app')}
       </h2>
-      <Choices label="Music app" value={draft.music} onChange={(music) => update({ music })} options={MUSIC} />
-      <p className="mt-2 text-xs text-slate-400">Your playlists show as one-tap buttons on the hub and open in this app.</p>
+      <Choices label={t('Music app')} value={draft.music} onChange={(music) => update({ music })} options={MUSIC.map((o) => ({ ...o, label: o.value === 'none' ? t(o.label) : o.label }))} />
+      <p className="mt-2 text-xs text-slate-400">{t('Your playlists show as one-tap buttons on the hub and open in this app.')}</p>
     </>
   )
 }
@@ -333,17 +335,17 @@ export function SectionsStep({ draft, update }: StepProps) {
 export function MoneyStep({ draft, update }: StepProps) {
   return (
     <>
-      <Title sub="Totals and budgets use your main currency. Spending in other currencies is kept as it was, never converted.">Money</Title>
+      <Title sub={t('Totals and budgets use your main currency. Spending in other currencies is kept as it was, never converted.')}>{t('Money')}</Title>
       <label className="block">
         <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold">
-          <Wallet size={15} className="text-emerald-500" /> Main currency
+          <Wallet size={15} className="text-emerald-500" /> {t('Main currency')}
         </span>
-        <CurrencySelect label="Main currency" value={draft.currency} onChange={(currency) => update({ currency })} />
+        <CurrencySelect label={t('Main currency')} value={draft.currency} onChange={(currency) => update({ currency })} />
       </label>
       <label className="mt-6 block">
-        <span className="mb-1.5 block text-sm font-semibold">Second currency (optional)</span>
-        <CurrencySelect label="Second currency" none="None" value={draft.second} onChange={(second) => update({ second })} />
-        <span className="mt-1.5 block text-xs text-slate-400">Handy if you live in one country and are paid, or study, in another.</span>
+        <span className="mb-1.5 block text-sm font-semibold">{t('Second currency (optional)')}</span>
+        <CurrencySelect label={t('Second currency')} none={t('None')} value={draft.second} onChange={(second) => update({ second })} />
+        <span className="mt-1.5 block text-xs text-slate-400">{t('Handy if you live in one country and are paid, or study, in another.')}</span>
       </label>
     </>
   )
@@ -354,7 +356,7 @@ export function MoneyStep({ draft, update }: StepProps) {
 export function LookStep(theme: ThemeProps) {
   return (
     <>
-      <Title sub="You’ll see it change as you pick.">Choose a look</Title>
+      <Title sub={t('You’ll see it change as you pick.')}>{t('Choose a look')}</Title>
       <ThemePicker {...theme} />
     </>
   )
@@ -366,13 +368,13 @@ export function LookStep(theme: ThemeProps) {
 export function AgreeStep({ draft, update }: StepProps) {
   return (
     <>
-      <Title sub="Please read how the app works and how your data is looked after.">One last thing</Title>
+      <Title sub={t('Please read how the app works and how your data is looked after.')}>{t('One last thing')}</Title>
       <div className="space-y-2.5">
         <OutLink href={TERMS_URL} icon={<FileText size={18} />}>
-          Terms of use
+          {t('Terms of use')}
         </OutLink>
         <OutLink href={PRIVACY_URL} icon={<ShieldCheck size={18} />}>
-          Privacy policy
+          {t('Privacy policy')}
         </OutLink>
       </div>
       <label
@@ -390,7 +392,7 @@ export function AgreeStep({ draft, update }: StepProps) {
             update({ agreed: e.target.checked })
           }}
         />
-        <span className="text-[15px]">I’m 13 or older, and I agree to the Terms of use and the Privacy policy.</span>
+        <span className="text-[15px]">{t('I’m 13 or older, and I agree to the Terms of use and the Privacy policy.')}</span>
       </label>
     </>
   )
@@ -402,22 +404,22 @@ export function DoneStep({ name }: { name: string }) {
   const first = name.trim().split(/\s+/)[0]
   const signedIn = !!SYNC_URL && !!db.cloud.currentUser.value?.isLoggedIn
   const tips = [
-    'Add anything from the top of the hub. Try “call the dentist fri 5pm” or “gym every weekday 6am”.',
-    !platform.installed() && `Install ${APP_NAME} so it opens like an app: Settings → About → Install shows how.`,
-    SYNC_URL && !signedIn && 'Using more than one device? Sign in under Settings → Sync & account to keep them the same.',
-    'Change any of this later in Settings → You.',
-  ].filter((t): t is string => !!t)
+    t('Add anything from the top of the hub. Try “call the dentist fri 5pm” or “gym every weekday 6am”.'),
+    !platform.installed() && t('Install {app} so it opens like an app: Settings → About → Install shows how.', { app: APP_NAME }),
+    SYNC_URL && !signedIn && t('Using more than one device? Sign in under Settings → Sync & account to keep them the same.'),
+    t('Change any of this later in Settings → You.'),
+  ].filter((tip): tip is string => !!tip)
   return (
     <div className="pt-6">
       <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
         <Check size={30} strokeWidth={2.5} />
       </div>
-      <Title>{first ? `You’re all set, ${first}.` : 'You’re all set.'}</Title>
+      <Title>{first ? t('You’re all set, {name}.', { name: first }) : t('You’re all set.')}</Title>
       <ul className="space-y-3">
-        {tips.map((t) => (
-          <li key={t} className="flex gap-3 text-[15px] text-slate-600 dark:text-slate-300">
+        {tips.map((tip) => (
+          <li key={tip} className="flex gap-3 text-[15px] text-slate-600 dark:text-slate-300">
             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" />
-            {t}
+            {tip}
           </li>
         ))}
       </ul>

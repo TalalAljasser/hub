@@ -4,7 +4,21 @@
  * is pure so it can be tested; the fetches fail with a message fit to show.
  */
 
+import { LANG, formatNumber, msg, t } from '../../i18n'
+
 const API = 'https://api.tfl.gov.uk'
+
+/** Between items of a list: Arabic uses the Arabic comma. */
+export const COMMA = LANG === 'ar' ? '، ' : ', '
+
+/** A failed TfL call, with the HTTP status when TfL answered (404: it doesn't know that one). */
+export class TflError extends Error {
+  status?: number
+  constructor(message: string, status?: number) {
+    super(message)
+    this.status = status
+  }
+}
 
 /** Modes with lines you can follow, besides buses. */
 export const RAIL_MODES = ['tube', 'elizabeth-line', 'overground', 'dlr'] as const
@@ -23,13 +37,54 @@ export const KNOWN_LINES: { id: string; name: string; mode: string }[] = [
   { id: 'dlr', name: 'DLR', mode: 'dlr' },
 ]
 
+/** msg() text: show with t(MODE_NAMES[mode]). */
 export const MODE_NAMES: Record<string, string> = {
-  tube: 'Underground',
-  'elizabeth-line': 'Elizabeth line',
-  overground: 'Overground',
+  tube: msg('Underground'),
+  'elizabeth-line': msg('Elizabeth line'),
+  overground: msg('Overground'),
   dlr: 'DLR',
-  bus: 'Buses',
-  tram: 'Trams',
+  bus: msg('Buses'),
+  tram: msg('Trams'),
+}
+
+/** TfL's words for a line's status (statusSeverityDescription), msg() text for translating. */
+const STATUS_WORDS: Record<string, string> = {
+  'good service': msg('Good Service'),
+  'minor delays': msg('Minor Delays'),
+  'severe delays': msg('Severe Delays'),
+  'part closure': msg('Part Closure'),
+  'planned closure': msg('Planned Closure'),
+  'part suspended': msg('Part Suspended'),
+  suspended: msg('Suspended'),
+  'reduced service': msg('Reduced Service'),
+  'special service': msg('Special Service'),
+  'bus service': msg('Bus Service'),
+  closed: msg('Closed'),
+  'service closed': msg('Service Closed'),
+  'not running': msg('Not Running'),
+  diverted: msg('Diverted'),
+  'change of frequency': msg('Change of frequency'),
+  'issues reported': msg('Issues Reported'),
+  'no issues': msg('No Issues'),
+  information: msg('Information'),
+  'exit only': msg('Exit Only'),
+  'no step free access': msg('No Step Free Access'),
+  'part closed': msg('Part Closed'),
+}
+
+/**
+ * A line's status in the app's language: "Minor Delays, Part Closure" as TfL says it in
+ * English; each part TfL commonly uses translated in Arabic (anything else as TfL said it).
+ */
+export function statusText(status: string): string {
+  if (LANG === 'en') return status
+  return status
+    .split(', ')
+    .map((s) => {
+      const words = STATUS_WORDS[s.trim().toLowerCase()]
+      return words ? t(words) : s
+    })
+    .join(COMMA)
 }
 
 export interface LineStatus {
@@ -127,26 +182,26 @@ export function lineColour(id: string, mode = ''): string {
 
 /** Short label: tube lines keep their name, buses get "Bus 25". */
 export function lineLabel(l: Pick<LineStatus, 'name' | 'mode'>): string {
-  return l.mode === 'bus' ? `Bus ${l.name}` : l.name
+  return l.mode === 'bus' ? t('Bus {name}', { name: l.name }) : l.name
 }
 
 /** "Good service on all 4 lines" or "Severe delays: District · Minor delays: Central". */
 export function summariseLines(lines: LineStatus[]): string {
   if (!lines.length) return ''
   const bad = lines.filter((l) => l.tone !== 'good')
-  if (!bad.length) return lines.length === 1 ? `Good service on the ${lineLabel(lines[0])}` : `Good service on all ${lines.length} lines`
-  if (bad.every((l) => l.tone === 'closed')) return bad.length === lines.length ? 'Closed for now' : `Closed: ${bad.map(lineLabel).join(', ')}`
+  if (!bad.length) return lines.length === 1 ? t('Good service on the {line}', { line: lineLabel(lines[0]) }) : t('Good service on all {count} lines', { count: lines.length })
+  if (bad.every((l) => l.tone === 'closed')) return bad.length === lines.length ? t('Closed for now') : t('Closed: {lines}', { lines: bad.map(lineLabel).join(COMMA) })
   return bad
     .filter((l) => l.tone !== 'closed')
     .sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone])
-    .map((l) => `${lineLabel(l)}: ${l.status.toLowerCase()}`)
+    .map((l) => `${lineLabel(l)}: ${LANG === 'en' ? l.status.toLowerCase() : statusText(l.status)}`)
     .join(' · ')
 }
 
 /** "Oxford Circus Underground Station" -> "Oxford Circus". */
 export function cleanStation(name: string): string {
   // TfL's placeholder when a train's destination isn't known yet.
-  if (/^check front of train$/i.test(name.trim())) return 'Check the front of the train'
+  if (/^check front of train$/i.test(name.trim())) return t('Check the front of the train')
   return name
     .replace(/\s+(Underground|DLR|Rail|Overground|Elizabeth line|Tram|Bus)\s+Station$/i, '')
     .replace(/\s+Station$/i, '')
@@ -156,7 +211,12 @@ export function cleanStation(name: string): string {
 }
 
 export function minutesWords(minutes: number): string {
-  return minutes <= 0 ? 'due' : `${minutes} min`
+  return minutes <= 0 ? t('due') : t('{minutes} min', { minutes })
+}
+
+/** The next few arrivals, with the unit once at the end: "due, 4, 9 min". */
+export function arrivalWords(minutes: number[]): string {
+  return minutes.map((m, i) => (m > 0 && i < minutes.length - 1 ? formatNumber(m) : minutesWords(m))).join(COMMA)
 }
 
 /* ---------- Parsing ---------- */
@@ -314,17 +374,17 @@ export function isBusRoute(s: string): boolean {
 /* ---------- Fetching ---------- */
 
 async function tfl<T>(path: string, signal?: AbortSignal): Promise<T> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You’re offline.')
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new TflError(t('You’re offline.'))
   let res: Response
   try {
     res = await fetch(`${API}${path}`, { signal })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
-    throw new Error('Couldn’t reach TfL. Try again in a moment.')
+    throw new TflError(t('Couldn’t reach TfL. Try again in a moment.'))
   }
-  if (res.status === 429) throw new Error('TfL is busy right now. Try again in a minute.')
-  if (res.status === 404) throw new Error('TfL doesn’t know that one.')
-  if (!res.ok) throw new Error(`TfL didn’t answer (${res.status}).`)
+  if (res.status === 429) throw new TflError(t('TfL is busy right now. Try again in a minute.'), 429)
+  if (res.status === 404) throw new TflError(t('TfL doesn’t know that one.'), 404)
+  if (!res.ok) throw new TflError(t('TfL didn’t answer ({status}).', { status: res.status }), res.status)
   return (await res.json()) as T
 }
 

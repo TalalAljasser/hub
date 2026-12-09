@@ -1,4 +1,5 @@
-import { addDays, addMonths, addWeeks, addYears, differenceInCalendarDays, format, getDaysInMonth, isLeapYear } from 'date-fns'
+import { addDays, addMonths, addWeeks, addYears, differenceInCalendarDays, getDaysInMonth, isLeapYear } from 'date-fns'
+import { LANG, LOCALE, formatDateFns, t, tn } from '../i18n'
 import type { CalEvent, Course, Cycle, Exam, Expiry, Person, Subscription, Task, TaskList } from '../types'
 import { dayKeyOf, eventsOn, formatClock, formatTime, fromKey, hijriMonth, toKey } from './dates'
 import { isLate, showDay } from '../features/tasks/logic'
@@ -73,10 +74,6 @@ export function isBirthday(birthday: string, key: string): boolean {
   return birthday === '02-29' && key.slice(5) === '02-28' && !isLeapYear(fromKey(key))
 }
 
-function inDays(n: number): string {
-  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`
-}
-
 /**
  * When a task's early reminder goes: `minutes` before its due time, or for a task with
  * no time, at the morning time that many whole days before (at least one; "1 hour before"
@@ -93,23 +90,27 @@ function earlyText(due: string, dueTime: string | undefined, minutes: number, at
   const time = dueTime ? formatTime(dueTime) : ''
   let when: string
   if (dueTime && minutes < 1440) {
-    when = minutes % 60 === 0 ? `in ${minutes / 60} hour${minutes === 60 ? '' : 's'}` : `in ${minutes} minutes`
+    when = minutes % 60 === 0 ? tn(minutes / 60, 'Due in {n} hour', 'Due in {n} hours') : tn(minutes, 'Due in {n} minutes', 'Due in {n} minutes')
   } else {
-    when = inDays(differenceInCalendarDays(fromKey(due), new Date(at)))
+    const days = differenceInCalendarDays(fromKey(due), new Date(at))
+    when = days === 0 ? t('Due today') : days === 1 ? t('Due tomorrow') : tn(days, 'Due in {n} day', 'Due in {n} days')
   }
-  return [`Due ${when}`, time].filter(Boolean).join(' · ')
+  return [when, time].filter(Boolean).join(' · ')
 }
 
 function money(amount: number, currency: string): string {
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: amount % 1 ? 2 : 0 }).format(amount)
+    return new Intl.NumberFormat(LOCALE, { style: 'currency', currency, maximumFractionDigits: amount % 1 ? 2 : 0 }).format(amount)
   } catch {
     return `${amount} ${currency}`
   }
 }
 
+/** Arabic lists use the Arabic comma. */
+const COMMA = LANG === 'ar' ? '، ' : ', '
+
 function someOf(names: string[], max = 3): string {
-  return names.length <= max ? names.join(', ') : `${names.slice(0, max).join(', ')} +${names.length - max} more`
+  return names.length <= max ? names.join(COMMA) : t('{names} +{count} more', { names: names.slice(0, max).join(COMMA), count: names.length - max })
 }
 
 /**
@@ -156,22 +157,22 @@ export function buildSchedule(
     // Morning summary
     if (prefs.morning) {
       const lines: string[] = []
-      if (examsToday.length) lines.push(`Exam: ${someOf(examsToday.map((e) => (e.time ? `${e.title} ${formatTime(e.time)}` : e.title)))}`)
+      if (examsToday.length) lines.push(t('Exam: {names}', { names: someOf(examsToday.map((e) => (e.time ? `${e.title} ${formatTime(e.time)}` : e.title))) }))
       if (due.length) {
-        const names = due.map((t) => (t.dueTime ? `${t.title} (${formatTime(t.dueTime)})` : t.title))
-        lines.push(`${due.length === 1 ? 'Task' : `${due.length} tasks`}: ${someOf(names)}`)
+        const names = due.map((x) => (x.dueTime ? `${x.title} (${formatTime(x.dueTime)})` : x.title))
+        lines.push(tn(due.length, 'Task: {names}', '{n} tasks: {names}', { names: someOf(names) }))
       }
       if (evs.length) {
         const names = evs.map((e) => (e.start ? `${e.title} ${formatTime(e.start)}` : e.title))
-        lines.push(`${evs.length === 1 ? 'Event' : `${evs.length} events`}: ${someOf(names)}`)
+        lines.push(tn(evs.length, 'Event: {names}', '{n} events: {names}', { names: someOf(names) }))
       }
-      if (birthdays.length) lines.push(`Birthday: ${birthdays.map((p) => p.name).join(', ')}`)
-      const overdue = open.filter((t) => isLate(t, key)).length
+      if (birthdays.length) lines.push(t('Birthday: {names}', { names: birthdays.map((p) => p.name).join(COMMA) }))
+      const overdue = open.filter((x) => isLate(x, key)).length
       if (lines.length) {
-        if (overdue) lines.push(`${overdue} overdue`)
+        if (overdue) lines.push(tn(overdue, '{n} overdue', '{n} overdue'))
         add({
           at: dateAt(key, morning),
-          title: `Today · ${format(fromKey(key), 'EEE d MMM')}`,
+          title: t('Today · {date}', { date: formatDateFns(fromKey(key), 'EEE d MMM') }),
           body: lines.join('\n'),
           url: '#/',
           tag: `day-${key}`,
@@ -180,16 +181,16 @@ export function buildSchedule(
       }
     }
 
-    for (const t of due) {
+    for (const task of due) {
       // Snoozed past its due time on purpose: no "Due now".
-      if (!t.dueTime || t.due !== key) continue
-      const list = t.listId ? listName.get(t.listId) : undefined
+      if (!task.dueTime || task.due !== key) continue
+      const list = task.listId ? listName.get(task.listId) : undefined
       add({
-        at: dateAt(key, t.dueTime),
-        title: t.title,
-        body: ['Due now', list].filter(Boolean).join(' · '),
+        at: dateAt(key, task.dueTime),
+        title: task.title,
+        body: [t('Due now'), list].filter(Boolean).join(' · '),
         url: '#/tasks',
-        tag: `task-${t.id}`,
+        tag: `task-${task.id}`,
       })
     }
 
@@ -199,7 +200,7 @@ export function buildSchedule(
       add({
         at: dateAt(key, e.start) - lead * 60_000,
         title: e.title,
-        body: [lead ? `In ${lead} minutes` : 'Now', when, e.location].filter(Boolean).join(' · '),
+        body: [lead ? tn(lead, 'In {n} minutes', 'In {n} minutes') : t('Now'), when, e.location].filter(Boolean).join(' · '),
         url: `#/calendar?d=${key}`,
         tag: `event-${e.id}-${key}`,
       })
@@ -210,8 +211,8 @@ export function buildSchedule(
       const lead = Math.max(0, prefs.bedtimeLead ?? 0)
       add({
         at: dateAt(key, prefs.bedtime) - lead * 60_000,
-        title: lead ? `Bedtime in ${lead} minutes` : 'Time for bed',
-        body: `Wind down: screens off by ${formatTime(prefs.bedtime)}`,
+        title: lead ? tn(lead, 'Bedtime in {n} minutes', 'Bedtime in {n} minutes') : t('Time for bed'),
+        body: t('Wind down: screens off by {time}', { time: formatTime(prefs.bedtime) }),
         url: '#/health',
         tag: `bedtime-${key}`,
       })
@@ -224,17 +225,17 @@ export function buildSchedule(
   // Early reminders ("remind 2d"): a timed task that many minutes before; one without a
   // time at the morning time, that many whole days before (at least one).
   const windowEnd = dateAt(horizon, '00:00')
-  for (const t of open) {
-    if (!t.due || !t.remindBefore || t.remindBefore <= 0) continue
-    const at = earlyAt(t.due, t.dueTime, t.remindBefore, morning)
-    if (at >= windowEnd ||(t.snoozedUntil && toKey(new Date(at)) < t.snoozedUntil)) continue
-    const list = t.listId ? listName.get(t.listId) : undefined
+  for (const task of open) {
+    if (!task.due || !task.remindBefore || task.remindBefore <= 0) continue
+    const at = earlyAt(task.due, task.dueTime, task.remindBefore, morning)
+    if (at >= windowEnd ||(task.snoozedUntil && toKey(new Date(at)) < task.snoozedUntil)) continue
+    const list = task.listId ? listName.get(task.listId) : undefined
     add({
       at,
-      title: t.title,
-      body: [earlyText(t.due, t.dueTime, t.remindBefore, at), list].filter(Boolean).join(' · '),
+      title: task.title,
+      body: [earlyText(task.due, task.dueTime, task.remindBefore, at), list].filter(Boolean).join(' · '),
       url: '#/tasks',
-      tag: `task-early-${t.id}`,
+      tag: `task-early-${task.id}`,
     })
   }
 
@@ -245,10 +246,10 @@ export function buildSchedule(
     const title = course && !x.title.includes(course) ? `${course} · ${x.title}` : x.title
     const where = [x.time && formatTime(x.time), x.room].filter(Boolean).join(' · ')
     const weekBefore = toKey(addDays(fromKey(x.date), -7))
-    if (within(weekBefore)) add({ at: dateAt(weekBefore, morning), title: `Exam in a week: ${title}`, body: format(fromKey(x.date), 'EEEE d MMM'), url: '#/school?tab=exams', tag: `exam7-${x.id}` })
+    if (within(weekBefore)) add({ at: dateAt(weekBefore, morning), title: t('Exam in a week: {title}', { title }), body: formatDateFns(fromKey(x.date), 'EEEE d MMM'), url: '#/school?tab=exams', tag: `exam7-${x.id}` })
     const dayBefore = toKey(addDays(fromKey(x.date), -1))
-    if (within(dayBefore)) add({ at: dateAt(dayBefore, '20:00'), title: `Exam tomorrow: ${title}`, body: where || 'Good luck!', url: '#/school?tab=exams', tag: `exam1-${x.id}` })
-    if (x.time && within(x.date)) add({ at: dateAt(x.date, x.time) - 60 * 60_000, title: `Exam in 1 hour: ${title}`, body: where, url: '#/school?tab=exams', tag: `exam0-${x.id}` })
+    if (within(dayBefore)) add({ at: dateAt(dayBefore, '20:00'), title: t('Exam tomorrow: {title}', { title }), body: where || t('Good luck!'), url: '#/school?tab=exams', tag: `exam1-${x.id}` })
+    if (x.time && within(x.date)) add({ at: dateAt(x.date, x.time) - 60 * 60_000, title: t('Exam in 1 hour: {title}', { title }), body: where, url: '#/school?tab=exams', tag: `exam0-${x.id}` })
   }
 
   // Subscription renewals
@@ -259,10 +260,11 @@ export function buildSchedule(
       const n = Math.max(0, sub.remindDays)
       const day = toKey(addDays(fromKey(next), -n))
       if (!within(day)) continue
+      const name = sub.name
       add({
         at: dateAt(day, morning),
-        title: `${sub.name} renews ${inDays(n)}`,
-        body: `${money(sub.amount, sub.currency)} · ${format(fromKey(next), 'EEE d MMM')}`,
+        title: n === 0 ? t('{name} renews today', { name }) : n === 1 ? t('{name} renews tomorrow', { name }) : tn(n, '{name} renews in {n} day', '{name} renews in {n} days', { name }),
+        body: `${money(sub.amount, sub.currency)} · ${formatDateFns(fromKey(next), 'EEE d MMM')}`,
         url: '#/money?tab=subscriptions',
         tag: `renew-${sub.id}-${next}`,
       })
@@ -277,10 +279,11 @@ export function buildSchedule(
       for (const d of n ? [n, 0] : [0]) {
         const day = toKey(addDays(fromKey(x.date), -d))
         if (!within(day)) continue
+        const name = x.name
         add({
           at: dateAt(day, morning),
-          title: d ? `${x.name} expires ${inDays(d)}` : `${x.name} expires today`,
-          body: d ? `On ${format(fromKey(x.date), 'd MMM yyyy')}. Time to renew.` : 'Renew it as soon as you can.',
+          title: !d ? t('{name} expires today', { name }) : d === 1 ? t('{name} expires tomorrow', { name }) : tn(d, '{name} expires in {n} day', '{name} expires in {n} days', { name }),
+          body: d ? t('On {date}. Time to renew.', { date: formatDateFns(fromKey(x.date), 'd MMM yyyy') }) : t('Renew it as soon as you can.'),
           url: '#/life?tab=renewals',
           tag: `expiry-${x.id}-${d}`,
         })
@@ -295,10 +298,11 @@ export function buildSchedule(
     for (const d of [5, 1]) {
       const day = toKey(addDays(fromKey(end), -d))
       if (!within(day)) continue
+      const name = data.bankLink.name
       add({
         at: dateAt(day, morning),
-        title: `${data.bankLink.name} link ends ${inDays(d)}`,
-        body: 'Link it again in Money → Import to keep spending syncing.',
+        title: d === 1 ? t('{name} link ends tomorrow', { name }) : tn(d, '{name} link ends in {n} day', '{name} link ends in {n} days', { name }),
+        body: t('Link it again in Money → Import to keep spending syncing.'),
         url: '#/money?tab=import',
         tag: `bank-link-${end}-${d}`,
       })
@@ -314,8 +318,8 @@ export function buildSchedule(
         const age = p.birthYear ? fromKey(key).getFullYear() - p.birthYear : 0
         add({
           at: dateAt(key, morning),
-          title: `🎂 ${p.name}’s birthday today`,
-          body: age > 0 ? `Turning ${age}. Send a message!` : 'Send a message!',
+          title: t('🎂 {name}’s birthday today', { name: p.name }),
+          body: age > 0 ? t('Turning {age}. Send a message!', { age }) : t('Send a message!'),
           url: '#/life?tab=people',
           tag: `bday-${p.id}-${key}`,
         })
@@ -323,8 +327,8 @@ export function buildSchedule(
         if (ahead >= today && differenceInCalendarDays(fromKey(key), now) >= 3) {
           add({
             at: dateAt(ahead, morning),
-            title: `${p.name}’s birthday is on ${format(fromKey(key), 'EEEE')}`,
-            body: p.giftIdeas ? `Gift ideas: ${p.giftIdeas.slice(0, 120)}` : 'Time to sort a gift?',
+            title: t('{name}’s birthday is on {day}', { name: p.name, day: formatDateFns(fromKey(key), 'EEEE') }),
+            body: p.giftIdeas ? t('Gift ideas: {ideas}', { ideas: p.giftIdeas.slice(0, 120) }) : t('Time to sort a gift?'),
             url: '#/life?tab=people',
             tag: `bday3-${p.id}-${key}`,
           })
@@ -349,8 +353,8 @@ export function buildPrayerSchedule(s: PrayerSettings, now: Date = new Date(), d
     if (fajr && hijriMonth(day) === 9 && fajr.time.getTime() - SUHOOR_LEAD * 60_000 > after) {
       out.push({
         at: fajr.time.getTime() - SUHOOR_LEAD * 60_000,
-        title: 'Suhoor',
-        body: `Fajr at ${formatClock(fajr.time)}: ${SUHOOR_LEAD} minutes to eat and drink.`,
+        title: t('Suhoor'),
+        body: t('Fajr at {time}: {minutes} minutes to eat and drink.', { time: formatClock(fajr.time), minutes: SUHOOR_LEAD }),
         url: '#/prayer?tab=fasting',
         tag: `suhoor-${toKey(day)}`,
       })
@@ -359,7 +363,7 @@ export function buildPrayerSchedule(s: PrayerSettings, now: Date = new Date(), d
       if (!p.isPrayer || p.time.getTime() <= after) continue
       out.push({
         at: p.time.getTime(),
-        title: `Time for ${p.name}`,
+        title: t('Time for {prayer}', { prayer: p.name }),
         body: [formatClock(p.time), s.place].filter(Boolean).join(' · '),
         url: '#/prayer',
         tag: `prayer-${toKey(day)}-${p.key}`,

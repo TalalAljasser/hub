@@ -1,3 +1,6 @@
+import { APP_NAME } from '../config'
+import { t, tn } from '../i18n'
+
 /**
  * App lock: Face ID / Touch ID through a device passkey, with a PIN fallback.
  *
@@ -78,8 +81,8 @@ export async function registerBiometric(): Promise<string> {
   const cred = (await navigator.credentials.create({
     publicKey: {
       challenge: randomBytes(32),
-      rp: { name: 'Hub' },
-      user: { id: randomBytes(16), name: 'Hub app lock', displayName: 'Hub app lock' },
+      rp: { name: APP_NAME },
+      user: { id: randomBytes(16), name: t('{app} app lock', { app: APP_NAME }), displayName: t('{app} app lock', { app: APP_NAME }) },
       pubKeyCredParams: [
         { type: 'public-key', alg: -7 },
         { type: 'public-key', alg: -257 },
@@ -93,7 +96,7 @@ export async function registerBiometric(): Promise<string> {
       attestation: 'none',
     },
   })) as PublicKeyCredential | null
-  if (!cred) throw new Error('Face ID / Touch ID setup was cancelled.')
+  if (!cred) throw new Error(t('Face ID / Touch ID setup was cancelled.'))
   return toB64url(cred.rawId)
 }
 
@@ -146,10 +149,10 @@ export function afterWrongPin(w: LockWait, now: number): LockWait {
 
 /** What to say after a wrong PIN, or while waiting. */
 export function lockMessage(w: LockWait, now: number): string {
-  if (w.until > now) return `Too many tries. Try again in ${Math.ceil((w.until - now) / 1000)}s.`
+  if (w.until > now) return t('Too many tries. Try again in {seconds}s.', { seconds: Math.ceil((w.until - now) / 1000) })
   if (w.tries === 0) return ''
   const left = MAX_TRIES - w.tries
-  return left === 1 ? 'Wrong PIN. One more try before a short wait.' : `Wrong PIN. ${left} tries left.`
+  return left === 1 ? t('Wrong PIN. One more try before a short wait.') : tn(left, 'Wrong PIN. {n} try left.', 'Wrong PIN. {n} tries left.')
 }
 
 /** A saved wait, made safe: never longer than one cooldown (so a wrong clock can't lock you out). */

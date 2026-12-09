@@ -1,11 +1,12 @@
 import { ChevronRight, RefreshCw, TrainFront } from 'lucide-react'
 import { cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import { inLondon, useProfile } from '../../lib/profile'
 import { stopDetail, useLineStatuses, useTransitPrefs } from './live'
 import { LineSwatch, StopArrivals, StopIcon } from './TransitParts'
 import { TONE_DOT, TONE_TEXT } from './tones'
-import { lineLabel, summariseLines } from './tfl'
+import { lineLabel, statusText, summariseLines } from './tfl'
 
 /**
  * Getting around London at a glance: the status of the lines you follow and the next
@@ -33,14 +34,14 @@ export function TransitCard({ onOpen, className }: { onOpen?: () => void; classN
       <header className="mb-2 flex items-center justify-between gap-2">
         <button type="button" onClick={open} className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
           <TrainFront size={16} className="shrink-0 text-rose-500" />
-          Getting around
-          <ChevronRight size={15} className="shrink-0 text-slate-400" />
+          {t('Getting around')}
+          <ChevronRight size={15} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
         </button>
         {prefs.lines.length > 0 && (
           <button
             type="button"
-            aria-label="Refresh"
-            title="Refresh"
+            aria-label={t('Refresh')}
+            title={t('Refresh')}
             onClick={() => {
               haptic()
               lines.refresh()
@@ -53,15 +54,15 @@ export function TransitCard({ onOpen, className }: { onOpen?: () => void; classN
       </header>
 
       {!prefs.lines.length && !stop ? (
-        <button type="button" onClick={open} className="w-full text-left text-sm text-slate-500 dark:text-slate-400">
-          Pick the lines and stops you use to see live TfL updates here.
+        <button type="button" onClick={open} className="w-full text-start text-sm text-slate-500 dark:text-slate-400">
+          {t('Pick the lines and stops you use to see live TfL updates here.')}
         </button>
       ) : (
         <div className="space-y-3">
           {prefs.lines.length > 0 && (
             <div>
               {!lines.data ? (
-                <p className="text-sm text-slate-400">{lines.error || 'Checking your lines…'}</p>
+                <p className="text-sm text-slate-400">{lines.error || t('Checking your lines…')}</p>
               ) : (
                 <>
                   <p className={cx('text-sm', problems.length ? 'font-medium text-slate-800 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300')}>
@@ -69,14 +70,14 @@ export function TransitCard({ onOpen, className }: { onOpen?: () => void; classN
                   </p>
                   <ul className="mt-2 flex flex-wrap gap-1.5">
                     {statuses.map((l) => (
-                      <li key={l.id} className="flex items-center gap-1.5 rounded-md bg-slate-100 py-0.5 pr-2 pl-1 text-xs dark:bg-slate-800" title={`${lineLabel(l)}: ${l.status}`}>
+                      <li key={l.id} className="flex items-center gap-1.5 rounded-md bg-slate-100 py-0.5 ps-1 pe-2 text-xs dark:bg-slate-800" title={`${lineLabel(l)}: ${statusText(l.status)}`}>
                         <LineSwatch id={l.id} mode={l.mode} className="h-3.5" />
                         <span className="max-w-28 truncate">{lineLabel(l)}</span>
-                        <span className={cx('h-1.5 w-1.5 rounded-full', TONE_DOT[l.tone])} aria-label={l.status} />
+                        <span className={cx('h-1.5 w-1.5 rounded-full', TONE_DOT[l.tone])} aria-label={statusText(l.status)} />
                       </li>
                     ))}
                   </ul>
-                  {lines.error && <p className={cx('mt-1 text-[11px]', TONE_TEXT.closed)}>{lines.error}</p>}
+                  {lines.error && <p className={cx('mt-1 text-xs', TONE_TEXT.closed)}>{lines.error}</p>}
                 </>
               )}
             </div>
