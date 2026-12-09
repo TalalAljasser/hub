@@ -8,6 +8,6 @@ describe('privateHost', () => {
     // URL() turns other spellings of loopback into dotted form first.
     expect(privateHost(new URL('https://2130706433/').hostname)).toBe(true)
     expect(privateHost(new URL('https://0x7f.1/').hostname)).toBe(true)
-    for (const h of ['moodle.ucl.ac.uk', 'calendar.google.com', '172.32.0.1', '8.8.8.8', '10.example.com']) expect(privateHost(new URL(`https://${h}/`).hostname), h).toBe(false)
+    for (const h of ['moodle.example.ac.uk', 'calendar.google.com', '172.32.0.1', '8.8.8.8', '10.example.com']) expect(privateHost(new URL(`https://${h}/`).hostname), h).toBe(false)
   })
 })

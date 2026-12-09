@@ -33,10 +33,10 @@ describe('headers', () => {
   })
 
   it('reads addresses', () => {
-    expect(parseAddress('"Smith, Jane" <jane@ucl.ac.uk>')).toEqual({ name: 'Smith, Jane', email: 'jane@ucl.ac.uk' })
+    expect(parseAddress('"Smith, Jane" <jane@example.ac.uk>')).toEqual({ name: 'Smith, Jane', email: 'jane@example.ac.uk' })
     expect(parseAddress('bob@x.com')).toEqual({ name: '', email: 'bob@x.com' })
-    expect(parseAddressList('"Smith, Jane" <jane@ucl.ac.uk>, bob@x.com')).toEqual([
-      { name: 'Smith, Jane', email: 'jane@ucl.ac.uk' },
+    expect(parseAddressList('"Smith, Jane" <jane@example.ac.uk>, bob@x.com')).toEqual([
+      { name: 'Smith, Jane', email: 'jane@example.ac.uk' },
       { name: '', email: 'bob@x.com' },
     ])
   })
