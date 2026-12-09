@@ -1,4 +1,5 @@
 import { db, newId } from '../../db'
+import { getProfile } from '../../lib/profile'
 import type { Parcel } from '../../types'
 import { CARRIER_NAMES, cleanTracking, trackingUrl, type CarrierId } from './parcels'
 
@@ -23,7 +24,8 @@ export async function saveParcel(id: string | null, d: ParcelDraft): Promise<str
     name: d.name.trim() || (d.carrier ? `${carrierName(d.carrier)} parcel` : 'Parcel'),
     carrier: d.carrier,
     tracking,
-    url: tracking ? trackingUrl(d.carrier, tracking) : undefined,
+    // Where you live picks the right site for carriers with one per country (else the device's region).
+    url: tracking ? trackingUrl(d.carrier, tracking, (await getProfile()).country || undefined) : undefined,
     expected: d.expected || undefined,
     status: d.status,
   }

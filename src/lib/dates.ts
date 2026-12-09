@@ -68,7 +68,24 @@ export function formatClock(d: Date): string {
   return isValid(d) ? timeFmt.format(d) : ''
 }
 
-/** Short, friendly label for a due date: Today, Tomorrow, Fri, Dec 12 */
+const dateFmts = new Map<string, Intl.DateTimeFormat>()
+
+/**
+ * A date in the device's own language and order: { day: 'numeric', month: 'short' } is
+ * "12 Dec" on a UK phone and "Dec 12" on a US one. '' for an invalid date.
+ */
+export function formatDate(d: Date, opts: Intl.DateTimeFormatOptions): string {
+  if (!isValid(d)) return ''
+  const key = JSON.stringify(opts)
+  let fmt = dateFmts.get(key)
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(undefined, opts)
+    dateFmts.set(key, fmt)
+  }
+  return fmt.format(d)
+}
+
+/** Short, friendly label for a due date: Today, Tomorrow, Friday, Fri 12 Dec (in the device's date order) */
 export function relativeDay(key: string, now: Date = new Date()): string {
   const d = fromKey(key)
   // A bad date shouldn't take the screen down with it.
@@ -78,8 +95,8 @@ export function relativeDay(key: string, now: Date = new Date()): string {
   if (diff === 1) return 'Tomorrow'
   if (diff === -1) return 'Yesterday'
   if (diff > 1 && diff < 7) return format(d, 'EEEE')
-  if (d.getFullYear() === now.getFullYear()) return format(d, 'EEE, MMM d')
-  return format(d, 'MMM d, yyyy')
+  if (d.getFullYear() === now.getFullYear()) return formatDate(d, { weekday: 'short', day: 'numeric', month: 'short' })
+  return formatDate(d, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export function isWeekday(d: Date): boolean {

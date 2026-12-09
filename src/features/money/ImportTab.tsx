@@ -134,7 +134,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {file
                 ? file.revolut
-                  ? 'Revolut statement'
+                  ? 'Recognised as a Revolut statement and read automatically.'
                   : 'Pick which columns hold the date, description and amount below.'
                 : 'Any bank’s CSV statement works; some are read automatically.'}
             </p>
@@ -264,13 +264,13 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
           </p>
         </Card>
       )}
-      {/* The bank link needs the Hub server; it's Revolut-only for now (see BankCard). */}
+      {/* The bank link needs the Hub server; it reaches banks in the UK and Europe (see BankCard). */}
       <ServerGated>
         {bankVisible ? (
           <BankCard result={bankResult} onSeeSpending={() => onDone(monthOf(new Date()))} />
         ) : (
           <button className="w-full text-center text-xs text-slate-500 underline-offset-2 hover:underline dark:text-slate-400" onClick={() => setShowBank(true)}>
-            Have a Revolut EU account (IBAN starting LT)? Link it directly
+            Do you bank in the UK or Europe? Connect your bank so spending comes in by itself.
           </button>
         )}
       </ServerGated>

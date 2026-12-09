@@ -48,7 +48,7 @@ function QuickSheet({ open, mode, onClose }: { open: boolean; mode: 'task' | 'ev
   return (
     <Sheet open={open} onClose={onClose} title={mode === 'task' ? 'New task' : 'New event'}>
       <FocusFirstInput open={open} mode={mode}>
-        {mode === 'task' ? <QuickAddTask placeholder="essay due fri 5pm #school !high" /> : <QuickAddEvent date={todayKey()} />}
+        {mode === 'task' ? <QuickAddTask placeholder="call the dentist fri 5pm #personal !high" /> : <QuickAddEvent date={todayKey()} />}
       </FocusFirstInput>
       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Enter to add. Add as many as you like; Esc to close.</p>
     </Sheet>
@@ -81,7 +81,7 @@ function Keys({ keys }: { keys: string[] }) {
 /** Every keyboard shortcut and ⌘K command, on "?" or from Settings. */
 function ShortcutsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const commands = [
-    ['new task essay due fri 5pm', 'Adds a task'],
+    ['new task call the dentist fri 5pm', 'Adds a task'],
     ['new event lunch tomorrow 1pm', 'Adds an event'],
     ['new idea podcast about maps', 'Saves an idea'],
     ['log coffee 3.50', 'Adds spending to Money'],

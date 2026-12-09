@@ -104,6 +104,21 @@ describe('categories', () => {
     expect(keywordCategory('Apple.com/bill')).toBe('Bills')
   })
 
+  it('knows worldwide brands as well as local shops', () => {
+    expect(keywordCategory('STARBUCKS #1234 SEATTLE')).toBe('Coffee')
+    expect(keywordCategory('DoorDash*Chipotle')).toBe('Food')
+    expect(keywordCategory('Walmart Supercenter')).toBe('Groceries')
+    expect(keywordCategory('Shell Oil 5741')).toBe('Transport')
+    expect(keywordCategory('LYFT *RIDE')).toBe('Transport')
+    expect(keywordCategory('eBay O*12-34567')).toBe('Shopping')
+    expect(keywordCategory('Google One')).toBe('Bills')
+    expect(keywordCategory('Netflix.com')).toBe('Bills')
+    expect(keywordCategory('Ticketmaster')).toBe('Fun')
+    expect(keywordCategory('CVS/pharmacy')).toBe('Health')
+    expect(keywordCategory('Tesco Stores')).toBe('Groceries')
+    expect(keywordCategory('Tamimi Markets')).toBe('Groceries')
+  })
+
   it('falls back to Other', () => {
     expect(guessCategory('ZZZ', CATS)).toBe('Other')
   })

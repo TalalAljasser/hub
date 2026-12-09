@@ -151,7 +151,7 @@ export function SiriCard() {
   return (
     <Card title="Siri: “Add to Hub”" icon={<Mic size={16} className="text-fuchsia-500" />}>
       <div className="space-y-3">
-        <Note>Say “Hey Siri, add to Hub”, speak a task (“essay due Friday 5pm”), and it lands in your tasks.</Note>
+        <Note>Say “Hey Siri, add to Hub”, speak a task (“call the dentist Friday 5pm”), and it lands in your tasks.</Note>
         {!user?.isLoggedIn ? (
           <Note>Sign in to sync first.</Note>
         ) : !capture.on || !saved.url ? (
@@ -221,7 +221,7 @@ export function CalendarLinksCard() {
   return (
     <Card title="Calendar links" icon={<CalendarPlus size={16} className="text-sky-500" />}>
       <div className="space-y-3">
-        <Note>Deadlines from Moodle (and other school sites that use it) become tasks; Outlook, Google, iCloud or school calendars show in your calendar. Hub checks them every 30 minutes.</Note>
+        <Note>Calendars from Google, Outlook, iCloud or your workplace show in your calendar. Deadlines from course sites like Moodle become tasks. Hub checks them every 30 minutes.</Note>
         {prefs.list.length > 0 && (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {prefs.list.map((f) => (
@@ -248,18 +248,18 @@ export function CalendarLinksCard() {
         {err && <Note error>{err}</Note>}
         <details className="text-xs text-slate-500 dark:text-slate-400">
           <summary className="cursor-pointer font-medium">Where do I find the link?</summary>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
+          <ul className="mt-2 list-disc space-y-1 ps-5">
             <li>
-              <b>Moodle:</b> Calendar → <i>Import or export calendars</i> → <i>Export calendar</i> → All courses, Recent and next 60 days → <i>Get calendar URL</i>.
+              <b>Google:</b> Calendar settings → your calendar → <i>Secret address in iCal format</i>.
             </li>
             <li>
               <b>Outlook:</b> outlook.com → Settings → Calendar → Shared calendars → <i>Publish a calendar</i> → copy the ICS link.
             </li>
             <li>
-              <b>Google:</b> Calendar settings → your calendar → <i>Secret address in iCal format</i>.
+              <b>iCloud:</b> Calendar app → right-click (or tap ⓘ by) the calendar → <i>Public Calendar</i> → copy the link.
             </li>
             <li>
-              <b>iCloud:</b> Calendar app → right-click (or tap ⓘ by) the calendar → <i>Public Calendar</i> → copy the link.
+              <b>Course sites:</b> look for a calendar export or subscribe link. In Moodle, for example: Calendar → <i>Import or export calendars</i> → <i>Export calendar</i> → All courses, Recent and next 60 days → <i>Get calendar URL</i>.
             </li>
           </ul>
         </details>

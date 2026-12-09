@@ -188,7 +188,7 @@ export function SplitSheet({ prefs, now, onClose }: { prefs: MoneyPrefs; now: Da
     >
       <div className="space-y-4">
         <Field label="What for">
-          <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Dinner at Nando’s" maxLength={80} autoFocus />
+          <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Pizza night" maxLength={80} autoFocus />
         </Field>
         <div className="grid grid-cols-[1fr_auto] gap-3">
           <Field label="Total">

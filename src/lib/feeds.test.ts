@@ -56,6 +56,8 @@ describe('calendar links', () => {
     expect(guessKind('https://moodle.uni.edu/calendar/export_execute.php?userid=1&authtoken=x&preset_what=all')).toBe('tasks')
     expect(guessKind('https://outlook.office365.com/owa/calendar/abc/calendar.ics')).toBe('events')
     expect(guessName('webcal://outlook.office365.com/owa/calendar/abc/calendar.ics')).toBe('Outlook')
+    expect(guessName('https://moodle.uni.edu/calendar/export_execute.php?preset_what=all')).toBe('Moodle')
+    expect(guessName('https://learn.example.edu/calendar/export_execute.php?preset_what=all')).toBe('Course deadlines')
   })
 
   it('turns a Moodle deadline into a task', () => {

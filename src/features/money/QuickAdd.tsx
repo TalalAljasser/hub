@@ -17,12 +17,12 @@ import { parseQuickAdd } from './parse'
 import { addExpense, deleteExpense } from './store'
 import { CategoryIcon } from './ui'
 
-/** One text box: "coffee 18", "uber 32.5", "+5000 salary". */
+/** One text box: "coffee 4.50", "uber 12", "+1500 salary". */
 export function QuickAdd({ prefs, onAdded }: { prefs: MoneyPrefs; onAdded?: (e: Expense) => void }) {
   const [text, setText] = useState('')
   const [category, setCategory] = useState<string | null>(null)
   const [last, setLast] = useState<Expense | null>(null)
-  // Typing in the second currency (e.g. SAR): it's converted to the main one when saved.
+  // Typing in the second currency (e.g. EUR): it's converted to the main one when saved.
   const second = useSecondCurrency(prefs.currency)
   const [inSecond, setInSecond] = useState(false)
   const timer = useRef<number | undefined>(undefined)
@@ -93,7 +93,7 @@ export function QuickAdd({ prefs, onAdded }: { prefs: MoneyPrefs; onAdded?: (e: 
               setText(e.target.value)
               if (!e.target.value.trim()) setCategory(null)
             }}
-            placeholder="coffee 18 · +5000 salary"
+            placeholder="coffee 4.50 · +1500 salary"
             aria-label="What did you spend, and how much?"
             enterKeyHint="done"
             autoComplete="off"

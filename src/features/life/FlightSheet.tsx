@@ -68,14 +68,14 @@ export function FlightSheet({ flight, onSave, onDelete, onClose }: { flight: Fli
         }}
       >
         <Field label="Flight number">
-          <input className="field" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="e.g. BA 304" autoCapitalize="characters" autoComplete="off" />
+          <input className="field" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="e.g. UA 917" autoCapitalize="characters" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="From">
-            <input className="field" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="e.g. LHR" autoCapitalize="characters" autoComplete="off" />
+            <input className="field" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="e.g. JFK" autoCapitalize="characters" autoComplete="off" />
           </Field>
           <Field label="To">
-            <input className="field" value={to} onChange={(e) => setTo(e.target.value)} placeholder="e.g. CDG" autoCapitalize="characters" autoComplete="off" />
+            <input className="field" value={to} onChange={(e) => setTo(e.target.value)} placeholder="e.g. NRT" autoCapitalize="characters" autoComplete="off" />
           </Field>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

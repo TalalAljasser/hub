@@ -16,7 +16,7 @@ import { getPref, setPref } from './prefs'
 import { PUSH_URL, serverApi, serverText } from './push'
 
 /**
- * Background links to the outside: the Siri inbox, calendar links (Moodle, Outlook…),
+ * Background links to the outside: the Siri inbox, calendar links (Google, Outlook, course sites…),
  * Apple Pay, the bank link, Google Calendar, Apple Health and the number on the app icon.
  */
 
@@ -99,7 +99,7 @@ export async function syncFeed(feed: Feed): Promise<number> {
       seen = {}
       for (const [i, t] of tasks.entries()) {
         const existing = await db.tasks.get(t.id)
-        // Course short name (Moodle category) → a list, e.g. "MATH101".
+        // Course short name (the event's category on course sites like Moodle) → a list, e.g. "MATH101".
         const course = occ[i].categories
         const said = `${t.title}|${t.due ?? ''}|${t.dueTime ?? ''}`
         seen[t.id] = said

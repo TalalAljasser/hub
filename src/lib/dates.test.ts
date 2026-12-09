@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CalEvent } from '../types'
-import { coversDay, dayKeyOf, eventsOn, formatClock, formatTime, relativeDay, toKey } from './dates'
+import { coversDay, dayKeyOf, eventsOn, formatClock, formatDate, formatTime, relativeDay, toKey } from './dates'
 
 describe('dayKeyOf', () => {
   it('keeps a plain day', () => {
@@ -32,6 +32,21 @@ describe('relativeDay', () => {
   it('returns nothing (instead of throwing) for a bad date', () => {
     expect(relativeDay('2026-12-07T06:12:00.000Z', now)).toBe('')
     expect(relativeDay('nonsense', now)).toBe('')
+  })
+
+  it('writes days further off in the device’s own style', () => {
+    const d = new Date(2026, 11, 25)
+    expect(relativeDay('2026-12-25', now)).toBe(new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(d))
+    expect(relativeDay('2027-01-04', now)).toBe(new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(2027, 0, 4)))
+  })
+})
+
+describe('formatDate', () => {
+  it('follows the device’s locale and gives nothing for a bad date', () => {
+    const d = new Date(2026, 11, 12)
+    expect(formatDate(d, { day: 'numeric', month: 'short' })).toBe(new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(d))
+    expect(formatDate(d, { day: 'numeric', month: 'short' })).toMatch(/12/)
+    expect(formatDate(new Date(NaN), { day: 'numeric' })).toBe('')
   })
 })
 

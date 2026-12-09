@@ -117,7 +117,7 @@ export function QuickAddEvent({ date }: { date: string }) {
           className="field pl-9"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add event, e.g. “Physics every mon 10-11:30am”"
+          placeholder="Add event, e.g. “Team meeting every mon 10-11:30am”"
           enterKeyHint="done"
           aria-label="New event"
         />

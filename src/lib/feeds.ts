@@ -4,9 +4,9 @@ import type { CalEvent, ColorName, Task } from '../types'
 import { toKey, toTime } from './dates'
 
 /**
- * Calendar links (.ics): Moodle deadlines become tasks; Outlook / Google / school
- * calendars become events. The Hub server fetches the file (calendar sites don't let
- * web pages read them), and this parses it on the device.
+ * Calendar links (.ics): Google / Outlook / iCloud / work calendars become events;
+ * deadlines from course sites (like Moodle) become tasks. The Hub server fetches the file
+ * (calendar sites don't let web pages read them), and this parses it on the device.
  */
 
 export type FeedKind = 'tasks' | 'events'
@@ -35,13 +35,14 @@ export interface FeedPrefs {
 
 export const DEFAULT_FEEDS: FeedPrefs = { list: [] }
 
-/** Moodle's calendar export → tasks; anything else → events. */
+/** A course site's deadline export (Moodle's is the one recognised) → tasks; anything else → events. Either can be switched. */
 export function guessKind(url: string): FeedKind {
   return /moodle|export_execute\.php|preset_what=/i.test(url) ? 'tasks' : 'events'
 }
 
 export function guessName(url: string): string {
-  if (guessKind(url) === 'tasks') return 'Moodle'
+  if (/moodle/i.test(url)) return 'Moodle'
+  if (guessKind(url) === 'tasks') return 'Course deadlines'
   if (/outlook|office365|live\.com/i.test(url)) return 'Outlook'
   if (/google\.com/i.test(url)) return 'Google Calendar'
   if (/icloud\.com/i.test(url)) return 'iCloud'
@@ -136,12 +137,12 @@ export function readCalendar(text: string, from: Date, to: Date, max = 1500): Oc
   return out.sort((a, b) => a.start.getTime() - b.start.getTime())
 }
 
-/** Moodle: "Essay 2 is due" → "Essay 2". */
+/** Course sites like Moodle: "Essay 2 is due" → "Essay 2". */
 function cleanTitle(t: string): string {
   return t.replace(/\s+(is due|is due to be graded|should be completed|closes|opens)$/i, '').trim()
 }
 
-/** Feed occurrences as tasks (one per Moodle deadline). `listFor` maps a course to a list id. */
+/** Feed occurrences as tasks (one per deadline). `listFor` maps a course to a list id. */
 export function toTasks(feed: Feed, occ: Occurrence[], now: number): Omit<Task, 'listId'>[] {
   return occ.map((o) => ({
     id: `feed-${hash(`${feed.id}|${o.uid}`)}`,

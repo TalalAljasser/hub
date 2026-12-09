@@ -172,7 +172,7 @@ function StopSheet({ stop, date, days, onSave, onDelete, onClose }: { stop: Trip
         }}
       >
         <Field label="What">
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Louvre, dinner with Sam" autoFocus={!stop} />
+          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Louvre, dinner with Alex" autoFocus={!stop} />
         </Field>
         <div className="grid grid-cols-[1fr_8rem] gap-3">
           <Field label="Day">

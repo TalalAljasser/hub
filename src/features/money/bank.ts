@@ -90,3 +90,25 @@ export function readBank(
   }
   return { rows, skipped: [...skips.entries()].map(([reason, count]) => ({ reason, count })) }
 }
+
+/* ---------- Which bank to link ---------- */
+
+/**
+ * Countries the bank link can reach: open banking through Enable Banking covers banks in
+ * the UK and the European Economic Area. Elsewhere, a CSV statement is the way in.
+ */
+export const BANK_COUNTRIES = [
+  'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU', 'IE',
+  'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
+]
+
+/** The country the bank picker starts on: where you live, else the device's region, if the link reaches it. */
+export function defaultBankCountry(home: string | undefined, locale = Intl.DateTimeFormat().resolvedOptions().locale): string | undefined {
+  let region: string | undefined
+  try {
+    region = new Intl.Locale(locale).region
+  } catch {
+    region = undefined
+  }
+  return [home, region].map((c) => c?.toUpperCase()).find((c): c is string => !!c && BANK_COUNTRIES.includes(c))
+}
