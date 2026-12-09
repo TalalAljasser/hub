@@ -10,13 +10,20 @@ import type { Plugin } from 'vite'
  */
 export function legalPages(env: Record<string, string>): Plugin {
   const dir = join(import.meta.dirname, '.')
-  const files = () => readdirSync(dir).filter((f) => f.endsWith('.html') || f.endsWith('.css'))
-  const fill = (text: string) => {
+  // The English pages, and their Arabic versions in ar/ (served as ar/privacy.html…).
+  const files = () => [
+    ...readdirSync(dir).filter((f) => f.endsWith('.html') || f.endsWith('.css')),
+    ...readdirSync(join(dir, 'ar'))
+      .filter((f) => f.endsWith('.html'))
+      .map((f) => `ar/${f}`),
+  ]
+  const fill = (text: string, file: string) => {
     const name = env.VITE_APP_NAME || 'Hub'
+    const ar = file.startsWith('ar/')
     const values: Record<string, string> = {
       APP_NAME: name,
-      OPERATOR: env.VITE_OPERATOR_NAME || `the developer of ${name}`,
-      SUPPORT_EMAIL: env.VITE_SUPPORT_EMAIL || 'the support address in the app store listing',
+      OPERATOR: env.VITE_OPERATOR_NAME || (ar ? `مطوّر ${name}` : `the developer of ${name}`),
+      SUPPORT_EMAIL: env.VITE_SUPPORT_EMAIL || (ar ? 'عنوان الدعم في صفحة التطبيق على المتجر' : 'the support address in the app store listing'),
       UPDATED: env.VITE_LEGAL_UPDATED || new Date().toISOString().slice(0, 10),
     }
     return text.replace(/\{\{([A-Z_]+)\}\}/g, (all, key: string) => values[key] ?? all)
@@ -34,7 +41,7 @@ export function legalPages(env: Record<string, string>): Plugin {
         const file = files().find((f) => path === `${base}${f}`)
         if (!file) return next()
         res.setHeader('Content-Type', file.endsWith('.css') ? 'text/css' : 'text/html; charset=utf-8')
-        res.end(fill(readFileSync(join(dir, file), 'utf8')))
+        res.end(fill(readFileSync(join(dir, file), 'utf8'), file))
       })
     },
     // `vite build`: write them into dist/ beside index.html.
@@ -43,7 +50,7 @@ export function legalPages(env: Record<string, string>): Plugin {
         this.warn('Legal pages: set VITE_OPERATOR_NAME and VITE_SUPPORT_EMAIL before publishing to the App Store.')
       }
       for (const file of files()) {
-        this.emitFile({ type: 'asset', fileName: file, source: fill(readFileSync(join(dir, file), 'utf8')) })
+        this.emitFile({ type: 'asset', fileName: file, source: fill(readFileSync(join(dir, file), 'utf8'), file) })
       }
     },
   }

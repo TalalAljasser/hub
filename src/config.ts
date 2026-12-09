@@ -3,6 +3,8 @@
  * from .env (see .env.example); every one of them ends up in the app, so none may be secret.
  */
 
+import { LANG } from './i18n'
+
 function env(name: string): string {
   const v = (import.meta.env as Record<string, unknown>)[name]
   return typeof v === 'string' ? v.trim() : ''
@@ -42,9 +44,11 @@ function page(file: string): string {
   return published ? `${published}/${file}` : `${BASE}${file}`
 }
 
-export const PRIVACY_URL = env('VITE_PRIVACY_URL') || page('privacy.html')
-export const TERMS_URL = env('VITE_TERMS_URL') || page('terms.html')
-export const SUPPORT_URL = env('VITE_SUPPORT_URL') || page('support.html')
+// In Arabic, the Arabic versions of the pages (legal/ar/), unless a fixed address is set.
+const legal = (file: string) => page(LANG === 'ar' ? `ar/${file}` : file)
+export const PRIVACY_URL = env('VITE_PRIVACY_URL') || legal('privacy.html')
+export const TERMS_URL = env('VITE_TERMS_URL') || legal('terms.html')
+export const SUPPORT_URL = env('VITE_SUPPORT_URL') || legal('support.html')
 
 /**
  * The version of the Terms of use and Privacy policy that first-run setup asks people to
