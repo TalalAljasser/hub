@@ -1,10 +1,10 @@
 import { useObservable } from 'dexie-react-hooks'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Languages } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, cx } from '../../components/ui'
 import { APP_NAME, TERMS_VERSION } from '../../config'
 import { SYNC_URL, db } from '../../db'
-import { t } from '../../i18n'
+import { LANG, setLangSetting, t } from '../../i18n'
 import { guessCurrency, readPref, setPref, type MoneyPrefs } from '../../lib/prefs'
 import { NEW_PROFILE, type Profile } from '../../lib/profile'
 import { platform } from '../../platform'
@@ -190,6 +190,16 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
               className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[17px] text-accent-600 dark:text-accent-400"
             >
               <ChevronLeft size={22} strokeWidth={2.25} className="rtl:-scale-x-100" /> {t('Back')}
+            </button>
+          ) : step === 'welcome' ? (
+            // The other language, named in itself, for someone whose phone is set to one they don't read.
+            <button
+              type="button"
+              lang={LANG === 'ar' ? 'en' : 'ar'}
+              onClick={() => setLangSetting(LANG === 'ar' ? 'en' : 'ar')}
+              className="flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[15px] text-accent-600 dark:text-accent-400"
+            >
+              <Languages size={17} aria-hidden /> {LANG === 'ar' ? 'English' : 'العربية'}
             </button>
           ) : (
             <span className="w-16" />

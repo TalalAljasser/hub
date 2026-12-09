@@ -114,7 +114,7 @@ export const BASE_AR: Catalogue = {
   'Terms of use': 'شروط الاستخدام',
   'Privacy policy': 'سياسة الخصوصية',
   'I’m 13 or older, and I agree to the Terms of use and the Privacy policy.': 'عمري 13 عامًا أو أكثر، وأوافق على شروط الاستخدام وسياسة الخصوصية.',
-  'Add anything from the top of the hub. Try “call the dentist fri 5pm” or “gym every weekday 6am”.': 'أضف أي شيء من أعلى الرئيسية. جرّب «call the dentist fri 5pm» أو «gym every weekday 6am».',
+  'Add anything from the top of the hub. Try “call the dentist fri 5pm” or “gym every weekday 6am”.': 'أضف أي شيء من أعلى الرئيسية: مهمة أو موعد أو فكرة، مثل «الاتصال بطبيب الأسنان».',
   'Install {app} so it opens like an app: Settings → About → Install shows how.': 'ثبّت {app} ليفتح كأي تطبيق: تجد الطريقة في الإعدادات ← حول التطبيق ← التثبيت.',
   'Using more than one device? Sign in under Settings → Sync & account to keep them the same.': 'تستخدم أكثر من جهاز؟ سجّل الدخول من الإعدادات ← المزامنة والحساب لتبقى أجهزتك متطابقة.',
   'Change any of this later in Settings → You.': 'يمكنك تغيير أي من ذلك لاحقًا من الإعدادات ← أنت.',

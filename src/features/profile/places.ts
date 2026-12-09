@@ -99,7 +99,9 @@ export function placeAt(pos: { lat: number; lng: number }, known: (Place | null 
   }
 }
 
+/** Place names in the app's language when it's Arabic, otherwise the device's. */
 function language(): string {
+  if (LANG === 'ar') return 'ar'
   const lang = typeof navigator !== 'undefined' ? navigator.language : 'en'
   return (lang || 'en').slice(0, 2).toLowerCase()
 }
