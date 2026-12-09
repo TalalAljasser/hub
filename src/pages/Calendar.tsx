@@ -63,8 +63,9 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
   // A bad ?d= (e.g. 2026-02-30) would break the grid; fall back to today.
   const start = initialDay && dayKeyOf(initialDay) === initialDay ? initialDay : today
   const wide = useMedia('(min-width: 768px)')
-  const [viewSetting, setViewSetting] = useSetting<{ view: View }>('calendar-view', { view: 'month' })
-  const view = VIEWS.includes(viewSetting.view) ? viewSetting.view : 'month'
+  // Week until you pick another view; the choice is saved on this device.
+  const [viewSetting, setViewSetting] = useSetting<{ view: View }>('calendar-view', { view: 'week' })
+  const view = VIEWS.includes(viewSetting.view) ? viewSetting.view : 'week'
   const [anchor, setAnchor] = useState(start)
   const [editingEvent, setEditingEvent] = useState<CalEvent | null>(null)
   const [editingTask, setEditingTask] = useState<Task | null>(null)
@@ -326,9 +327,10 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
           <Segmented
             value={view}
             onChange={pickView}
+            // Week shows three days at a time on a phone, but it's still the week view.
             options={[
               { value: 'month', label: 'Month' },
-              { value: 'week', label: wide ? 'Week' : '3 days' },
+              { value: 'week', label: 'Week' },
               { value: 'day', label: 'Day' },
             ]}
           />

@@ -1,14 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Brain, Camera, NotebookPen, Sparkles, X } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { IconButton, cx } from '../../components/ui'
+import { Brain, Camera, NotebookPen, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { IconButton, Sheet, cx } from '../../components/ui'
 import { db, getOwn } from '../../db'
 import { AI_CONFIGURED } from '../../lib/ai'
 import { haptic } from '../../lib/haptics'
 import { useSetting, type Go } from '../../lib/hooks'
 import { MorningBriefCard } from '../ai/MorningBrief'
 import { ServerGated } from '../profile/ServerNote'
-import { openSheet } from './sheetStore'
+import { openSheet, type HubSheet } from './sheetStore'
 import { reviewId, reviewWeek } from './streak'
 
 /* The hub's ways into the AI features. All of them hide when AI isn't set up. */
@@ -20,17 +20,25 @@ export function MorningBriefSlot({ go, now }: { go: Go; now: Date; className?: s
   return <MorningBriefCard go={go} />
 }
 
-/** Brain dump and Snap, next to quick add (not for an account the Hub server isn't open to yet). */
+const PILL =
+  'inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-slate-100 px-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 active:scale-95 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
+
+/**
+ * Next to quick add (not for an account the Hub server isn't open to yet). On bigger
+ * screens: Brain dump and Snap, each labelled, with Ask in the header. On a phone there
+ * isn't room to label all three, so one AI button opens a menu of Ask, Brain dump and Snap.
+ */
 export function AiQuickButtons() {
   if (!AI_CONFIGURED) return null
   return (
     <ServerGated>
-      <div className="flex items-center gap-1.5">
+      <AiMenuButton />
+      <div className="hidden items-center gap-1.5 sm:flex">
         <QuickPill label="Brain dump" onClick={() => openSheet({ kind: 'brain-dump' })}>
-          <Brain size={15} />
+          <Brain size={16} />
         </QuickPill>
         <QuickPill label="Snap" onClick={() => openSheet({ kind: 'snap' })}>
-          <Camera size={15} />
+          <Camera size={16} />
         </QuickPill>
       </div>
     </ServerGated>
@@ -45,17 +53,67 @@ function QuickPill({ label, onClick, children }: { label: string; onClick: () =>
         haptic()
         onClick()
       }}
-      title={label}
-      aria-label={label}
-      className="inline-flex h-8 items-center gap-1.5 rounded-full bg-slate-100 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 active:scale-95 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+      className={PILL}
     >
       {children}
-      <span className="hidden sm:inline">{label}</span>
+      {label}
     </button>
   )
 }
 
-/** "Ask Hub" in the hub's header. */
+const AI_CHOICES: { sheet: HubSheet; title: string; text: string; icon: LucideIcon }[] = [
+  { sheet: { kind: 'ask' }, title: 'Ask Hub', text: 'Ask about your tasks, calendar, money and more.', icon: Sparkles },
+  { sheet: { kind: 'brain-dump' }, title: 'Brain dump', text: 'Get everything off your mind, and Claude sorts it into tasks, events and ideas.', icon: Brain },
+  { sheet: { kind: 'snap' }, title: 'Snap', text: 'Take a photo of a poster, letter or timetable, and Claude finds the dates.', icon: Camera },
+]
+
+/** Phones only: one labelled AI button that opens a menu of Ask, Brain dump and Snap. */
+function AiMenuButton() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          haptic()
+          setOpen(true)
+        }}
+        className={cx(PILL, 'sm:hidden')}
+      >
+        <Sparkles size={16} /> AI
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title="AI">
+        <ul className="space-y-1">
+          {AI_CHOICES.map(({ sheet, title, text, icon: Icon }) => (
+            <li key={title}>
+              <button
+                type="button"
+                onClick={() => {
+                  haptic()
+                  setOpen(false)
+                  openSheet(sheet)
+                }}
+                className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start transition hover:bg-slate-100 active:scale-[0.99] dark:hover:bg-slate-800"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500 text-white">
+                  <Icon size={19} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{title}</span>
+                  <span className="block text-sm text-slate-500 dark:text-slate-400">{text}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+    </>
+  )
+}
+
+/** "Ask" in the hub's header (bigger screens; on a phone it's in the AI menu by quick add). */
 export function AskButton() {
   if (!AI_CONFIGURED) return null
   return (
@@ -75,10 +133,10 @@ function AskButtonInner() {
       }}
       aria-label="Ask Hub"
       title="Ask Hub (A)"
-      className="inline-flex items-center gap-1 rounded-lg p-2 text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-90 md:px-2.5 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+      className="hidden h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg px-2.5 text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-90 sm:inline-flex dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
     >
       <Sparkles size={18} />
-      <span className="hidden text-sm font-medium md:inline">Ask</span>
+      <span className="text-sm font-medium">Ask</span>
     </button>
   )
 }

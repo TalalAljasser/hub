@@ -2,6 +2,7 @@ import { AlarmClock, ArrowLeft, CheckCheck, Feather, ListChecks, Pencil, Plus, T
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo, useState, type ReactNode } from 'react'
 import { db } from '../db'
+import { TabBar, type TabItem } from '../components/TabBar'
 import { QuickAddTask, TaskEditor, TaskRow, useLists } from '../components/tasks'
 import { Button, Empty, PageHeader, cx } from '../components/ui'
 import { asColor, DOT } from '../lib/colors'
@@ -66,6 +67,17 @@ export function TasksPage({ params }: Partial<PageProps> = {}) {
   const project = view.startsWith('project:') ? lists.find((l) => l.id === id) : undefined
   const tab: Tab | null = view.startsWith('project:') ? 'projects' : view.startsWith('goal:') ? 'goals' : view.startsWith('list:') ? null : (view as Tab)
   const plainLists = lists.filter((l) => l.kind !== 'project')
+  // The views first, then each list (a list's tab is its own view, list:<id>).
+  const tabItems: TabItem[] = [
+    ...TABS.map((t) => ({ value: t, label: TAB_LABELS[t], count: t === 'today' || t === 'upcoming' || t === 'all' ? tally[t] : undefined })),
+    ...plainLists.map((l) => ({
+      value: `list:${l.id}`,
+      label: l.name,
+      icon: <span aria-hidden className={cx('h-2 w-2 shrink-0 rounded-full', DOT[asColor(l.color)])} />,
+      count: open.filter((t) => t.listId === l.id).length,
+      group: 'Lists',
+    })),
+  ]
 
   const row = (t: Task) => <TaskRow key={t.id} task={t} lists={lists} onOpen={setEditing} steps={counts.get(t.id)} />
   const openList = (l: TaskList) => setView(l.kind === 'project' ? `project:${l.id}` : `list:${l.id}`)
@@ -248,23 +260,14 @@ export function TasksPage({ params }: Partial<PageProps> = {}) {
     <div>
       {header}
 
-      <div className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:px-0">
-        {TABS.map((t) => (
-          <Tab key={t} active={tab === t} onClick={() => setView(t)} count={t === 'today' || t === 'upcoming' || t === 'all' ? tally[t] : undefined}>
-            {TAB_LABELS[t]}
-          </Tab>
-        ))}
-        <span className="mx-1 w-px shrink-0 self-stretch bg-slate-200 dark:bg-slate-800" />
-        {plainLists.map((l) => (
-          <Tab key={l.id} active={view === `list:${l.id}`} onClick={() => setView(`list:${l.id}`)} count={open.filter((t) => t.listId === l.id).length}>
-            <span className={cx('h-2 w-2 rounded-full', DOT[asColor(l.color)])} />
-            {l.name}
-          </Tab>
-        ))}
-        <Tab active={false} onClick={() => setListSheet('new-list')}>
-          <Plus size={14} /> List
-        </Tab>
-      </div>
+      <TabBar
+        label="Task views"
+        className="mb-4"
+        tabs={tabItems}
+        value={tab ?? view}
+        onChange={(v) => setView(v as View)}
+        action={{ label: 'New list', icon: <Plus size={15} />, onClick: () => setListSheet('new-list') }}
+      />
 
       {view === 'today' && energy.suggest !== null && <LowEnergySuggestion score={energy.suggest} onYes={() => energy.setOn(true)} onNo={energy.dismiss} />}
 
@@ -306,24 +309,6 @@ export function TasksPage({ params }: Partial<PageProps> = {}) {
         />
       )}
     </div>
-  )
-}
-
-function Tab({ active, onClick, count, children }: { active: boolean; onClick: () => void; count?: number; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cx(
-        'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition',
-        active
-          ? 'border-accent-600 bg-accent-600 text-white'
-          : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300',
-      )}
-    >
-      {children}
-      {count !== undefined && count > 0 && <span className={cx('text-xs', active ? 'text-accent-100' : 'text-slate-400')}>{count}</span>}
-    </button>
   )
 }
 
