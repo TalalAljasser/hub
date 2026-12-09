@@ -20,6 +20,7 @@ import {
 import { countMap, countsFor, isMet, streak } from '../health/habits'
 import { upcomingBirthdays } from '../life/logic'
 import { summarize } from '../money/calc'
+import { isLate } from '../tasks/logic'
 import { formatMoney } from '../money/format'
 
 /**
@@ -132,7 +133,7 @@ export function makeRefs(tasks: Pick<Task, 'id'>[], prefix = 't'): Refs {
 export function taskLine(t: Task, lists: Pick<TaskList, 'id' | 'name'>[], today: string, ref?: string): string {
   const parts = [`${ref ? `[${ref}] ` : ''}${clip(t.title, 90)}`]
   if (t.due) {
-    const late = t.due < today ? ' (overdue)' : t.due === today ? ' (today)' : ''
+    const late = isLate(t, today) ? ' (overdue)' : t.due === today ? ' (today)' : ''
     parts.push(`due ${dayFull(t.due)}${t.dueTime ? ` ${t.dueTime}` : ''}${late}`)
   }
   if (t.priority) parts.push(PRIORITY_WORD[t.priority])

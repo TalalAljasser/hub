@@ -6,12 +6,14 @@ import { eventTimeLabel } from '../../components/events'
 import { Square } from '../../components/Square'
 import { CheckCircle, Skeleton, cx } from '../../components/ui'
 import { DOT, asColor } from '../../lib/colors'
-import { eventsOn, formatTime, relativeDay, timeToMinutes, toKey, todayKey } from '../../lib/dates'
+import { eventsOn, formatTime, occursOn, relativeDay, toKey, todayKey } from '../../lib/dates'
 import { countdown } from '../../lib/prayer'
+import { DAY_MIN, durationMin, toMin } from '../calendar/time'
 import { IdeaText } from '../../pages/Ideas'
 import { sortTasks } from '../../store'
 import type { CalEvent, Task } from '../../types'
 import { tickTask } from '../hub/taskActions'
+import { inToday, isLate } from '../tasks/logic'
 import type { SquareProps } from '../types'
 
 /* The hub's squares for Calendar, Tasks and Ideas. */
@@ -27,16 +29,22 @@ function upcoming(events: CalEvent[], now: Date, limit: number): Upcoming[] {
   const today = todayKey(now)
   const mins = now.getHours() * 60 + now.getMinutes()
   const out: Upcoming[] = []
-  const todays = eventsOn(events, today)
-  for (const e of todays) {
+  // Still on from last night ("10pm–1am" at half past midnight).
+  const yesterday = toKey(addDays(now, -1))
+  for (const e of eventsOn(events, yesterday)) {
+    if (e.start && e.end && toMin(e.start) + durationMin(e) > DAY_MIN + mins) out.push({ ev: e, key: yesterday, live: true })
+  }
+  for (const e of eventsOn(events, today)) {
     if (!e.start) continue
-    const live = !!e.end && timeToMinutes(e.start) <= mins && mins < timeToMinutes(e.end)
-    if (live || timeToMinutes(e.start) > mins) out.push({ ev: e, key: today, live })
+    const start = toMin(e.start)
+    const live = !!e.end && start <= mins && mins < start + durationMin(e)
+    if (live || start > mins) out.push({ ev: e, key: today, live })
   }
   out.sort((a, b) => Number(b.live) - Number(a.live))
   for (let i = 1; i <= 7 && out.length < limit; i++) {
     const key = toKey(addDays(now, i))
-    for (const e of eventsOn(events, key)) out.push({ ev: e, key, live: false })
+    // An all-day event over several days counts on the day it starts, not the days it carries on.
+    for (const e of eventsOn(events, key)) if (e.start || occursOn(e, key)) out.push({ ev: e, key, live: false })
   }
   return out.slice(0, limit)
 }
@@ -70,7 +78,7 @@ export function CalendarSquare({ go, now, size = 'small' }: SquareProps) {
     return { d, key: toKey(d), events: events ? eventsOn(events, toKey(d)) : [] }
   })
   return (
-    <Square section="calendar" go={go} params={next ? { d: next.key } : undefined} size={size}>
+    <Square section="calendar" go={go} params={next ? { d: next.live ? todayKey(now) : next.key } : undefined} size={size}>
       {!events ? (
         <SquareLoading />
       ) : !next ? (
@@ -122,15 +130,17 @@ export function TasksSquare({ go, now, size = 'small' }: SquareProps) {
   const shown = new Map(open.map((t) => [t.id, t]))
   for (const t of Object.values(ticked)) shown.set(t.id, { ...t, done: 1 })
   const all = [...shown.values()]
-  const due = sortTasks(all.filter((t) => t.due && t.due <= today))
-  const rest = sortTasks(all.filter((t) => !t.due || t.due > today))
+  // Steps aren't tasks on their own; snoozed ones wait for their day (see features/tasks/logic.ts).
+  const isDue = (t: Task) => inToday({ ...t, done: 0 }, today)
+  const due = sortTasks(all.filter(isDue))
+  const rest = sortTasks(all.filter((t) => !isDue(t)))
   // Three fit a small square on a phone and five on a laptop; a large one takes more.
   const [phone, wide] = size === 'large' ? [8, 10] : [3, 5]
   const top = [...due, ...rest].slice(0, wide)
   const left = (n: number) => open.length - top.slice(0, n).filter((t) => !t.done).length
   const more = left(phone)
   const moreWide = left(wide)
-  const dueCount = open.filter((t) => t.due && t.due <= today).length
+  const dueCount = open.filter((t) => inToday(t, today)).length
 
   async function tick(t: Task) {
     setTicked((m) => ({ ...m, [t.id]: t }))
@@ -150,7 +160,7 @@ export function TasksSquare({ go, now, size = 'small' }: SquareProps) {
       ) : (
         <ul className="-mt-1">
           {top.map((t, i) => {
-            const late = !t.done && !!t.due && t.due < today
+            const late = isLate(t, today)
             return (
               <li key={t.id} className={cx('items-center gap-2 py-[3px]', i < phone ? 'flex' : 'hidden md:flex', t.done && 'animate-leave')}>
                 <CheckCircle checked={!!t.done} onToggle={() => void tick(t)} priority={t.priority} label={`Complete ${t.title}`} />

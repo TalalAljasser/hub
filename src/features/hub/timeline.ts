@@ -1,5 +1,6 @@
 import { toKey } from '../../lib/dates'
 import type { CalEvent, ColorName, Exam, Task } from '../../types'
+import { isSnoozed } from '../tasks/logic'
 import { hhmmToMin, minutesOf } from './time'
 
 /**
@@ -108,7 +109,8 @@ export function buildTimeline(input: TimelineInput): Timeline {
   }
 
   for (const t of input.tasks) {
-    if (t.parentId || t.due !== day || !t.dueTime) continue
+    // Steps belong to their task; one snoozed past this day isn't on it.
+    if (t.parentId || t.due !== day || !t.dueTime || isSnoozed(t, day)) continue
     const start = hhmmToMin(t.dueTime)
     if (!Number.isFinite(start)) continue
     items.push({ id: `t-${t.id}`, kind: 'task', start, title: t.title, done: !!t.done, refId: t.id })

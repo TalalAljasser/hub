@@ -2,6 +2,7 @@ import { addDays } from 'date-fns'
 import type { Route } from '../../lib/hooks'
 import { toKey } from '../../lib/dates'
 import type { CalEvent, ColorName, Exam, Task } from '../../types'
+import { inToday, isLate, showDay } from '../tasks/logic'
 import { defaultFmt, hhmmToMin, inWords, minToHhmm, minutesOf, pastDayWords, type TimeFmt } from './time'
 
 /**
@@ -69,12 +70,17 @@ export const SOON_WINDOW = 60
 
 const join = (parts: (string | undefined | false)[]) => parts.filter(Boolean).join(' · ')
 
-/** Open tasks for today: overdue first, then timed, then by priority. Sub-tasks and snoozed ones stay out. */
+/**
+ * Open tasks for today (inToday: steps and ones snoozed past today stay out; one whose
+ * snooze ends today is back): overdue first, then timed, then by priority.
+ */
 export function todaysTasks(tasks: Task[], today: string): Task[] {
   return tasks
-    .filter((t) => !t.done && !t.parentId && !!t.due && t.due <= today && !(t.snoozedUntil && t.snoozedUntil > today))
+    .filter((t) => inToday(t, today))
     .sort((a, b) => {
-      if (a.due !== b.due) return a.due! < b.due! ? -1 : 1
+      const ad = showDay(a)!
+      const bd = showDay(b)!
+      if (ad !== bd) return ad < bd ? -1 : 1
       const at = a.dueTime ?? '99:99'
       const bt = b.dueTime ?? '99:99'
       if (at !== bt) return at < bt ? -1 : 1
@@ -97,8 +103,11 @@ export function buildNow(input: NowInput): NowView {
     .filter((e) => e.start && Number.isFinite(hhmmToMin(e.start)))
     .map((e) => {
       const start = hhmmToMin(e.start!)
-      const end = e.end && hhmmToMin(e.end) > start ? hhmmToMin(e.end) : start + 60
-      return { e, start, end }
+      const endRaw = e.end ? hhmmToMin(e.end) : NaN
+      // Runs past midnight ("10pm–1am"): it's on for the rest of today.
+      const overnight = Number.isFinite(endRaw) && (endRaw < start || (!!e.endDate && e.endDate > e.date))
+      const end = overnight ? 24 * 60 : Number.isFinite(endRaw) && endRaw > start ? endRaw : start + 60
+      return { e, start, end, until: overnight ? e.end! : minToHhmm(end) }
     })
     .sort((a, b) => a.start - b.start)
 
@@ -109,7 +118,7 @@ export function buildNow(input: NowInput): NowView {
       kind: 'live',
       score: 100,
       headline: live.e.title,
-      line1: join([`Now until ${fmt(minToHhmm(live.end))}`, place(live.e)]),
+      line1: join([`Now until ${fmt(live.until)}`, place(live.e)]),
       short: `Now: ${live.e.title}`,
       color: color(live.e),
       target: cal(todayKey),
@@ -208,7 +217,7 @@ export function buildNow(input: NowInput): NowView {
     const more = due.length - 1
     let score = 60
     let line: string
-    if (t.due! < todayKey) {
+    if (isLate(t, todayKey)) {
       score = 62
       line = `Overdue · was due ${pastDayWords(t.due!, now)}`
     } else if (t.dueTime && Number.isFinite(hhmmToMin(t.dueTime))) {

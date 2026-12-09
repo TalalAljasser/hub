@@ -15,6 +15,7 @@ import { monthOf, shiftMonth, monthBounds } from '../money/calc'
 import { formatMoney } from '../money/format'
 import { expensesBetween } from '../money/store'
 import { courseGrade } from '../school/grades'
+import { inToday, isLate, isSnoozed } from '../tasks/logic'
 import { TRIAGE_KEY, mailKey, type TriageCache } from '../mail/triage'
 import {
   birthdayLines,
@@ -116,7 +117,7 @@ export async function gatherBrief(now: Date): Promise<BriefData> {
   const b = await base(now)
   const { today } = b
   const due = pickTasks(b.tasks, today, 0, 40)
-    .filter((t) => (t.due && t.due <= today && (!t.snoozedUntil || t.snoozedUntil <= today)) || (!t.due && t.priority === 3) || t.status === 'doing')
+    .filter((t) => inToday(t, today) || (!t.due && t.priority === 3 && !isSnoozed(t, today)) || (t.status === 'doing' && !isSnoozed(t, today)))
     .slice(0, 12)
   const refs = makeRefs(due)
   const [exams, courses, people, expiries, subscriptions, prayers, health, weather, moneyNow] = await Promise.all([
@@ -214,7 +215,7 @@ export async function gatherAsk(now: Date): Promise<string> {
   ])
   const open = b.tasks.filter((t) => !t.parentId)
   const picked = pickTasks(b.tasks, today, 30, 40)
-  const taskCounts = `${open.length} open tasks in all; ${open.filter((t) => t.due && t.due < today).length} overdue; ${done.length} done in the last 14 days`
+  const taskCounts = `${open.length} open tasks in all; ${open.filter((t) => isLate(t, today)).length} overdue; ${done.length} done in the last 14 days`
 
   const school: string[] = []
   for (const c of courses.filter((c) => !c.archived).slice(0, 12)) {
@@ -327,17 +328,17 @@ export async function gatherPlan(now: Date): Promise<PlanData> {
   const gaps = freeGaps(busy, dayStart, dayEnd, 15)
 
   const candidates = b.tasks
-    .filter((t) => !t.parentId && !t.dueTime && (!t.snoozedUntil || t.snoozedUntil <= today) && ((t.due && t.due <= today) || t.status === 'doing'))
+    .filter((t) => !t.parentId && !t.dueTime && !isSnoozed(t, today) && (inToday(t, today) || t.status === 'doing'))
     .sort((a, z) => z.priority - a.priority || (a.due ?? '').localeCompare(z.due ?? ''))
     .slice(0, 16)
   const extras = b.tasks
-    .filter((t) => !t.parentId && !t.due && t.priority >= 2 && !candidates.includes(t))
+    .filter((t) => !t.parentId && !t.due && t.priority >= 2 && !isSnoozed(t, today) && !candidates.includes(t))
     .sort((a, z) => z.priority - a.priority)
     .slice(0, 4)
   const all = [...candidates, ...extras]
   const refs = makeRefs(all)
   const tasks = Object.fromEntries(all.map((t) => [refs.refOf[t.id], t]))
-  const timed = b.tasks.filter((t) => t.due === today && t.dueTime && !t.parentId)
+  const timed = b.tasks.filter((t) => t.due === today && t.dueTime && !t.parentId && !isSnoozed(t, today))
 
   let reason: PlanData['reason'] = ''
   if (dayEnd - dayStart < 30) reason = 'late'
@@ -387,7 +388,7 @@ export async function gatherWeek(monday: string, now: Date): Promise<WeekData> {
   // Repeating tasks ticked off this week only move their date, so they count from completedAt too.
   const repeatsDone = b.tasks.filter((t) => t.repeat && (t.completedAt ?? 0) >= from && (t.completedAt ?? 0) < to)
   const prefs = await getPref<MoneyPrefs>('money', DEFAULT_MONEY_PREFS)
-  const overdue = b.tasks.filter((t) => !t.parentId && t.due && t.due < b.today).length
+  const overdue = b.tasks.filter((t) => !t.parentId && isLate(t, b.today)).length
 
   const habitWeek = habits
     .filter((h) => !h.archived)
