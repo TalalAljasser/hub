@@ -478,4 +478,10 @@ export const BASE_AR: Catalogue = {
   '{name} expires in {n} days': { zero: 'تنتهي صلاحية {name} اليوم', one: 'تنتهي صلاحية {name} بعد يوم', two: 'تنتهي صلاحية {name} بعد يومين', few: 'تنتهي صلاحية {name} بعد {n} أيام', many: 'تنتهي صلاحية {name} بعد {n} يومًا', other: 'تنتهي صلاحية {name} بعد {n} يوم' },
   '{name} link ends in {n} days': { zero: 'ينتهي ربط {name} اليوم', one: 'ينتهي ربط {name} بعد يوم', two: 'ينتهي ربط {name} بعد يومين', few: 'ينتهي ربط {name} بعد {n} أيام', many: 'ينتهي ربط {name} بعد {n} يومًا', other: 'ينتهي ربط {name} بعد {n} يوم' },
   'Cleared {n} finished tasks': { zero: 'لم تُمسح أي مهمة منجزة', one: 'مُسحت مهمة منجزة واحدة', two: 'مُسحت مهمتان منجزتان', few: 'مُسحت {n} مهام منجزة', many: 'مُسحت {n} مهمة منجزة', other: 'مُسحت {n} مهمة منجزة' },
+  'Now in Arabic, right to left, with Arabic dates and your choice of digits. Pick a language in Settings → Appearance.': 'التطبيق الآن بالعربية، من اليمين إلى اليسار، بتواريخ عربية وأرقام من اختيارك. اختر اللغة من الإعدادات ← المظهر.',
+  'Choose which day your week starts on, in Settings → Appearance.': 'اختر اليوم الذي يبدأ به أسبوعك، من الإعدادات ← المظهر.',
+  'AI answers in your language, and everyone gets a fair daily allowance.': 'يجيبك الذكاء الاصطناعي بلغتك، ولكل شخص رصيد يومي منصف.',
+  'Your morning brief can arrive as a notification at a time you choose, in the AI settings.': 'يمكن أن يصلك ملخص الصباح إشعارًا في الوقت الذي تختاره، من إعدادات الذكاء الاصطناعي.',
+  'Delete your account and everything kept with it, from Settings → Sync & account.': 'احذف حسابك وكل ما يُحفظ معه، من الإعدادات ← المزامنة والحساب.',
+  'Help fix problems by turning on crash reports in Settings → Privacy & data. They never include your data.': 'ساعد في إصلاح المشكلات بتفعيل تقارير الأعطال من الإعدادات ← الخصوصية والبيانات. لا تتضمن بياناتك أبدًا.',
 }

@@ -20,6 +20,17 @@ export interface Release {
 /** Newest first. */
 export const CHANGELOG: Release[] = [
   {
+    version: '1.0.0',
+    highlights: [
+      msg('Now in Arabic, right to left, with Arabic dates and your choice of digits. Pick a language in Settings → Appearance.'),
+      msg('Choose which day your week starts on, in Settings → Appearance.'),
+      msg('AI answers in your language, and everyone gets a fair daily allowance.'),
+      msg('Your morning brief can arrive as a notification at a time you choose, in the AI settings.'),
+      msg('Delete your account and everything kept with it, from Settings → Sync & account.'),
+      msg('Help fix problems by turning on crash reports in Settings → Privacy & data. They never include your data.'),
+    ],
+  },
+  {
     version: '0.10.0',
     highlights: [
       msg('Every tab now fits on your phone. Pages with lots of tabs get a More button instead of hiding them off the edge.'),
