@@ -89,8 +89,8 @@ Cloud sign-in token, which the server checks with Dexie Cloud. Everything is kep
 (KV keys under `u:<their hash>:`, and devices, reminders, AI counts and the morning brief
 in D1), and deleting an account (Settings → Sync & account) removes all of it.
 
-- **AI limits** (`wrangler.toml` `[vars]`, no deploy needed after `wrangler deploy` picks
-  them up): `AI_DAILY_LIMIT` requests a day per person (UTC), `AI_PLUS_DAILY_LIMIT` with
+- **AI limits** (`wrangler.toml` `[vars]`; change them there and run `npx wrangler deploy`):
+  `AI_DAILY_LIMIT` requests a day per person (UTC), `AI_PLUS_DAILY_LIMIT` with
   Plus, `AI_DEVICE_PER_MINUTE` / `_PER_HOUR` per device, and `AI_MONTHLY_BUDGET_USD`, the
   most all AI may cost in a month: reaching it pauses AI for everyone but you until the next
   month. `AI_PAUSED = "1"` is the off switch. The month's spending is in D1:
