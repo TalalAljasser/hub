@@ -20,20 +20,35 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest: {
+        id: base,
         name: 'Hub',
         short_name: 'Hub',
-        description: 'Your personal hub: tasks, calendar, prayer times and ideas.',
+        description: 'Tasks, calendar, habits, money and the rest of life in one place. Works offline; your things stay on your devices.',
+        lang: 'en-GB',
+        dir: 'ltr',
+        // The light "Clean" theme's background; the app switches the bar colour to your theme once it opens.
         theme_color: '#F2F2F7',
         background_color: '#F2F2F7',
         display: 'standalone',
-        orientation: 'portrait',
+        display_override: ['standalone', 'minimal-ui'],
+        // Phones in portrait, tablets and laptops any way round.
+        orientation: 'any',
         start_url: base,
         scope: base,
+        categories: ['productivity', 'lifestyle', 'utilities'],
         icons: [
-          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
-          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png', purpose: 'any' },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'maskable-icon-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
           { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+        // Long-press the app icon. Hash routes, so they work offline and on any base path.
+        shortcuts: [
+          { name: 'New task', short_name: 'New task', description: 'Add a task', url: `${base}#/tasks?new=1`, icons: [{ src: 'shortcuts/new-task.png', sizes: '96x96', type: 'image/png' }] },
+          { name: 'Calendar', short_name: 'Calendar', description: 'Open your calendar', url: `${base}#/calendar`, icons: [{ src: 'shortcuts/calendar.png', sizes: '96x96', type: 'image/png' }] },
+          { name: 'Ask Hub', short_name: 'Ask Hub', description: 'Ask about your tasks, calendar and more', url: `${base}#/?ask=1`, icons: [{ src: 'shortcuts/ask.png', sizes: '96x96', type: 'image/png' }] },
         ],
       },
       workbox: {

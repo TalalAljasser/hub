@@ -1,0 +1,324 @@
+import { Check, Cloud, GraduationCap, Loader2, MapPin, Moon, Music, Sparkles, Wallet } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Button, Toggle, cx } from '../../components/ui'
+import { SYNC_URL, db } from '../../db'
+import type { MusicApp } from '../../lib/profile'
+import { platform } from '../../platform'
+import { MUSIC_SERVICES, SERVICE_NAME } from '../connect/music'
+import { countryName } from '../profile/countries'
+import { CurrencySelect } from '../profile/CurrencySelect'
+import { guessHome } from '../profile/location'
+import { PlacePicker } from '../profile/PlacePicker'
+import { placeLabel, type Place } from '../profile/places'
+import { ThemePicker, type ThemeProps } from '../profile/ThemePicker'
+import { welcomeLine, type HealthChoice } from './steps'
+
+/** What first-run setup has been told so far. */
+export interface Draft {
+  name: string
+  place: Place | null
+  /** A city typed by hand (no coordinates) */
+  manual: { city: string; country: string } | null
+  faith: boolean
+  student: boolean
+  health: HealthChoice
+  music: MusicApp
+  currency: string
+  second: string
+}
+
+interface StepProps {
+  draft: Draft
+  update: (patch: Partial<Draft>) => void
+}
+
+function Title({ children, sub }: { children: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="mb-6 pt-4">
+      <h1 className="text-[28px] leading-tight font-bold tracking-tight">{children}</h1>
+      {sub && <p className="mt-2 text-[15px] text-slate-500 dark:text-slate-400">{sub}</p>}
+    </div>
+  )
+}
+
+/** A row of big choices, one picked. */
+function Choices<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => {
+            platform.haptic()
+            onChange(o.value)
+          }}
+          className={cx(
+            'flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition active:scale-[0.98]',
+            value === o.value
+              ? 'border-accent-500 bg-accent-50 text-accent-800 ring-2 ring-accent-500/20 dark:bg-accent-500/10 dark:text-accent-200'
+              : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700',
+          )}
+        >
+          {o.label}
+          {value === o.value && <Check size={16} className="shrink-0" />}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/* ---------- Welcome ---------- */
+
+export function WelcomeStep({ canSignIn, afterSignIn }: { canSignIn: boolean; afterSignIn: () => Promise<void> }) {
+  const [state, setState] = useState<'idle' | 'signing' | 'syncing'>('idle')
+  const [error, setError] = useState('')
+
+  async function signIn() {
+    platform.haptic()
+    setError('')
+    setState('signing')
+    try {
+      await db.cloud.login()
+      if (!db.cloud.currentUser.value?.isLoggedIn) {
+        setState('idle')
+        return
+      }
+      setState('syncing')
+      await afterSignIn()
+    } catch (e) {
+      const text = e instanceof Error ? e.message : 'Couldn’t sign in.'
+      if (!/cancel/i.test(text)) setError(text)
+    } finally {
+      setState('idle')
+    }
+  }
+
+  return (
+    <div className="flex min-h-[60dvh] flex-col justify-center text-center">
+      <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mx-auto mb-6 h-20 w-20 rounded-[22px] shadow-lg shadow-slate-900/10" />
+      <h1 className="text-[32px] leading-tight font-bold tracking-tight">Welcome to Hub</h1>
+      <p className="mx-auto mt-3 max-w-sm text-[15px] text-slate-500 dark:text-slate-400">
+        Tasks, calendar, habits, money and the rest of life in one place. It works offline, and your things stay on your device unless you choose to sync.
+      </p>
+      <p className="mt-2 text-sm text-slate-400">A few quick questions to make it yours. Skip any of them.</p>
+      {canSignIn && (
+        <div className="mt-8">
+          <Button variant="ghost" onClick={() => void signIn()} disabled={state !== 'idle'}>
+            {state === 'idle' ? <Cloud size={16} /> : <Loader2 size={16} className="animate-spin" />}
+            {state === 'syncing' ? 'Getting your things…' : 'I already use Hub on another device'}
+          </Button>
+          {error && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* ---------- Name ---------- */
+
+export function NameStep({ draft, update, onEnter }: StepProps & { onEnter: () => void }) {
+  return (
+    <>
+      <Title sub="For greetings and signing your emails. You can leave it empty.">What should we call you?</Title>
+      <input
+        className="field py-3 text-lg"
+        autoFocus
+        autoComplete="given-name"
+        enterKeyHint="next"
+        value={draft.name}
+        onChange={(e) => update({ name: e.target.value })}
+        onKeyDown={(e) => e.key === 'Enter' && onEnter()}
+        placeholder="First name is fine"
+        aria-label="Your name"
+      />
+      {draft.name.trim() && <p className="animate-fade mt-3 text-sm text-slate-500 dark:text-slate-400">{welcomeLine(draft.name)}</p>}
+    </>
+  )
+}
+
+/* ---------- Where you live ---------- */
+
+export function PlaceStep({ draft, update }: StepProps) {
+  const chosen = draft.place ?? (draft.manual ? { name: draft.manual.city, country: draft.manual.country } : null)
+  const [guess, setGuess] = useState<Place | null>(null)
+  // Guess once, when the step opens with nothing chosen yet.
+  const [needGuess] = useState(!chosen)
+  const [guessing, setGuessing] = useState(needGuess)
+
+  useEffect(() => {
+    if (!needGuess) return
+    let live = true
+    guessHome()
+      .then((g) => live && setGuess(g))
+      .catch(() => {})
+      .finally(() => live && setGuessing(false))
+    return () => {
+      live = false
+    }
+  }, [needGuess])
+
+  return (
+    <>
+      <Title sub={`For weather${draft.faith ? ', prayer times' : ''} and local extras. Only a rounded location ever leaves your device.`}>Where do you live?</Title>
+      {chosen ? (
+        <div className="mb-5 flex items-center gap-3 rounded-xl border border-accent-500/40 bg-accent-50 px-3 py-3 dark:bg-accent-500/10">
+          <MapPin size={18} className="shrink-0 text-accent-600 dark:text-accent-400" />
+          <span className="min-w-0 flex-1 text-sm font-medium">{draft.place ? placeLabel(draft.place) : [chosen.name, countryName(chosen.country)].filter(Boolean).join(', ')}</span>
+          <Check size={18} className="shrink-0 text-accent-600 dark:text-accent-400" />
+        </div>
+      ) : guessing ? (
+        <p className="mb-5 flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+          <Loader2 size={14} className="animate-spin" /> Finding where you are…
+        </p>
+      ) : (
+        guess && (
+          <div className="mb-5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+            <p className="text-sm text-slate-500 dark:text-slate-400">Looks like you’re in</p>
+            <p className="mt-0.5 font-semibold">{placeLabel(guess)}</p>
+            <Button
+              variant="primary"
+              size="sm"
+              className="mt-3"
+              onClick={() => {
+                platform.haptic()
+                update({ place: guess, manual: null })
+              }}
+            >
+              <Check size={14} /> Yes, that’s right
+            </Button>
+          </div>
+        )
+      )}
+      <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{chosen || guess ? 'Somewhere else?' : 'Find your city'}</p>
+      <PlacePicker current={draft.place ?? guess} onPick={(place) => update({ place, manual: null })} onManual={(city, country) => update({ manual: { city: city.trim(), country }, place: null })} />
+    </>
+  )
+}
+
+/* ---------- What's in Hub ---------- */
+
+const HEALTH: { value: HealthChoice; label: string }[] = [
+  { value: 'whoop', label: 'Whoop' },
+  { value: 'apple', label: 'Apple Health' },
+  { value: 'both', label: 'Both' },
+  { value: 'neither', label: 'Neither' },
+]
+
+const MUSIC: { value: MusicApp; label: string }[] = [...MUSIC_SERVICES.map((s) => ({ value: s as MusicApp, label: SERVICE_NAME[s] })), { value: 'none', label: 'None' }]
+
+function SectionSwitch({ icon, title, desc, on, onChange }: { icon: ReactNode; title: string; desc: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-3 dark:border-slate-800 dark:bg-slate-900">
+      <span className="shrink-0 text-white">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{title}</span>
+        <span className="block text-xs text-slate-500 dark:text-slate-400">{desc}</span>
+      </span>
+      <Toggle
+        label={title}
+        checked={on}
+        onChange={(v) => {
+          platform.haptic()
+          onChange(v)
+        }}
+      />
+    </div>
+  )
+}
+
+export function SectionsStep({ draft, update }: StepProps) {
+  return (
+    <>
+      <Title sub="Tasks, calendar, ideas, money, health and life are always there. Choose the extras; change them any time in Settings.">What do you want in Hub?</Title>
+      <div className="space-y-2.5">
+        <SectionSwitch
+          icon={<span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500"><Moon size={18} /></span>}
+          title="Faith"
+          desc="Prayer times, Qibla, Quran, adhkar and fasting (Islam)."
+          on={draft.faith}
+          onChange={(faith) => update({ faith })}
+        />
+        <SectionSwitch
+          icon={<span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500"><GraduationCap size={18} /></span>}
+          title="School"
+          desc="Courses, timetable, exams, grades and a study timer."
+          on={draft.student}
+          onChange={(student) => update({ student })}
+        />
+      </div>
+      <h2 className="mt-7 mb-2 flex items-center gap-1.5 text-sm font-semibold">
+        <Sparkles size={15} className="text-rose-500" /> Health numbers from
+      </h2>
+      <Choices label="Health numbers from" value={draft.health} onChange={(health) => update({ health })} options={HEALTH} />
+      <h2 className="mt-7 mb-2 flex items-center gap-1.5 text-sm font-semibold">
+        <Music size={15} className="text-red-500" /> Your music app
+      </h2>
+      <Choices label="Music app" value={draft.music} onChange={(music) => update({ music })} options={MUSIC} />
+      <p className="mt-2 text-xs text-slate-400">Your playlists show as one-tap buttons on the hub and open in this app.</p>
+    </>
+  )
+}
+
+/* ---------- Money ---------- */
+
+export function MoneyStep({ draft, update }: StepProps) {
+  return (
+    <>
+      <Title sub="Totals and budgets use your main currency. Spending in other currencies is kept as it was, never converted.">Money</Title>
+      <label className="block">
+        <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold">
+          <Wallet size={15} className="text-emerald-500" /> Main currency
+        </span>
+        <CurrencySelect label="Main currency" value={draft.currency} onChange={(currency) => update({ currency })} />
+      </label>
+      <label className="mt-6 block">
+        <span className="mb-1.5 block text-sm font-semibold">Second currency (optional)</span>
+        <CurrencySelect label="Second currency" none="None" value={draft.second} onChange={(second) => update({ second })} />
+        <span className="mt-1.5 block text-xs text-slate-400">Handy if you live in one country and are paid, or study, in another.</span>
+      </label>
+    </>
+  )
+}
+
+/* ---------- Look ---------- */
+
+export function LookStep(theme: ThemeProps) {
+  return (
+    <>
+      <Title sub="You’ll see it change as you pick.">Choose a look</Title>
+      <ThemePicker {...theme} />
+    </>
+  )
+}
+
+/* ---------- Done ---------- */
+
+export function DoneStep({ name }: { name: string }) {
+  const first = name.trim().split(/\s+/)[0]
+  const signedIn = !!SYNC_URL && !!db.cloud.currentUser.value?.isLoggedIn
+  const tips = [
+    'Add anything from the top of the hub. Try “essay due fri 5pm” or “gym every weekday 6am”.',
+    !platform.installed() && 'Install Hub so it opens like an app: Settings → Install on your devices shows how.',
+    SYNC_URL && !signedIn && 'Using more than one device? Sign in under Settings → Sync to keep them the same.',
+    'Change any of this later in Settings → You.',
+  ].filter((t): t is string => !!t)
+  return (
+    <div className="pt-6">
+      <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
+        <Check size={30} strokeWidth={2.5} />
+      </div>
+      <Title>{first ? `You’re all set, ${first}.` : 'You’re all set.'}</Title>
+      <ul className="space-y-3">
+        {tips.map((t) => (
+          <li key={t} className="flex gap-3 text-[15px] text-slate-600 dark:text-slate-300">
+            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" />
+            {t}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

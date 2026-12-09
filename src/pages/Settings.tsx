@@ -1,48 +1,29 @@
-import {
-  Bell,
-  Cloud,
-  CloudOff,
-  RefreshCw,
-  Download,
-  HardDrive,
-  LocateFixed,
-  Lock,
-  Monitor,
-  Moon,
-  Palette,
-  ScanFace,
-  Share,
-  Sun,
-  Trash2,
-  Upload,
-} from 'lucide-react'
+import { Bell, Cloud, CloudOff, Download, HardDrive, Lock, Palette, RefreshCw, ScanFace, Share, Trash2, Upload } from 'lucide-react'
 import { useObservable } from 'dexie-react-hooks'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup, requestPersistentStorage } from '../db'
-import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components/ui'
+import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
+import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup } from '../db'
+import { Button, Card, Field, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { EmailCard } from '../features/mail/settings'
 import { AiCard } from '../features/ai/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
-import { PALETTES, type PaletteId } from '../lib/palette'
-import {
-  DEFAULT_LOCK,
-  biometricsAvailable,
-  canUseCrypto,
-  hashPin,
-  newSalt,
-  registerBiometric,
-  type LockConfig,
-} from '../lib/lock'
-import { DEFAULT_PRAYER, METHODS, hasLocation, prayerTimesFor, type MethodKey, type PrayerSettings } from '../lib/prayer'
+import { AboutCard } from '../features/profile/About'
+import { useFeatures } from '../features/profile/hooks'
+import { LocationCard } from '../features/profile/LocationCard'
+import { WhatsInHubCard, YouCard } from '../features/profile/ProfileCards'
+import { ServerGated, ServerUnavailableCard } from '../features/profile/ServerNote'
+import { noteServerError, resetServerAccess, serverErrorMessage, useServerAccess } from '../features/profile/serverAccess'
+import { ThemePicker } from '../features/profile/ThemePicker'
+import type { PaletteId } from '../lib/palette'
+import { DEFAULT_LOCK, biometricsAvailable, canUseCrypto, hashPin, newSalt, registerBiometric, type LockConfig } from '../lib/lock'
+import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from '../lib/prayer'
 import {
   DEFAULT_PUSH,
   PUSH_CONFIGURED,
   PUSH_URL,
   deviceName,
   listDevices,
-  pushSupport,
   sendTest,
   setPrayerReminders,
   turnOff,
@@ -50,7 +31,14 @@ import {
   type DeviceInfo,
   type PushState,
 } from '../lib/push'
+import { biometricName, platform } from '../platform'
 
+/**
+ * Settings, in groups. Adding a feature's settings: put one line in the group that
+ * fits (look for "add one line" below), rendering a card from the feature's own
+ * folder. A card that needs the Hub server goes in Connections, wrapped in
+ * <ServerGated>, so accounts that can't use the server see one calm note instead.
+ */
 export function SettingsPage({
   theme,
   setTheme,
@@ -67,75 +55,95 @@ export function SettingsPage({
   params: URLSearchParams
 }) {
   useFocusCard(params.get('focus'))
+  const features = useFeatures()
+  const access = useServerAccess()
+  const serverClosed = !!PUSH_URL && access === 'owner-only'
+
   return (
     <div className="mx-auto max-w-2xl">
-      <div className="flex flex-col gap-4">
-        <Card title="Appearance" icon={<Palette size={16} className="text-accent-500" />}>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {PALETTES.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setPalette(p.id)}
-                aria-pressed={palette === p.id}
-                className={cx(
-                  'rounded-xl border p-2 text-left transition',
-                  palette === p.id
-                    ? 'border-accent-500 ring-2 ring-accent-500/30'
-                    : 'border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600',
-                )}
-              >
-                <span className="flex h-14 overflow-hidden rounded-lg">
-                  <Swatch colors={p.light} />
-                  <Swatch colors={p.dark} />
-                </span>
-                <span className="mt-1.5 block text-sm font-semibold">{p.name}</span>
-                <span className="block text-xs leading-snug text-slate-500 dark:text-slate-400">{p.blurb}</span>
-              </button>
-            ))}
+      <div className="flex flex-col gap-7">
+        <Group title="You" id="profile">
+          <YouCard />
+          <WhatsInHubCard />
+        </Group>
+
+        <Group title="Look and feel" id="appearance">
+          <Card title="Appearance" icon={<Palette size={16} className="text-accent-500" />}>
+            <ThemePicker theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
+          </Card>
+          <HubTilesCard />
+          {/* Look and feel: add one line per feature here. */}
+        </Group>
+
+        <Group title="Sync and server" id="sync">
+          {SYNC_URL && <SyncCard />}
+          {serverClosed && <ServerUnavailableCard />}
+        </Group>
+
+        {PUSH_CONFIGURED && !serverClosed && (
+          <Group title="Reminders" id="reminders">
+            <RemindersCard prayers={features.faith} />
+            <ReminderTimesCard />
+            {/* Reminders: add one line per feature here (e.g. a feature's own reminder switches). */}
+          </Group>
+        )}
+
+        <Group title="Location" id="location">
+          <LocationCard />
+        </Group>
+
+        <Group title="Connections" id="connections">
+          <ServerGated>
+            <EmailCard />
+          </ServerGated>
+          <ServerGated>
+            <CalendarLinksCard />
+          </ServerGated>
+          <ServerGated>
+            <SiriCard />
+          </ServerGated>
+          {features.whoop && (
+            <ServerGated>
+              <WhoopCard go={go} />
+            </ServerGated>
+          )}
+          <div id="settings-music" className="scroll-mt-4">
+            <MusicCard />
           </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm text-slate-600 dark:text-slate-300">Light or dark</span>
-            <Segmented
-              value={theme}
-              onChange={setTheme}
-              options={[
-                { value: 'system', label: <span className="flex items-center gap-1.5"><Monitor size={14} /> Auto</span> },
-                { value: 'light', label: <span className="flex items-center gap-1.5"><Sun size={14} /> Light</span> },
-                { value: 'dark', label: <span className="flex items-center gap-1.5"><Moon size={14} /> Dark</span> },
-              ]}
-            />
-          </div>
-        </Card>
-        <HubTilesCard />
-        {SYNC_URL && <SyncCard />}
-        {PUSH_CONFIGURED && <RemindersCard />}
-        {PUSH_CONFIGURED && <ReminderTimesCard />}
-        <PrayerSettingsCard />
-        {PUSH_URL && <SiriCard />}
-        {PUSH_URL && <EmailCard />}
-        {PUSH_URL && <AiCard />}
-        {PUSH_URL && <CalendarLinksCard />}
-        {PUSH_URL && <WhoopCard go={go} />}
-        <div id="settings-music" className="scroll-mt-4">
-          <MusicCard />
-        </div>
-        <LockSettingsCard />
-        <DataCard />
-        <InstallCard />
+          {PUSH_URL && (
+            <ServerGated>
+              <AiCard />
+            </ServerGated>
+          )}
+          {/* Connections: add one line per feature here; wrap server ones in <ServerGated>. */}
+        </Group>
+
+        <Group title="More" id="more">
+          {/* Feature settings: add one line per feature here, e.g. <BriefSettingsCard />. */}
+        </Group>
+
+        <Group title="Privacy and data" id="data">
+          <LockSettingsCard />
+          <DataCard />
+        </Group>
+
+        <Group title="About" id="about">
+          <InstallCard />
+          <AboutCard />
+        </Group>
       </div>
     </div>
   )
 }
 
-/** Half of a palette preview: background, a card, and an accent dot. */
-function Swatch({ colors: [bg, card, accent] }: { colors: [string, string, string] }) {
+/** A heading and its cards; nothing at all when it has no cards. */
+function Group({ title, id, children }: { title: string; id: string; children?: ReactNode }) {
+  if (Children.toArray(children).length === 0) return null
   return (
-    <span className="flex flex-1 items-center justify-center" style={{ background: bg }}>
-      <span className="flex h-7 w-9 items-center justify-center rounded-md shadow-sm" style={{ background: card }}>
-        <span className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />
-      </span>
-    </span>
+    <section id={`settings-${id}`} className="scroll-mt-4" aria-label={title}>
+      <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{title}</h2>
+      <div className="flex flex-col gap-4">{children}</div>
+    </section>
   )
 }
 
@@ -178,9 +186,20 @@ function SyncCard() {
       {!signedIn ? (
         <div className="space-y-3">
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Sign in with your email to keep everything in Hub the same on your iPhone and laptop. Everything still works offline and syncs when you’re back online.
+            Sign in with your email to keep Hub the same on all your devices. Everything still works offline and syncs when you’re back online.
           </p>
-          <Button variant="primary" size="sm" disabled={busy} onClick={() => run(() => db.cloud.login())}>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              platform.haptic()
+              void run(async () => {
+                await db.cloud.login()
+                resetServerAccess()
+              })
+            }}
+          >
             <Cloud size={14} /> Sign in to sync
           </Button>
         </div>
@@ -204,9 +223,7 @@ function SyncCard() {
               Trial account{typeof lic.evalDaysLeft === 'number' ? `: ${lic.evalDaysLeft} days left` : ''}. It needs to be switched to a free production seat before then.
             </p>
           )}
-          {lic && lic.status !== 'ok' && (
-            <p className="text-xs text-rose-600 dark:text-rose-400">Sync is paused: the account’s licence is {lic.status}.</p>
-          )}
+          {lic && lic.status !== 'ok' && <p className="text-xs text-rose-600 dark:text-rose-400">Sync is paused: the account’s licence is {lic.status}.</p>}
           <Button
             size="sm"
             variant="ghost"
@@ -222,14 +239,14 @@ function SyncCard() {
         </div>
       )}
       {msg && <p className="mt-2 text-sm text-accent-700 dark:text-accent-400">{msg}</p>}
-      <p className="mt-3 text-xs text-slate-400">Prayer location, app lock and theme stay separate on each device.</p>
+      <p className="mt-3 text-xs text-slate-400">This device’s location, app lock and theme stay separate on each device.</p>
     </Card>
   )
 }
 
 /**
  * Dexie Cloud's sign-out empties every table on the device, the per-device kv too. Put the
- * device's own settings back (app lock, prayer location, hub layout, and its reminder
+ * device's own settings back (app lock, location, hub layout, and its reminder
  * registration: without it signing in again registers a second device and every reminder
  * arrives twice), then stop this device's reminders, as a signed-out device can't keep them
  * current. Account things (secret links, Whoop data) stay cleared.
@@ -242,13 +259,14 @@ async function signOut() {
     await db.cloud.logout()
   } finally {
     await db.kv.bulkPut(kept)
+    resetServerAccess()
   }
   if (PUSH_CONFIGURED && (await getSetting<PushState>('push', DEFAULT_PUSH)).on) await turnOff().catch(() => {})
 }
 
 /* ---------- Reminders ---------- */
 
-function RemindersCard() {
+function RemindersCard({ prayers }: { prayers: boolean }) {
   const user = useObservable(db.cloud.currentUser)
   const [st] = useSetting<PushState>('push', DEFAULT_PUSH)
   const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
@@ -256,21 +274,21 @@ function RemindersCard() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null)
   const [devices, setDevices] = useState<DeviceInfo[]>([])
-  const support = pushSupport()
-  const blocked = support === 'ok' && Notification.permission === 'denied'
+  const support = platform.notifications.state()
   const signedIn = !!user?.isLoggedIn
   const located = hasLocation(prayer)
   // Fetched ahead of the tap: subscribing has to start the moment the button is tapped.
   const [reg, setReg] = useState<ServiceWorkerRegistration | null>(null)
+  const canAsk = support === 'granted' || support === 'prompt'
 
   useEffect(() => {
-    if (support !== 'ok') return
+    if (!canAsk) return
     let live = true
     void navigator.serviceWorker.ready.then((r) => live && setReg(r))
     return () => {
       live = false
     }
-  }, [support])
+  }, [canAsk])
 
   useEffect(() => {
     if (!signedIn || !online || !st.deviceId) return
@@ -285,11 +303,18 @@ function RemindersCard() {
 
   // Called straight from the tap, so the iPhone shows its "Allow notifications" prompt.
   function run(fn: () => Promise<void>, done: string) {
+    platform.haptic()
     setBusy(true)
     setMsg(null)
     fn()
-      .then(() => setMsg({ text: done }))
-      .catch((e: unknown) => setMsg({ text: e instanceof Error ? e.message : 'Something went wrong.', error: true }))
+      .then(() => {
+        platform.haptic('success')
+        setMsg({ text: done })
+      })
+      .catch((e: unknown) => {
+        noteServerError(e)
+        setMsg({ text: serverErrorMessage(e), error: true })
+      })
       .finally(() => setBusy(false))
   }
 
@@ -300,16 +325,16 @@ function RemindersCard() {
     <Card title="Reminders" icon={<Bell size={16} className="text-rose-500" />}>
       <div className="space-y-3">
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          Notifications for tasks, events, exams, renewals and more, even when Hub is closed. Choose the times under Reminder times.
+          Notifications for tasks, events, renewals and more, even when Hub is closed. Choose the times under Reminder times.
         </p>
         {!signedIn
           ? note('Sign in to sync above first. Reminders use it so a task you add on one device can remind you on the other.')
           : support === 'install'
-            ? note('On iPhone, reminders work in the Home Screen app: open Hub from your Home Screen and turn them on there.')
+            ? note('On iPhone and iPad, reminders work in the Home Screen app: open Hub from your Home Screen and turn them on there.')
             : support === 'unsupported'
-              ? note('This browser can’t show notifications. Use the installed app on your iPhone or Mac.')
-              : blocked
-                ? note('Notifications are blocked for Hub. On iPhone: Settings → Notifications → Hub. On Mac: System Settings → Notifications.')
+              ? note('This browser can’t show notifications. Use Hub installed on your phone or computer.')
+              : support === 'denied'
+                ? note('Notifications are blocked for Hub. On iPhone: Settings → Notifications → Hub. On a Mac: System Settings → Notifications. In a browser: the site settings next to the address.')
                 : !st.on
                   ? (
                     <Button variant="primary" size="sm" disabled={busy || !online} onClick={() => run(() => turnOn(reg), 'Reminders are on. A test notification is on its way.')}>
@@ -323,18 +348,20 @@ function RemindersCard() {
                         desc={`Notifications come to this ${deviceName()}.`}
                         control={<Toggle label="Reminders on this device" checked disabled={busy || !online} onChange={(on) => !on && run(turnOff, 'Reminders are off on this device.')} />}
                       />
-                      <Row
-                        title="Prayer times"
-                        desc={located ? `A reminder at each prayer${prayer.place ? ` in ${prayer.place}` : ''}.` : 'Set your location under Prayer times first.'}
-                        control={
-                          <Toggle
-                            label="Prayer time reminders"
-                            checked={st.prayers && located}
-                            disabled={busy || !online || !located}
-                            onChange={(on) => run(() => setPrayerReminders(on), on ? 'Prayer reminders are on.' : 'Prayer reminders are off.')}
-                          />
-                        }
-                      />
+                      {prayers && (
+                        <Row
+                          title="Prayer times"
+                          desc={located ? `A reminder at each prayer${prayer.place ? ` in ${prayer.place}` : ''}.` : 'Set this device’s location under Location first.'}
+                          control={
+                            <Toggle
+                              label="Prayer time reminders"
+                              checked={st.prayers && located}
+                              disabled={busy || !online || !located}
+                              onChange={(on) => run(() => setPrayerReminders(on), on ? 'Prayer reminders are on.' : 'Prayer reminders are off.')}
+                            />
+                          }
+                        />
+                      )}
                       <Button size="sm" disabled={busy || !online} onClick={() => run(sendTest, 'Test sent. It should arrive in a few seconds.')}>
                         Send a test
                       </Button>
@@ -353,130 +380,6 @@ function RemindersCard() {
   )
 }
 
-/* ---------- Prayer ---------- */
-
-function PrayerSettingsCard() {
-  const [s, setS] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
-  const times = prayerTimesFor(s, new Date())
-
-  function locate() {
-    if (!navigator.geolocation) {
-      setErr('Location isn’t available here. Enter coordinates instead.')
-      return
-    }
-    setBusy(true)
-    setErr('')
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setBusy(false)
-        void setS({
-          lat: Math.round(pos.coords.latitude * 1e4) / 1e4,
-          lng: Math.round(pos.coords.longitude * 1e4) / 1e4,
-          place: s.place || 'My location',
-        })
-      },
-      (e) => {
-        setBusy(false)
-        setErr(e.code === 1 ? 'Location permission was denied. You can enter coordinates instead.' : 'Couldn’t get your location.')
-      },
-      { enableHighAccuracy: false, timeout: 15_000 },
-    )
-  }
-
-  return (
-    <Card title="Prayer times" icon={<Moon size={16} className="text-violet-500" />}>
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="sm" onClick={locate} disabled={busy}>
-            <LocateFixed size={14} /> {busy ? 'Finding you…' : 'Use my location'}
-          </Button>
-          <span className="text-xs text-slate-400">Only used on this device to calculate times.</span>
-        </div>
-        {err && <p className="text-sm text-rose-600">{err}</p>}
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Latitude">
-            <NumberInput value={s.lat} onChange={(lat) => setS({ lat })} placeholder="e.g. 24.7136" />
-          </Field>
-          <Field label="Longitude">
-            <NumberInput value={s.lng} onChange={(lng) => setS({ lng })} placeholder="e.g. 46.6753" />
-          </Field>
-        </div>
-        {typeof s.lat === 'number' && typeof s.lng === 'number' && !hasLocation(s) && (
-          <p className="text-sm text-rose-600">Check the location: latitude is −90 to 90 and longitude −180 to 180.</p>
-        )}
-        <Field label="Place name (shown on the hub)">
-          <TextInput value={s.place ?? ''} onSave={(place) => setS({ place })} placeholder="e.g. Riyadh" />
-        </Field>
-        <Field label="Calculation method">
-          <select className="field" value={s.method} onChange={(e) => setS({ method: e.target.value as MethodKey })}>
-            {METHODS.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Asr time">
-          <Segmented
-            value={s.madhab}
-            onChange={(madhab) => setS({ madhab })}
-            options={[
-              { value: 'shafi', label: 'Standard' },
-              { value: 'hanafi', label: 'Hanafi' },
-            ]}
-          />
-        </Field>
-        {times && (
-          <div className="grid grid-cols-3 gap-1.5 text-center text-xs sm:grid-cols-6">
-            {times.map((p) => (
-              <div key={p.key} className="rounded-lg bg-slate-50 py-1.5 dark:bg-slate-800/60">
-                <div className="text-slate-500 dark:text-slate-400">{p.name}</div>
-                <div className="font-semibold tabular-nums">{formatClock(p.time)}</div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </Card>
-  )
-}
-
-function NumberInput({ value, onChange, placeholder }: { value?: number; onChange: (v: number | undefined) => void; placeholder?: string }) {
-  const [text, setText] = useState(value?.toString() ?? '')
-  useEffect(() => setText(value?.toString() ?? ''), [value])
-  return (
-    <input
-      className="field"
-      inputMode="decimal"
-      value={text}
-      placeholder={placeholder}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        const n = parseFloat(text)
-        onChange(Number.isFinite(n) ? n : undefined)
-      }}
-    />
-  )
-}
-
-/** Keeps typing local and saves when you leave the box. */
-function TextInput({ value, onSave, placeholder }: { value: string; onSave: (v: string) => void; placeholder?: string }) {
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
-  return (
-    <input
-      className="field"
-      value={text}
-      placeholder={placeholder}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => text !== value && onSave(text.trim())}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-    />
-  )
-}
-
 /* ---------- Lock ---------- */
 
 function LockSettingsCard() {
@@ -485,6 +388,8 @@ function LockSettingsCard() {
   const [bioOk, setBioOk] = useState(false)
   const [msg, setMsg] = useState('')
   const secure = canUseCrypto()
+  const bio = biometricName(platform.device)
+  const Bio = bio.charAt(0).toUpperCase() + bio.slice(1)
 
   useEffect(() => {
     void biometricsAvailable().then(setBioOk)
@@ -495,9 +400,10 @@ function LockSettingsCard() {
     try {
       const credentialId = await registerBiometric()
       await setCfg({ credentialId })
-      setMsg('Face ID / Touch ID is on.')
+      platform.haptic('success')
+      setMsg(`${Bio} is on.`)
     } catch (e) {
-      setMsg(e instanceof Error && e.name === 'NotAllowedError' ? 'Setup was cancelled.' : 'Couldn’t set up Face ID / Touch ID on this device.')
+      setMsg(e instanceof Error && e.name === 'NotAllowedError' ? 'Setup was cancelled.' : `Couldn’t set up ${bio} on this device.`)
     }
   }
 
@@ -509,12 +415,13 @@ function LockSettingsCard() {
         <div className="space-y-4">
           <Row
             title="Lock Hub"
-            desc="Ask for Face ID, Touch ID or your PIN when opening the app."
+            desc={`Ask for ${bio} or your PIN when opening the app.`}
             control={
               <Toggle
                 label="Lock Hub"
                 checked={cfg.enabled}
                 onChange={(on) => {
+                  platform.haptic()
                   if (on) setPinSheet(true)
                   else if (confirm('Turn off the app lock?')) void setCfg({ ...DEFAULT_LOCK, pinHash: undefined, salt: undefined, pinLength: undefined, credentialId: undefined })
                 }}
@@ -524,11 +431,11 @@ function LockSettingsCard() {
           {cfg.enabled && (
             <>
               <Row
-                title="Face ID / Touch ID"
+                title={Bio}
                 desc={bioOk ? 'Unlock with your face or fingerprint. Your PIN still works as a backup.' : 'Not available in this browser or device.'}
                 control={
                   <Toggle
-                    label="Face ID / Touch ID"
+                    label={Bio}
                     disabled={!bioOk}
                     checked={!!cfg.credentialId}
                     onChange={(on) => (on ? void enableBiometric() : void setCfg({ credentialId: undefined }))}
@@ -539,11 +446,7 @@ function LockSettingsCard() {
                 title="Lock after"
                 desc="Time in the background before it locks again."
                 control={
-                  <select
-                    className="field w-auto py-1.5"
-                    value={cfg.autoLockMinutes}
-                    onChange={(e) => setCfg({ autoLockMinutes: Number(e.target.value) })}
-                  >
+                  <select className="field w-auto py-1.5" value={cfg.autoLockMinutes} onChange={(e) => setCfg({ autoLockMinutes: Number(e.target.value) })}>
                     <option value={0}>Right away</option>
                     <option value={1}>1 minute</option>
                     <option value={5}>5 minutes</option>
@@ -571,8 +474,9 @@ function LockSettingsCard() {
             const salt = newSalt()
             const pinHash = await hashPin(pin, salt)
             await setCfg({ enabled: true, salt, pinHash, pinLength: pin.length })
+            platform.haptic('success')
             setPinSheet(false)
-            if (!cfg.enabled && bioOk && !cfg.credentialId) setMsg('PIN set. Turn on Face ID / Touch ID below for faster unlocking.')
+            if (!cfg.enabled && bioOk && !cfg.credentialId) setMsg(`PIN set. Turn on ${bio} below for faster unlocking.`)
           }}
         />
       )}
@@ -602,7 +506,7 @@ function PinSheet({ onClose, onSave }: { onClose: () => void; onSave: (pin: stri
       }
     >
       <div className="space-y-4">
-        <p className="text-sm text-slate-500 dark:text-slate-400">4 to 6 digits. You’ll use it if Face ID / Touch ID doesn’t work.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">4 to 6 digits. You’ll use it if {biometricName(platform.device)} doesn’t work.</p>
         <Field label="PIN">
           <input
             className="field tracking-[0.5em]"
@@ -640,13 +544,14 @@ function DataCard() {
   const [msg, setMsg] = useState('')
 
   useEffect(() => {
-    void navigator.storage?.persisted?.().then(setPersisted)
-    void navigator.storage?.estimate?.().then((e) => {
-      if (e.usage !== undefined) setUsage(`${(e.usage / 1024 / 1024).toFixed(1)} MB used`)
+    void platform.storage.persisted().then(setPersisted)
+    void platform.storage.usage().then((bytes) => {
+      if (bytes !== null) setUsage(`${(bytes / 1024 / 1024).toFixed(1)} MB used`)
     })
   }, [])
 
   async function download() {
+    platform.haptic()
     const data = await exportBackup()
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
@@ -659,14 +564,15 @@ function DataCard() {
   async function restore(file: File) {
     try {
       await importBackup(JSON.parse(await file.text()))
+      platform.haptic('success')
       setMsg('Backup restored.')
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Couldn’t read that file.')
+      setMsg(e instanceof SyntaxError ? 'That file isn’t a Hub backup.' : e instanceof Error ? e.message : 'Couldn’t read that file.')
     }
   }
 
   return (
-    <Card title="Data & offline" icon={<HardDrive size={16} className="text-sky-500" />}>
+    <Card title="Data and offline" icon={<HardDrive size={16} className="text-sky-500" />}>
       <div className="space-y-4">
         <p className="text-sm text-slate-500 dark:text-slate-400">
           Everything is saved on this device, so Hub opens and works with no internet.
@@ -674,12 +580,20 @@ function DataCard() {
         </p>
         <Row
           title="Keep data safe from clean-up"
-          desc={persisted ? 'On: the browser won’t clear Hub’s data when space runs low.' : 'Ask the browser not to clear Hub’s data when space runs low.'}
+          desc={persisted ? 'On: the device won’t clear Hub’s data when space runs low.' : 'Ask the device not to clear Hub’s data when space runs low.'}
           control={
             persisted ? (
               <span className="text-sm font-medium text-accent-700 dark:text-accent-400">On</span>
             ) : (
-              <Button size="sm" onClick={async () => setPersisted(await requestPersistentStorage())}>
+              <Button
+                size="sm"
+                onClick={async () => {
+                  platform.haptic()
+                  const ok = await platform.storage.persist()
+                  setPersisted(ok)
+                  if (!ok) setMsg('The browser said no for now. Installing Hub (see Install below) usually lets it keep data safe.')
+                }}
+              >
                 Turn on
               </Button>
             )
@@ -710,6 +624,7 @@ function DataCard() {
               const synced = SYNC_URL && db.cloud.currentUser.value.isLoggedIn
               const where = synced ? 'on ALL your synced devices' : 'on this device'
               if (confirm(`Erase everything in Hub ${where} (tasks, calendar, ideas, school, money, health, life, faith and settings)? This can’t be undone. Export a backup first if you want to keep them.`)) {
+                platform.haptic('warning')
                 await eraseEverything()
                 setMsg('Everything was erased.')
               }
@@ -724,22 +639,48 @@ function DataCard() {
   )
 }
 
+/* ---------- Install ---------- */
+
+const INSTALL_STEPS: Record<string, { device: string; how: ReactNode }> = {
+  ios: {
+    device: 'iPhone and iPad',
+    how: (
+      <>
+        open Hub in Safari, tap <Share size={13} className="inline" /> Share, then <b>Add to Home Screen</b>.
+      </>
+    ),
+  },
+  'mac-safari': { device: 'Mac (Safari)', how: <>choose <b>File → Add to Dock</b>.</> },
+  'desktop-chromium': { device: 'Computer (Chrome or Edge)', how: <>click the install icon at the right of the address bar, or the menu → <b>Install Hub</b>.</> },
+  android: { device: 'Android', how: <>open the browser menu (⋮) → <b>Install app</b> or <b>Add to Home screen</b>.</> },
+}
+
 function InstallCard() {
-  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone
+  const help = platform.installHelp()
+  const here = INSTALL_STEPS[help]
   return (
     <Card title="Install on your devices" icon={<Download size={16} className="text-slate-500" />}>
-      {standalone ? (
+      {platform.installed() ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">You’re using the installed app. 🎉</p>
+      ) : here ? (
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          <b>On this {here.device}:</b> {here.how}
+        </p>
       ) : (
-        <ul className="space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
-          <li>
-            <b>iPhone:</b> open Hub in Safari, tap <Share size={13} className="inline" /> Share, then <b>Add to Home Screen</b>.
-          </li>
-          <li>
-            <b>Mac:</b> in Safari choose <b>File → Add to Dock</b>, or in Chrome click the install icon in the address bar.
-          </li>
-        </ul>
+        <p className="text-sm text-slate-600 dark:text-slate-300">This browser can’t install apps. Open Hub in Safari, Chrome or Edge to install it.</p>
       )}
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer text-xs font-medium text-slate-500 dark:text-slate-400">Other devices</summary>
+        <ul className="mt-2 space-y-1.5 text-slate-600 dark:text-slate-300">
+          {Object.entries(INSTALL_STEPS)
+            .filter(([k]) => k !== help)
+            .map(([k, s]) => (
+              <li key={k}>
+                <b>{s.device}:</b> {s.how}
+              </li>
+            ))}
+        </ul>
+      </details>
       <p className="mt-3 text-xs text-slate-400">Hub v{__APP_VERSION__} · works offline</p>
     </Card>
   )

@@ -9,8 +9,12 @@ import { formatClock } from '../../lib/dates'
 import { DEFAULT_FEEDS, type Feed, type FeedPrefs } from '../../lib/feeds'
 import { useOnline, useSetting, type Go } from '../../lib/hooks'
 import { DEFAULT_REMINDER_PREFS, usePref, type ReminderPrefs } from '../../lib/prefs'
+import { useProfile } from '../../lib/profile'
 import { PUSH_CONFIGURED, PUSH_URL } from '../../lib/push'
 import { useWhoop } from '../../lib/whoop'
+import { platform } from '../../platform'
+import { noteServerError, serverErrorMessage } from '../profile/serverAccess'
+import { COPY_LINK_HELP, EXAMPLE_LINK, MUSIC_SERVICES, SERVICE_NAME, cleanPlaylistUrl, detectMusicService, type MusicService } from './music'
 import { DEFAULT_MUSIC, type MusicPrefs } from './tiles'
 
 /* Settings for the connected bits: reminder times, Siri, calendar links, music, Whoop, hub tiles. */
@@ -35,7 +39,11 @@ function Note({ children, error }: { children: ReactNode; error?: boolean }) {
   return <p className={cx('text-sm', error ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400')}>{children}</p>
 }
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
+/** A failed server call's message: the calm one when this account can't use the server yet. */
+const errText = (e: unknown) => {
+  noteServerError(e)
+  return serverErrorMessage(e)
+}
 
 /* ---------- Reminder times ---------- */
 
@@ -112,11 +120,13 @@ export function SiriCard() {
   const [copied, setCopied] = useState(false)
 
   async function make() {
+    platform.haptic()
     setBusy(true)
     setErr('')
     try {
       const url = await createCaptureLink()
       await setSaved({ url })
+      platform.haptic('success')
     } catch (e) {
       setErr(errText(e))
     } finally {
@@ -136,7 +146,11 @@ export function SiriCard() {
   }
   async function copy() {
     if (!saved.url) return
-    await navigator.clipboard.writeText(saved.url)
+    if (!(await platform.copy(saved.url))) {
+      setErr('Couldn’t copy the link. Press and hold to copy it instead.')
+      return
+    }
+    platform.haptic('success')
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -214,7 +228,7 @@ export function CalendarLinksCard() {
   return (
     <Card title="Calendar links" icon={<CalendarPlus size={16} className="text-sky-500" />}>
       <div className="space-y-3">
-        <Note>Moodle deadlines become tasks; Outlook, Google or school calendars show in your calendar. Hub checks them every 30 minutes.</Note>
+        <Note>Deadlines from Moodle (and other school sites that use it) become tasks; Outlook, Google, iCloud or school calendars show in your calendar. Hub checks them every 30 minutes.</Note>
         {prefs.list.length > 0 && (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {prefs.list.map((f) => (
@@ -250,6 +264,9 @@ export function CalendarLinksCard() {
             </li>
             <li>
               <b>Google:</b> Calendar settings → your calendar → <i>Secret address in iCal format</i>.
+            </li>
+            <li>
+              <b>iCloud:</b> Calendar app → right-click (or tap ⓘ by) the calendar → <i>Public Calendar</i> → copy the link.
             </li>
           </ul>
         </details>
@@ -297,42 +314,85 @@ function FeedRow({ feed, busy, onSync, onRemove }: { feed: Feed; busy: boolean; 
 
 export function MusicCard() {
   const [music, setMusic] = usePref<MusicPrefs>('music', DEFAULT_MUSIC)
+  const [profile] = useProfile()
   const [name, setName] = useState('')
   const [url, setUrl] = useState('')
-  const valid = /^https:\/\/(music\.youtube\.com|www\.youtube\.com|youtube\.com|youtu\.be|open\.spotify\.com|music\.apple\.com)\//.test(url.trim())
+  const [helpFor, setHelpFor] = useState<MusicService | null>(null)
+  const detected = detectMusicService(url)
+  const preferred: MusicService = profile.music === 'none' ? 'youtube' : profile.music
+  const help = helpFor ?? detected ?? preferred
+  const clean = cleanPlaylistUrl(url)
+
+  function add() {
+    if (!name.trim() || !clean) return
+    platform.haptic('success')
+    void setMusic({ playlists: [...music.playlists, { id: newId(), name: name.trim(), url: clean }] })
+    setName('')
+    setUrl('')
+  }
+
   return (
     <Card title="Music" icon={<Music size={16} className="text-red-500" />}>
       <div className="space-y-3">
-        <Note>One-tap playlists on the hub. In YouTube Music: open a playlist → Share → Copy link.</Note>
+        <Note>One-tap playlists on the hub. Each opens in the app it’s from: YouTube Music, Spotify or Apple Music.</Note>
+        {profile.music === 'none' && music.playlists.length > 0 && <Note>Playlist buttons are hidden. Choose a music app under What’s in Hub to show them.</Note>}
         {music.playlists.length > 0 && (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-            {music.playlists.map((p) => (
-              <li key={p.id} className="flex items-center gap-2 py-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
-                <IconButton label={`Remove ${p.name}`} onClick={() => void setMusic({ playlists: music.playlists.filter((x) => x.id !== p.id) })}>
-                  <Trash2 size={16} />
-                </IconButton>
-              </li>
-            ))}
+            {music.playlists.map((p) => {
+              const service = detectMusicService(p.url)
+              return (
+                <li key={p.id} className="flex items-center gap-2 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{p.name}</span>
+                    {service && <span className="block text-xs text-slate-500 dark:text-slate-400">{SERVICE_NAME[service]}</span>}
+                  </span>
+                  <IconButton
+                    label={`Remove ${p.name}`}
+                    onClick={() => {
+                      platform.haptic('warning')
+                      void setMusic({ playlists: music.playlists.filter((x) => x.id !== p.id) })
+                    }}
+                  >
+                    <Trash2 size={16} />
+                  </IconButton>
+                </li>
+              )
+            })}
           </ul>
         )}
         <form
           className="grid gap-2 sm:grid-cols-[1fr_2fr_auto]"
           onSubmit={(e) => {
             e.preventDefault()
-            if (!name.trim() || !valid) return
-            void setMusic({ playlists: [...music.playlists, { id: newId(), name: name.trim(), url: url.trim() }] })
-            setName('')
-            setUrl('')
+            add()
           }}
         >
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name (Gym)" aria-label="Playlist name" className={input} />
-          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://music.youtube.com/playlist?list=…" aria-label="Playlist link" className={input} />
-          <Button type="submit" variant="primary" disabled={!name.trim() || !valid}>
+          <input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder={EXAMPLE_LINK[help]}
+            aria-label="Playlist link"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            className={input}
+          />
+          <Button type="submit" variant="primary" disabled={!name.trim() || !clean}>
             <Plus size={14} /> Add
           </Button>
         </form>
-        {url.trim() && !valid && <Note error>Paste a YouTube Music (or Spotify / Apple Music) link.</Note>}
+        {url.trim() && !detected && <Note error>That isn’t a YouTube Music, Spotify or Apple Music link. Copy it from the app’s Share menu.</Note>}
+        {detected && (
+          <p className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+            <Check size={13} /> {SERVICE_NAME[detected]} link: it opens in {SERVICE_NAME[detected]}.
+          </p>
+        )}
+        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
+          <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">How to copy a playlist link</p>
+          <Segmented value={help} onChange={setHelpFor} options={MUSIC_SERVICES.map((s) => ({ value: s, label: SERVICE_NAME[s] }))} />
+          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{COPY_LINK_HELP[help]} Then paste it above.</p>
+        </div>
       </div>
     </Card>
   )
