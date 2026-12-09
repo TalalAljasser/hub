@@ -33,14 +33,17 @@
   --color-accent-950: var(--ta-950);
 }
 
+/* Grey text contrast (WCAG AA), light mode: --n-500 (secondary text) is at least 4.5:1 on
+   white cards and on the --n-50 page; --n-400 (hints, icons, placeholders) at least 3:1.
+   Dark mode puts lighter greys back further down, so both stay readable on dark cards. */
 :root,
 [data-palette='ios'] {
   --n-50: #F2F2F7;
   --n-100: #E5E5EA;
   --n-200: #D1D1D6;
   --n-300: #C7C7CC;
-  --n-400: #AEAEB2;
-  --n-500: #8E8E93;
+  --n-400: #8A8A8E;
+  --n-500: #6C6C70;
   --n-600: #636366;
   --n-700: #48484A;
   --n-800: #2C2C2E;
@@ -64,8 +67,8 @@
   --n-100: #EDE5D8;
   --n-200: #DDD2C2;
   --n-300: #C9BBA7;
-  --n-400: #A89A87;
-  --n-500: #8A7F74;
+  --n-400: #928574;
+  --n-500: #766B61;
   --n-600: #6B6158;
   --n-700: #4F4741;
   --n-800: #352F2B;
@@ -89,8 +92,8 @@
   --n-100: #E7E5DA;
   --n-200: #D2D4C8;
   --n-300: #B4BBAE;
-  --n-400: #8C988D;
-  --n-500: #5E7A6E;
+  --n-400: #7E8A7F;
+  --n-500: #557064;
   --n-600: #4A6158;
   --n-700: #374A43;
   --n-800: #22332D;
@@ -114,7 +117,7 @@
   --n-100: #F4F4F5;
   --n-200: #E4E4E7;
   --n-300: #D4D4D8;
-  --n-400: #A1A1AA;
+  --n-400: #8B8B94;
   --n-500: #71717A;
   --n-600: #52525B;
   --n-700: #3F3F46;
@@ -132,6 +135,27 @@
   --a-800: #4429A3;
   --a-900: #35207E;
   --a-950: #1E1149;
+}
+
+/* Dark mode: grey text sits on dark cards (--n-900) and pages (--n-950), so --n-400 and
+   --n-500 are lighter here, each at least 4.5:1 on both. Defined after the palettes so
+   `.dark` wins over the default palette's equally specific selector. */
+.dark,
+.dark[data-palette='ios'] {
+  --n-400: #AEAEB2;
+  --n-500: #8E8E93;
+}
+.dark[data-palette='warm'] {
+  --n-400: #A89A87;
+  --n-500: #978B7F;
+}
+.dark[data-palette='forest'] {
+  --n-400: #8C988D;
+  --n-500: #7A978A;
+}
+.dark[data-palette='bold'] {
+  --n-400: #A1A1AA;
+  --n-500: #8A8A93;
 }
 
 /* Colours through the day (Settings → Feel): the hub sets data-tod, --tod-shift (degrees,
@@ -240,6 +264,17 @@
 
 @utility card {
   @apply rounded-2xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/[0.03] dark:border-slate-800/60 dark:bg-slate-900 dark:shadow-none;
+}
+
+/* A touch area of at least 44 × 44px (Apple's minimum) around a control that is drawn
+   smaller, without changing how it looks. Sides already longer than 44px stay as they are.
+   The control needs a position (`relative` or similar) for the area to sit around it. */
+@utility tap-target {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc(50% - 22px));
+  }
 }
 
 /* ---------- Motion ----------
@@ -431,6 +466,22 @@
   background-image: linear-gradient(90deg, var(--n-800) 30%, var(--n-700) 50%, var(--n-800) 70%);
   opacity: 0.6;
 }
+/* A settings card opened from a link (?focus=…): an outline that fades once it has scrolled into view.
+   Only its colour changes, so it stays on with reduced motion too. */
+@keyframes spot-fade {
+  from {
+    outline-color: var(--ta-500);
+  }
+  to {
+    outline-color: transparent;
+  }
+}
+.spot-flash {
+  border-radius: 1rem;
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+  animation: spot-fade 2s ease-in 0.9s both;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .animate-panel,
@@ -451,5 +502,10 @@
   }
   .hub-wash {
     transition: none;
+  }
+  /* Jump instead of gliding. Scrolls started from code are made instant by
+     instantScrollWhenReduced() in components/ui.tsx, as CSS can't reach those. */
+  * {
+    scroll-behavior: auto !important;
   }
 }

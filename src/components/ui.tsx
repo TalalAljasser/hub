@@ -1,11 +1,19 @@
 import { Check, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { COLORS, type ColorName, type Priority } from '../types'
 import { DOT } from '../lib/colors'
 import { haptic } from '../lib/haptics'
 
 export function cx(...c: (string | false | 0 | null | undefined)[]): string {
   return c.filter(Boolean).join(' ')
+}
+
+/**
+ * `relative` plus a touch area of at least 44 × 44px (`tap-target` in index.css) for a
+ * control drawn smaller. A caller that positions the control itself keeps its position.
+ */
+function tapArea(className?: string): string {
+  return /(^|\s)(absolute|fixed|sticky)(\s|$)/.test(className ?? '') ? 'tap-target' : 'relative tap-target'
 }
 
 type BtnVariant = 'primary' | 'ghost' | 'subtle' | 'danger'
@@ -30,6 +38,7 @@ export function Button({
       {...props}
       className={cx(
         'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition duration-150 select-none active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100',
+        tapArea(className),
         size === 'sm' ? 'px-2.5 py-1.5 text-xs' : 'px-3.5 py-2 text-sm',
         VARIANTS[variant],
         className,
@@ -51,6 +60,7 @@ export function IconButton({
       {...props}
       className={cx(
         'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition duration-150 select-none hover:bg-slate-100 hover:text-slate-800 active:scale-90 disabled:active:scale-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+        tapArea(className),
         className,
       )}
     />
@@ -97,6 +107,111 @@ export function PageHeader({ subtitle, action }: { title?: string; subtitle?: Re
   )
 }
 
+/* ---------- Focus in sheets and panels ---------- */
+
+/** What Tab can land on. */
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  'summary',
+  'iframe',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[tabindex]',
+].join(',')
+
+function tabbable(box: HTMLElement): HTMLElement[] {
+  return Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0 && !el.closest('[inert]'))
+}
+
+/** Open sheets and panels, newest last. Only the newest keeps Tab inside itself. */
+const openDialogs: HTMLElement[] = []
+/** How many open sheets or panels made each element inert. Anything made inert elsewhere is left alone. */
+const inertCount = new WeakMap<Element, number>()
+const NEVER_INERT = new Set(['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE', 'NOSCRIPT'])
+
+/**
+ * Makes everything in the app around `dialog` inert, so taps, Tab and screen readers
+ * can't reach what's behind it. Toasts (live regions) stay usable for their Undo, and
+ * nothing outside the app's root is touched (a library's sign-in window keeps working).
+ * Returns the undo.
+ */
+function inertAround(dialog: HTMLElement): () => void {
+  const root = dialog.closest('#root') ?? document.body
+  const changed: HTMLElement[] = []
+  for (let node: HTMLElement = dialog; node !== root && node.parentElement; node = node.parentElement) {
+    for (const el of Array.from(node.parentElement.children)) {
+      if (el === node || !(el instanceof HTMLElement) || NEVER_INERT.has(el.tagName) || el.hasAttribute('aria-live')) continue
+      const n = inertCount.get(el)
+      if (n === undefined && el.inert) continue
+      inertCount.set(el, (n ?? 0) + 1)
+      el.inert = true
+      changed.push(el)
+    }
+  }
+  return () => {
+    for (const el of changed) {
+      const n = (inertCount.get(el) ?? 1) - 1
+      if (n > 0) {
+        inertCount.set(el, n)
+      } else {
+        inertCount.delete(el)
+        el.inert = false
+      }
+    }
+  }
+}
+
+/**
+ * For a sheet or panel while `open`: moves focus into it (unless something inside already
+ * has it, like an autoFocus field), keeps Tab inside it, makes the rest of the app inert,
+ * and when it closes puts focus back where it was. `ref` is the dialog's outer element,
+ * which needs tabIndex={-1} so it can take focus itself.
+ */
+export function useModal(ref: RefObject<HTMLElement | null>, open: boolean) {
+  useEffect(() => {
+    const box = ref.current
+    if (!open || !box) return
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    openDialogs.push(box)
+    const undoInert = inertAround(box)
+    if (!box.contains(document.activeElement)) box.focus({ preventScroll: true })
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || openDialogs[openDialogs.length - 1] !== box) return
+      const active = document.activeElement
+      // Focus is in something drawn on top that isn't ours (a library's sign-in window): leave it be.
+      if (active && active !== document.body && !box.contains(active)) return
+      const items = tabbable(box)
+      if (items.length === 0) {
+        e.preventDefault()
+        box.focus()
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      const outside = !active || !box.contains(active) || active === box
+      if (e.shiftKey && (outside || active === first)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && (outside || active === last)) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      const i = openDialogs.lastIndexOf(box)
+      if (i >= 0) openDialogs.splice(i, 1)
+      undoInert()
+      if (opener && opener !== document.body && opener.isConnected && !opener.closest('[inert]')) opener.focus({ preventScroll: true })
+    }
+  }, [ref, open])
+}
+
 /** When an open sheet last went away without closing (swapped for another). */
 let sheetSwappedAt = -Infinity
 
@@ -120,6 +235,8 @@ export function Sheet({
   const shown = open ? { title, children, footer } : last.current
   const [drag, setDrag] = useState(0)
   const dragStart = useRef<{ y: number; id: number } | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useModal(box, open)
   // One open sheet swapped for another (a list for its editor) shouldn't replay the
   // entrance. Layout effects, so the old one's cleanup runs before the new one checks,
   // and the class comes off before anything is painted.
@@ -151,7 +268,9 @@ export function Sheet({
   if (!mounted) return null
   return (
     <div
-      className={cx('fixed inset-0 z-50 flex items-end justify-center md:items-center', closing && 'pointer-events-none')}
+      ref={box}
+      tabIndex={-1}
+      className={cx('fixed inset-0 z-50 flex items-end justify-center outline-none md:items-center', closing && 'pointer-events-none')}
       role="dialog"
       aria-modal="true"
       aria-label={shown.title}
@@ -216,6 +335,28 @@ export function reducedMotion(): boolean {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+type ScrollCall = (this: unknown, ...args: unknown[]) => void
+let scrollCalmed = false
+
+/**
+ * Smooth scrolls started from code (scrollIntoView, scrollTo, scrollBy with
+ * behavior: 'smooth') jump instead for people who asked for less motion. CSS can't reach
+ * those calls, so App runs this once at start and every caller gets it, unchanged.
+ */
+export function instantScrollWhenReduced() {
+  if (scrollCalmed || typeof window === 'undefined' || typeof Element === 'undefined') return
+  scrollCalmed = true
+  const calm = (call: ScrollCall): ScrollCall =>
+    function (this: unknown, ...args: unknown[]) {
+      const [options] = args
+      if (options && typeof options === 'object' && (options as ScrollOptions).behavior === 'smooth' && reducedMotion()) args[0] = { ...options, behavior: 'auto' }
+      call.apply(this, args)
+    }
+  for (const target of [Element.prototype, window] as unknown as Record<string, ScrollCall>[]) {
+    for (const name of ['scrollIntoView', 'scrollTo', 'scrollBy']) if (typeof target[name] === 'function') target[name] = calm(target[name])
+  }
+}
+
 /**
  * Keeps something on screen for `ms` after it closes so it can animate out.
  * `closing` is true during that time.
@@ -275,7 +416,7 @@ export function Toggle({
         onChange(!checked)
       }}
       className={cx(
-        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition duration-200 disabled:opacity-50',
+        'tap-target relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition duration-200 disabled:opacity-50',
         checked ? 'bg-accent-600' : 'bg-slate-300 dark:bg-slate-700',
       )}
     >
@@ -310,7 +451,7 @@ export function Segmented<T extends string>({
             onChange(o.value)
           }}
           className={cx(
-            'rounded-md px-3 py-1 text-sm font-medium transition duration-150 select-none active:scale-95',
+            'tap-target relative rounded-md px-3 py-1 text-sm font-medium transition duration-150 select-none active:scale-95',
             value === o.value
               ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
               : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100',

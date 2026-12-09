@@ -87,13 +87,22 @@ const SHORTCUTS: { words: string; title: string; route: Route; params?: Record<s
   { words: 'renewals passport id licence license insurance car service expiry', title: 'Renewals', route: 'life', params: { tab: 'renewals' } },
   { words: 'vault secret private encrypted documents', title: 'Vault', route: 'life', params: { tab: 'vault' } },
   { words: 'insights patterns trends', title: 'Insights', route: 'life', params: { tab: 'insights' } },
-  { words: 'profile name faith school sections whats in hub', title: 'What’s in Hub', route: 'settings', params: { focus: 'profile' } },
+  // Settings: ?tab= opens a page, ?focus= the page holding that card (ids in pages/settingsPages.ts).
+  { words: 'profile name currency home you', title: 'Your name and currency', route: 'settings', params: { focus: 'you' } },
+  { words: 'profile faith school sections whats in hub', title: 'What’s in Hub', route: 'settings', params: { focus: 'profile' } },
   { words: 'location city place country', title: 'Location', route: 'settings', params: { focus: 'location' } },
-  { words: 'reminders notifications morning summary', title: 'Reminder settings', route: 'settings', params: { focus: 'reminders' } },
-  { words: 'siri shortcut voice capture', title: 'Siri setup', route: 'settings', params: { focus: 'connections' } },
-  { words: 'moodle outlook google calendar link ics', title: 'Calendar links', route: 'settings', params: { focus: 'connections' } },
+  { words: 'theme colours colors dark light appearance palette', title: 'Appearance', route: 'settings', params: { tab: 'appearance' } },
+  { words: 'haptics celebrations feel keyboard', title: 'Feel', route: 'settings', params: { focus: 'feel' } },
+  { words: 'edit hub tiles squares layout', title: 'Edit hub', route: 'settings', params: { focus: 'edit-hub' } },
+  { words: 'reminders notifications morning summary push', title: 'Reminder settings', route: 'settings', params: { focus: 'reminders' } },
+  { words: 'alerts notifications rain nudges trips', title: 'Notifications', route: 'settings', params: { tab: 'notifications' } },
+  { words: 'sync account sign devices', title: 'Sync & account', route: 'settings', params: { tab: 'sync' } },
+  { words: 'siri shortcut voice capture', title: 'Siri setup', route: 'settings', params: { focus: 'siri' } },
+  { words: 'moodle outlook google calendar link ics', title: 'Calendar links', route: 'settings', params: { focus: 'calendar-links' } },
   { words: 'music youtube spotify apple playlist', title: 'Music playlists', route: 'settings', params: { focus: 'music' } },
-  { words: 'theme colours colors dark light lock pin face id backup', title: 'Settings', route: 'settings' },
+  { words: 'lock pin face id touch passcode', title: 'App lock', route: 'settings', params: { focus: 'lock' } },
+  { words: 'backup export restore erase data storage', title: 'Backup and data', route: 'settings', params: { focus: 'data' } },
+  { words: 'about version feedback help problem bug support whats new', title: 'About, feedback and what’s new', route: 'settings', params: { tab: 'about' } },
 ]
 
 /** What's on for this person: sections (Faith, School) and extras (Whoop…). */

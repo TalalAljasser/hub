@@ -1,34 +1,95 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { requestPersistentStorage } from './db'
 import { ErrorBoundary, SectionCrashed } from './components/ErrorBoundary'
 import { LockScreen } from './components/LockScreen'
 import { Panel } from './components/Panel'
-import { SearchOverlay } from './components/Search'
 import { Toaster } from './components/Toast'
-import { usePresence } from './components/ui'
-import { HubSheets } from './features/hub/HubSheets'
+import { Skeleton, instantScrollWhenReduced, usePresence } from './components/ui'
+import { WhatsNew } from './features/help/WhatsNew'
 import { closeSheet, openSheet } from './features/hub/sheetStore'
 import { lockVault } from './features/life/vault'
 import { useShortcuts } from './features/hub/useShortcuts'
 import { useTimeOfDayTheme } from './features/hub/useTimeOfDay'
-import { OnboardingGate } from './features/onboarding/OnboardingGate'
 import { useEnabledSections } from './features/profile/hooks'
 import { SectionOff } from './features/profile/SectionOff'
+import type { PageProps } from './features/types'
 import { AI_CONFIGURED } from './lib/ai'
 import { useRoute, useSetting, useTheme, type Route, type RouteState } from './lib/hooks'
 import { DEFAULT_LOCK, type LockConfig } from './lib/lock'
-import { CalendarPage } from './pages/Calendar'
 import { HubPage } from './pages/Hub'
+// Ideas stays in the first download: the hub's own note box and its square use it already.
 import { IdeasPage } from './pages/Ideas'
-import { FaithPage } from './pages/Faith'
-import { HealthPage } from './pages/Health'
-import { LifePage } from './pages/Life'
-import { MailPage } from './pages/Mail'
-import { MoneyPage } from './pages/Money'
-import { SchoolPage } from './pages/School'
+import { settingsPageFor } from './pages/settingsPages'
 import { SECTION_BY_ROUTE } from './sections'
-import { SettingsPage } from './pages/Settings'
-import { TasksPage } from './pages/Tasks'
+
+// Scrolls from code jump instead of gliding for people who asked for less motion.
+instantScrollWhenReduced()
+
+/** When a lazy part last made the page reload, so it never reloads in a loop. */
+const RELOADED_KEY = 'hub-chunk-reload'
+
+/**
+ * Loads a part of Hub that isn't in the first download. If its file can't be fetched while
+ * online, Hub was most likely updated and the old file is gone: reload once into the new
+ * version. A failed load can be tried again (the section's "Try again"), because React
+ * would otherwise remember the failure until the next reload.
+ */
+function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  const make = () =>
+    lazy(() =>
+      load().then(
+        (component) => ({ default: component }),
+        (e: unknown) => {
+          Lazy = make()
+          const last = Number(sessionStorage.getItem(RELOADED_KEY) ?? 0)
+          if (navigator.onLine && Date.now() - last > 10_000) {
+            sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
+            location.reload()
+            return new Promise<never>(() => {})
+          }
+          throw e
+        },
+      ),
+    )
+  let Lazy = make()
+  return function LazyPart(props: P) {
+    return <Lazy {...props} />
+  }
+}
+
+// Every section but the hub loads the first time it's opened. The service worker keeps
+// all of them, so they open offline too (vite.config.ts, workbox globPatterns).
+const TasksPage = lazyPart<Partial<PageProps>>(() => import('./pages/Tasks').then((m) => m.TasksPage))
+const CalendarPage = lazyPart(() => import('./pages/Calendar').then((m) => m.CalendarPage))
+const MailPage = lazyPart(() => import('./pages/Mail').then((m) => m.MailPage))
+const FaithPage = lazyPart(() => import('./pages/Faith').then((m) => m.FaithPage))
+const SchoolPage = lazyPart(() => import('./pages/School').then((m) => m.SchoolPage))
+const HealthPage = lazyPart(() => import('./pages/Health').then((m) => m.HealthPage))
+const MoneyPage = lazyPart(() => import('./pages/Money').then((m) => m.MoneyPage))
+const LifePage = lazyPart(() => import('./pages/Life').then((m) => m.LifePage))
+const SettingsPage = lazyPart(() => import('./pages/Settings').then((m) => m.SettingsPage))
+// First-run setup, only ever needed once.
+const OnboardingGate = lazyPart(() => import('./features/onboarding/OnboardingGate').then((m) => m.OnboardingGate))
+// The hub's sheets (Ask Hub, plan my day…) and search are only opened after the hub is
+// on screen, so they load just after it instead of holding it up.
+const HubSheets = lazyPart(() => import('./features/hub/HubSheets').then((m) => m.HubSheets))
+const SearchOverlay = lazyPart(() => import('./components/Search').then((m) => m.SearchOverlay))
+
+/** What a section shows while its code loads (a moment, the first time only). */
+function SectionLoading() {
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col gap-4" role="status" aria-label="Loading">
+      <Skeleton className="h-9 w-2/3 rounded-lg" />
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="card flex flex-col gap-3 p-4">
+          <Skeleton className="w-1/3" />
+          <Skeleton className="w-full" />
+          <Skeleton className="w-5/6" />
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export default function App() {
   const [theme, setTheme, palette, setPalette] = useTheme()
@@ -142,26 +203,42 @@ export default function App() {
   const off = sectionLoc.route === 'prayer' || sectionLoc.route === 'school' ? sectionLoc.route : null
   if (off && !enabled.has(off)) section = <SectionOff route={off} go={go} />
 
-  const title = sectionLoc.route === 'home' ? '' : SECTION_BY_ROUTE[sectionLoc.route].title
+  // A page inside Settings (Notifications…) titles the panel and gets "‹ Settings" back to the list.
+  const settingsPage = sectionLoc.route === 'settings' ? settingsPageFor(sectionLoc.params) : null
+  const title = settingsPage ? settingsPage.title : sectionLoc.route === 'home' ? '' : SECTION_BY_ROUTE[sectionLoc.route].title
+  const tab = settingsPage ? settingsPage.id : (sectionLoc.params.get('tab') ?? '')
 
   return (
     <>
-      <div inert={open}>
+      {/* The panel makes the hub inert while it's open (useModal in components/ui.tsx). */}
+      <div>
         <HubPage go={go} lockEnabled={lock.enabled} onLock={lockNow} onSearch={() => setSearching(true)} />
       </div>
       {mounted && sectionLoc.route !== 'home' && (
-        <Panel title={title} onClose={close} closing={closing}>
-          <ErrorBoundary
-            key={`${sectionLoc.route}:${sectionLoc.params.get('tab') ?? ''}`}
-            fallback={(error, retry) => <SectionCrashed name={title} error={error} retry={retry} onClose={close} />}
-          >
-            {section}
+        <Panel title={title} onClose={close} closing={closing} back={settingsPage ? { label: 'Settings', onClick: () => go('settings') } : undefined}>
+          <ErrorBoundary key={`${sectionLoc.route}:${tab}`} fallback={(error, retry) => <SectionCrashed name={title} error={error} retry={retry} onClose={close} />}>
+            <Suspense fallback={<SectionLoading />}>{section}</Suspense>
           </ErrorBoundary>
         </Panel>
       )}
-      <HubSheets go={go} />
-      <SearchOverlay open={searching} onClose={() => setSearching(false)} go={go} />
-      <OnboardingGate theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
+      {/* Loaded just after the hub. If one can't load (offline before Hub was saved for
+          offline use), only that part is missing; the hub keeps working. */}
+      <ErrorBoundary fallback={() => null}>
+        <Suspense fallback={null}>
+          <HubSheets go={go} />
+        </Suspense>
+      </ErrorBoundary>
+      <ErrorBoundary fallback={() => null}>
+        <Suspense fallback={null}>
+          <SearchOverlay open={searching} onClose={() => setSearching(false)} go={go} />
+        </Suspense>
+      </ErrorBoundary>
+      <ErrorBoundary fallback={() => null}>
+        <Suspense fallback={null}>
+          <OnboardingGate theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
+        </Suspense>
+      </ErrorBoundary>
+      <WhatsNew />
       <Toaster />
     </>
   )

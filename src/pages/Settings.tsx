@@ -1,6 +1,6 @@
-import { Bell, Cloud, CloudOff, Download, HardDrive, Lock, Palette, RefreshCw, ScanFace, Share, Trash2, Upload } from 'lucide-react'
+import { Bell, ChevronRight, Cloud, CloudOff, Download, ExternalLink, HardDrive, Lock, Palette, RefreshCw, ScanFace, Share, Trash2, Upload } from 'lucide-react'
 import { useObservable } from 'dexie-react-hooks'
-import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup } from '../db'
 import { Button, Card, Field, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
@@ -17,10 +17,11 @@ import { AboutCard } from '../features/profile/About'
 import { useFeatures } from '../features/profile/hooks'
 import { LocationCard } from '../features/profile/LocationCard'
 import { WhatsInHubCard, YouCard } from '../features/profile/ProfileCards'
-import { ServerGated, ServerUnavailableCard } from '../features/profile/ServerNote'
+import { ServerGated, ServerNote, ServerUnavailableCard } from '../features/profile/ServerNote'
 import { noteServerError, resetServerAccess, serverErrorMessage, useServerAccess } from '../features/profile/serverAccess'
 import { ThemePicker } from '../features/profile/ThemePicker'
 import type { PaletteId } from '../lib/palette'
+import { SETTINGS_BREAKS, SETTINGS_PAGES, settingsPageFor, type SettingsPageId } from './settingsPages'
 import { DEFAULT_LOCK, biometricsAvailable, canUseCrypto, hashPin, newSalt, registerBiometric, type LockConfig } from '../lib/lock'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from '../lib/prayer'
 import {
@@ -38,127 +39,284 @@ import {
 } from '../lib/push'
 import { biometricName, platform } from '../platform'
 
-/**
- * Settings, in groups. Adding a feature's settings: put one line in the group that
- * fits (look for "add one line" below), rendering a card from the feature's own
- * folder. A card that needs the Hub server goes in Connections, wrapped in
- * <ServerGated>, so accounts that can't use the server see one calm note instead.
- */
-export function SettingsPage({
-  theme,
-  setTheme,
-  palette,
-  setPalette,
-  go,
-  params,
-}: {
+interface SettingsProps {
   theme: Theme
   setTheme: (t: Theme) => void
   palette: PaletteId
   setPalette: (p: PaletteId) => void
   go: Go
   params: URLSearchParams
-}) {
-  useFocusCard(params.get('focus'))
-  const features = useFeatures()
-  const access = useServerAccess()
-  const serverClosed = !!PUSH_URL && access === 'owner-only'
+}
 
+/**
+ * Settings: a short list of pages (You, Appearance, Notifications…), each a few cards.
+ * The pages and the links into them are in settingsPages.ts; the panel's title and its
+ * "‹ Settings" back button come from App.
+ *
+ * Adding a feature's settings: put one line on the page that fits (look for "add one
+ * line" below), rendering a card from the feature's own folder inside a <Spot id="…">
+ * (add the id to FOCUS_PAGE in settingsPages.ts so ?focus=… finds it). A card that needs
+ * the Hub server goes in Connections, wrapped in <ServerGated>, so accounts that can't
+ * use the server see one calm note instead.
+ */
+export function SettingsPage(props: SettingsProps) {
+  const page = settingsPageFor(props.params)
+  const focus = props.params.get('focus')
+  useFocusCard(focus)
   return (
-    <div className="mx-auto max-w-2xl">
-      <div className="flex flex-col gap-7">
-        <Group title="You" id="profile">
-          <YouCard />
-          <WhatsInHubCard />
-        </Group>
+    <FocusContext value={focus}>
+      <div className="mx-auto max-w-2xl">{page ? <SettingsPageBody page={page.id} {...props} /> : <SettingsIndex go={props.go} />}</div>
+    </FocusContext>
+  )
+}
 
-        <Group title="Look and feel" id="appearance">
-          <Card title="Appearance" icon={<Palette size={16} className="text-accent-500" />}>
-            <ThemePicker theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
-          </Card>
-          <HubTilesCard />
-          <FeelCard />
-          {/* Look and feel: add one line per feature here. */}
-        </Group>
+/** The list of pages. */
+function SettingsIndex({ go }: { go: Go }) {
+  // Split into the groups the list shows, with a gap between them.
+  const groups: (typeof SETTINGS_PAGES)[] = []
+  for (const p of SETTINGS_PAGES) {
+    if (groups.length === 0 || SETTINGS_BREAKS.has(p.id)) groups.push([])
+    groups[groups.length - 1].push(p)
+  }
+  return (
+    <nav aria-label="Settings" className="flex flex-col gap-5">
+      {groups.map((group) => (
+        <ul key={group[0].id} className="card divide-y divide-slate-100 overflow-hidden dark:divide-slate-800">
+          {group.map((p) => {
+            const Icon = p.icon
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    platform.haptic()
+                    go('settings', { tab: p.id })
+                  }}
+                  className="flex min-h-14 w-full items-center gap-3 px-4 py-2.5 text-start transition hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-slate-800/50 dark:active:bg-slate-800"
+                >
+                  <span className={cx('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white', p.tone)}>
+                    <Icon size={18} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-medium">{p.title}</span>
+                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{p.desc}</span>
+                  </span>
+                  <ChevronRight size={18} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ))}
+      <p className="text-center text-xs text-slate-500 dark:text-slate-400">Hub version {__APP_VERSION__}</p>
+    </nav>
+  )
+}
 
-        <Group title="Sync and server" id="sync">
-          {SYNC_URL && <SyncCard />}
-          {serverClosed && <ServerUnavailableCard />}
-        </Group>
+/** The card a ?focus= link points at, if any. */
+const FocusContext = createContext<string | null>(null)
 
-        {PUSH_CONFIGURED && !serverClosed && (
-          <Group title="Reminders" id="reminders">
-            <RemindersCard prayers={features.faith} />
-            <ReminderTimesCard go={go} />
-            {/* Reminders: add one line per feature here (e.g. a feature's own reminder switches). */}
-          </Group>
-        )}
-
-        <Group title="Location" id="location">
-          <LocationCard />
-        </Group>
-
-        <Group title="Connections" id="connections">
-          <ServerGated>
-            <EmailCard />
-          </ServerGated>
-          <ServerGated>
-            <CalendarLinksCard />
-          </ServerGated>
-          <ServerGated>
-            <SiriCard />
-          </ServerGated>
-          {features.whoop && (
-            <ServerGated>
-              <WhoopCard go={go} />
-            </ServerGated>
-          )}
-          <div id="settings-music" className="scroll-mt-4">
-            <MusicCard />
-          </div>
-          {PUSH_URL && (
-            <ServerGated>
-              <AiCard />
-            </ServerGated>
-          )}
-          {PUSH_URL && (
-            <ServerGated>
-              <GoogleCalendarCard />
-            </ServerGated>
-          )}
-          {/* Connections: add one line per feature here; wrap server ones in <ServerGated>. */}
-        </Group>
-
-        <Group title="More" id="more">
-          <SchoolHealthSettings />
-          <LifeAlertsCard />
-          {PUSH_CONFIGURED && <FaithRemindersCard go={go} />}
-          {/* Feature settings: add one line per feature here, e.g. <BriefSettingsCard />. */}
-        </Group>
-
-        <Group title="Privacy and data" id="data">
-          <LockSettingsCard />
-          <DataCard />
-        </Group>
-
-        <Group title="About" id="about">
-          <InstallCard />
-          <AboutCard />
-        </Group>
-      </div>
+/**
+ * One card, reachable with ?focus=<id>: Settings scrolls to it (useFocusCard) and
+ * outlines it for a moment. Add new ids to FOCUS_PAGE in settingsPages.ts.
+ */
+function Spot({ id, children }: { id: string; children: ReactNode }) {
+  const focus = useContext(FocusContext)
+  return (
+    <div id={`settings-${id}`} className={cx('scroll-mt-4', focus === id && 'spot-flash')}>
+      {children}
     </div>
   )
 }
 
-/** A heading and its cards; nothing at all when it has no cards. */
-function Group({ title, id, children }: { title: string; id: string; children?: ReactNode }) {
-  if (Children.toArray(children).length === 0) return null
-  return (
-    <section id={`settings-${id}`} className="scroll-mt-4" aria-label={title}>
-      <h2 className="mb-2 px-1 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{title}</h2>
-      <div className="flex flex-col gap-4">{children}</div>
-    </section>
-  )
+function Cards({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-4">{children}</div>
+}
+
+/** A short line on a page, for when its usual cards can't show. */
+function PageNote({ children }: { children: ReactNode }) {
+  return <p className="rounded-2xl bg-slate-100 px-4 py-3 text-sm text-slate-600 dark:bg-slate-800/70 dark:text-slate-300">{children}</p>
+}
+
+function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: SettingsProps & { page: SettingsPageId }) {
+  const features = useFeatures()
+  const access = useServerAccess()
+  const serverClosed = !!PUSH_URL && access === 'owner-only'
+
+  switch (page) {
+    case 'you':
+      return (
+        <Cards>
+          <Spot id="you">
+            <YouCard />
+          </Spot>
+          <Spot id="location">
+            <LocationCard />
+          </Spot>
+          <Spot id="profile">
+            <WhatsInHubCard />
+          </Spot>
+          {/* You: add one line per feature here. */}
+        </Cards>
+      )
+
+    case 'appearance':
+      return (
+        <Cards>
+          <Spot id="appearance">
+            <Card title="Theme" icon={<Palette size={16} className="text-accent-500" />}>
+              <ThemePicker theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
+            </Card>
+          </Spot>
+          <Spot id="feel">
+            <FeelCard />
+          </Spot>
+          <Spot id="edit-hub">
+            <HubTilesCard />
+          </Spot>
+          {/* Appearance: add one line per feature here. */}
+        </Cards>
+      )
+
+    case 'notifications':
+      return (
+        <Cards>
+          {PUSH_CONFIGURED && !serverClosed ? (
+            <>
+              <Spot id="reminders">
+                <RemindersCard prayers={features.faith} />
+              </Spot>
+              <Spot id="reminder-times">
+                <ReminderTimesCard go={go} />
+              </Spot>
+            </>
+          ) : (
+            <PageNote>
+              {serverClosed
+                ? 'Reminders on your phone or computer need the Hub server, which your account can’t use yet. The alerts below are saved and start working once it can.'
+                : 'This copy of Hub can’t send reminders to your devices. The alerts below are saved for when it can.'}
+            </PageNote>
+          )}
+          {PUSH_CONFIGURED && (
+            <Spot id="faith-reminders">
+              <FaithRemindersCard go={go} />
+            </Spot>
+          )}
+          <Spot id="life-alerts">
+            <LifeAlertsCard />
+          </Spot>
+          <Spot id="school-health">
+            <SchoolHealthSettings />
+          </Spot>
+          {/* Notifications: add one line per feature here (e.g. a feature's own reminder switches). */}
+        </Cards>
+      )
+
+    case 'sync':
+      return (
+        <Cards>
+          {SYNC_URL ? (
+            <Spot id="sync">
+              <SyncCard />
+            </Spot>
+          ) : (
+            <PageNote>This copy of Hub doesn’t sync. Everything is saved on this device, and Export backup under Privacy & data copies it to another.</PageNote>
+          )}
+          {serverClosed && (
+            <Spot id="server">
+              <ServerUnavailableCard />
+            </Spot>
+          )}
+          {/*
+            Delete account: another change adds <DeleteAccountCard /> from src/features/account/
+            here, as the last card on this page:
+              <Spot id="delete-account">
+                <DeleteAccountCard />
+              </Spot>
+            ('delete-account' is already in FOCUS_PAGE in settingsPages.ts, so ?focus=delete-account lands here.)
+          */}
+        </Cards>
+      )
+
+    case 'connections':
+      return (
+        <Cards>
+          <ServerNote />
+          <ServerGated>
+            <Spot id="email">
+              <EmailCard />
+            </Spot>
+          </ServerGated>
+          <ServerGated>
+            <Spot id="calendar-links">
+              <CalendarLinksCard />
+            </Spot>
+          </ServerGated>
+          <ServerGated>
+            <Spot id="siri">
+              <SiriCard />
+            </Spot>
+          </ServerGated>
+          {features.whoop && (
+            <ServerGated>
+              <Spot id="whoop">
+                <WhoopCard go={go} />
+              </Spot>
+            </ServerGated>
+          )}
+          <Spot id="music">
+            <MusicCard />
+          </Spot>
+          {PUSH_URL && (
+            <ServerGated>
+              <Spot id="ai">
+                <AiCard />
+              </Spot>
+            </ServerGated>
+          )}
+          {PUSH_URL && (
+            <ServerGated>
+              <Spot id="google-calendar">
+                <GoogleCalendarCard />
+              </Spot>
+            </ServerGated>
+          )}
+          {/* Connections: add one line per feature here; wrap server ones in <ServerGated>. */}
+        </Cards>
+      )
+
+    case 'privacy':
+      return (
+        <Cards>
+          <Spot id="lock">
+            <LockSettingsCard />
+          </Spot>
+          <Spot id="data">
+            <DataCard />
+          </Spot>
+          <a
+            className="inline-flex items-center gap-1.5 self-start px-1 text-sm font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400"
+            href={`${import.meta.env.BASE_URL}privacy.html`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Read the privacy policy <ExternalLink size={14} />
+          </a>
+        </Cards>
+      )
+
+    case 'about':
+      return (
+        <Cards>
+          <Spot id="about">
+            <AboutCard />
+          </Spot>
+          <Spot id="install">
+            <InstallCard />
+          </Spot>
+        </Cards>
+      )
+  }
 }
 
 /* ---------- Sync ---------- */
@@ -342,7 +500,7 @@ function RemindersCard({ prayers }: { prayers: boolean }) {
           Notifications for tasks, events, renewals and more, even when Hub is closed. Choose the times under Reminder times.
         </p>
         {!signedIn
-          ? note('Sign in to sync above first. Reminders use it so a task you add on one device can remind you on the other.')
+          ? note('Sign in under Sync & account first. Reminders use it so a task you add on one device can remind you on the other.')
           : support === 'install'
             ? note('On iPhone and iPad, reminders work in the Home Screen app: open Hub from your Home Screen and turn them on there.')
             : support === 'unsupported'
@@ -365,7 +523,7 @@ function RemindersCard({ prayers }: { prayers: boolean }) {
                       {prayers && (
                         <Row
                           title="Prayer times"
-                          desc={located ? `A reminder at each prayer${prayer.place ? ` in ${prayer.place}` : ''}.` : 'Set this device’s location under Location first.'}
+                          desc={located ? `A reminder at each prayer${prayer.place ? ` in ${prayer.place}` : ''}.` : 'Set this device’s location under You first.'}
                           control={
                             <Toggle
                               label="Prayer time reminders"
@@ -609,7 +767,7 @@ function DataCard() {
                   platform.haptic()
                   const ok = await platform.storage.persist()
                   setPersisted(ok)
-                  if (!ok) setMsg('The browser said no for now. Installing Hub (see Install below) usually lets it keep data safe.')
+                  if (!ok) setMsg('The browser said no for now. Installing Hub usually lets it keep data safe: see Install under About in Settings.')
                 }}
               >
                 Turn on
