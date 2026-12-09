@@ -4,6 +4,20 @@ import { Button, Card } from '../../components/ui'
 import { useOnline } from '../../lib/hooks'
 import { DEFAULT_MAIL, PROVIDERS, PROVIDER_NAME, connectMail, disconnectMail, useMailStatus, type MailPrefs, type Provider } from '../../lib/mail'
 import { usePref } from '../../lib/prefs'
+import { fetchGoogleStatus } from '../calendar/gcal'
+import { noteServerError, serverErrorMessage } from '../profile/serverAccess'
+
+/** What disconnecting says first: Gmail's sign-in also carries Google Calendar access. */
+function disconnectWords(p: Provider): string {
+  if (p === 'google') return 'Disconnect Gmail? Hub stops showing and sending its email, and Google Calendar access is removed too.'
+  return `Disconnect ${PROVIDER_NAME[p]}? Hub stops showing and sending its email.`
+}
+
+async function disconnect(p: Provider): Promise<void> {
+  await disconnectMail(p)
+  // Calendar access went with it: the Calendar settings should say so straight away.
+  if (p === 'google') await fetchGoogleStatus().catch(() => {})
+}
 
 /** Settings: connect Gmail / Outlook, the name emails are signed with, AI status. */
 export function EmailCard() {
@@ -25,7 +39,8 @@ export function EmailCard() {
     try {
       await fn()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Something went wrong.')
+      noteServerError(e)
+      setErr(serverErrorMessage(e))
     } finally {
       setBusy(null)
     }
@@ -56,7 +71,7 @@ export function EmailCard() {
                     size="sm"
                     variant="ghost"
                     disabled={!!busy || !online}
-                    onClick={() => confirm(`Disconnect ${PROVIDER_NAME[p]}? Hub stops showing and sending its email.`) && void run(p, () => disconnectMail(p))}
+                    onClick={() => confirm(disconnectWords(p)) && void run(p, () => disconnect(p))}
                   >
                     {busy === p && <Loader2 size={14} className="animate-spin" />} Disconnect
                   </Button>

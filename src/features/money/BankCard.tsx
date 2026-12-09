@@ -4,21 +4,40 @@ import { useEffect, useRef } from 'react'
 import { Button, Card, cx } from '../../components/ui'
 import { daysLeft, useBank } from '../../lib/bank'
 import { useNow } from '../../lib/hooks'
+import { ServerGated } from '../profile/ServerNote'
 
 /** What happened when you came back from the bank's page. */
 const RESULT: Record<string, { text: string; ok?: boolean }> = {
-  connected: { text: 'Revolut is linked. Getting your transactions…', ok: true },
-  denied: { text: 'Revolut wasn’t linked: you cancelled or didn’t allow access.' },
-  error: { text: 'Couldn’t finish linking Revolut. Try again.' },
+  connected: { text: 'Your bank is linked. Getting your transactions…', ok: true },
+  denied: { text: 'Your bank wasn’t linked: you cancelled or didn’t allow access.' },
+  error: { text: 'Couldn’t finish linking your bank. Try again.' },
   expired: { text: 'That took too long. Try linking again.' },
   noaccounts: { text: 'No accounts were shared. Link again and tick your accounts.' },
 }
 
-/** Enable Banking's free tier covers EU banks only, so this is Revolut's EU entity (Lithuania). */
+/**
+ * The one bank Hub can link for now: Enable Banking's free tier covers EU banks only, so
+ * this is Revolut's EU entity (Lithuania).
+ */
+const BANK = 'Revolut'
 const COUNTRY = 'LT'
 
-/** Live Revolut link (EU accounts): connect, see when it last synced, sync now, unlink. */
-export function BankCard({ result, onSeeSpending }: { result: string | null; onSeeSpending: () => void }) {
+interface Props {
+  result: string | null
+  onSeeSpending: () => void
+}
+
+/** Live Revolut link (EU accounts), when this account may use the Hub server. */
+export function BankCard(props: Props) {
+  return (
+    <ServerGated>
+      <BankLink {...props} />
+    </ServerGated>
+  )
+}
+
+/** Connect, see when it last synced, sync now, unlink. */
+function BankLink({ result, onSeeSpending }: Props) {
   const { state, available, busy, error, sync, connect, disconnect } = useBank()
   const banner = result ? RESULT[result] : undefined
   const startedSync = useRef(false)
@@ -34,7 +53,7 @@ export function BankCard({ result, onSeeSpending }: { result: string | null; onS
   if (!available) return null
 
   const left = daysLeft(state.validUntil, now)
-  const name = state.bank ?? 'Revolut'
+  const name = state.bank ?? BANK
   const linked = state.connected && !state.expired
 
   return (
@@ -109,7 +128,7 @@ export function BankCard({ result, onSeeSpending }: { result: string | null; onS
               {busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Sync now
             </Button>
             {left !== undefined && left <= 7 && (
-              <Button disabled={busy} onClick={() => void connect(state.country ?? COUNTRY)}>
+              <Button disabled={busy} onClick={() => void connect(state.country ?? COUNTRY, state.bank ?? BANK)}>
                 <Link2 size={16} /> Link again
               </Button>
             )}
@@ -126,7 +145,7 @@ export function BankCard({ result, onSeeSpending }: { result: string | null; onS
           </>
         ) : (
           <>
-            <Button variant="primary" disabled={busy || !state.configured || !navigator.onLine} onClick={() => void connect(COUNTRY)}>
+            <Button variant="primary" disabled={busy || !state.configured || !navigator.onLine} onClick={() => void connect(COUNTRY, BANK)}>
               {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} {state.expired ? 'Link again' : 'Connect Revolut'}
             </Button>
           </>

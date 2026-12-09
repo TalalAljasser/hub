@@ -1,20 +1,22 @@
-/** Currencies offered in pickers (the main currency and per-expense currency). */
-export const CURRENCIES = ['SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'EGP', 'GBP', 'EUR', 'USD'] as const
+import { currencyOptions as allCurrencies } from '../profile/countries'
 
-/** Extra ISO codes recognised when typed ("coffee 4.5 chf") or found in a statement. */
-const MORE_CODES = ['JPY', 'CHF', 'CAD', 'AUD', 'INR', 'JOD', 'CNY', 'SGD', 'MYR', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK', 'HUF', 'NZD', 'HKD', 'ZAR', 'MXN', 'BRL', 'THB', 'IDR', 'PKR', 'LKR', 'KRW', 'RON', 'BGN', 'ISK', 'ILS', 'TRY', 'MAD', 'TND', 'LBP', 'IQD', 'RUB', 'PHP', 'VND']
-
-const KNOWN = new Set<string>([...CURRENCIES, ...MORE_CODES])
+/**
+ * ISO codes recognised when typed ("coffee 4.5 chf") or found in a statement. A short
+ * list on purpose: with every code, words like "all" or "cup" would read as currencies.
+ */
+const KNOWN = new Set<string>([
+  ...['SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'EGP', 'GBP', 'EUR', 'USD'],
+  ...['JPY', 'CHF', 'CAD', 'AUD', 'INR', 'JOD', 'CNY', 'SGD', 'MYR', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK', 'HUF', 'NZD', 'HKD', 'ZAR', 'MXN', 'BRL'],
+  ...['THB', 'IDR', 'PKR', 'LKR', 'KRW', 'RON', 'BGN', 'ISK', 'ILS', 'TRY', 'MAD', 'TND', 'LBP', 'IQD', 'RUB', 'PHP', 'VND'],
+])
 
 export function isCurrencyCode(code: string): boolean {
   return KNOWN.has(code.toUpperCase())
 }
 
-/** Main currency first, then the common ones, plus `extra` if it isn't already there. */
+/** Currency codes for a picker: `extra` (e.g. the one in use) first, then the common ones, then the rest A–Z. */
 export function currencyOptions(extra?: string): string[] {
-  const list: string[] = [...CURRENCIES]
-  if (extra && !list.includes(extra)) list.push(extra)
-  return list
+  return allCurrencies(extra)
 }
 
 const cache = new Map<string, Intl.NumberFormat | null>()

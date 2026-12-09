@@ -43,14 +43,21 @@ function currentUser(): { id: string; signedIn: boolean } {
   return { id: u?.userId ?? '', signedIn: !!u?.isLoggedIn }
 }
 
-const configured = !!(PUSH_URL && SYNC_URL)
-let state: ServerAccess = configured ? (readCache()?.access === 'owner-only' ? 'owner-only' : 'unknown') : 'not-configured'
+// Read when first needed, not when this file loads: lib/push imports this module too, so
+// PUSH_URL may not be set up yet at that point.
+const configured = () => !!(PUSH_URL && SYNC_URL)
+let state: ServerAccess | undefined
 const listeners = new Set<(s: ServerAccess) => void>()
 let inflight: Promise<ServerAccess> | null = null
 
+function current(): ServerAccess {
+  state ??= configured() ? (readCache()?.access === 'owner-only' ? 'owner-only' : 'unknown') : 'not-configured'
+  return state
+}
+
 function set(next: ServerAccess, user?: string): ServerAccess {
   if (user && worthKeeping(next)) writeCache({ user, access: next, at: Date.now() })
-  if (next !== state) {
+  if (next !== current()) {
     state = next
     for (const l of listeners) l(next)
   }
@@ -59,10 +66,10 @@ function set(next: ServerAccess, user?: string): ServerAccess {
 
 /** The last known answer, without asking the server. */
 export function knownServerAccess(): ServerAccess {
-  if (!configured) return 'not-configured'
+  if (!configured()) return 'not-configured'
   const { id, signedIn } = currentUser()
   if (!signedIn) return 'signed-out'
-  return cachedAccess(readCache(), id, Date.now()) ?? state
+  return cachedAccess(readCache(), id, Date.now()) ?? current()
 }
 
 async function probe(user: string): Promise<ServerAccess> {
@@ -82,7 +89,7 @@ async function probe(user: string): Promise<ServerAccess> {
 
 /** Asks the server when the saved answer is missing or old (or `force`). */
 export function checkServerAccess(force = false): Promise<ServerAccess> {
-  if (!configured) return Promise.resolve(set('not-configured'))
+  if (!configured()) return Promise.resolve(set('not-configured'))
   const { id, signedIn } = currentUser()
   if (!signedIn) return Promise.resolve(set('signed-out'))
   const saved = force ? null : cachedAccess(readCache(), id, Date.now())
@@ -105,7 +112,7 @@ export function noteServerError(e: unknown): void {
 /** Forget the saved answer (e.g. after signing out or in as someone else). */
 export function resetServerAccess(): void {
   writeCache(null)
-  set(configured ? 'unknown' : 'not-configured')
+  set(configured() ? 'unknown' : 'not-configured')
 }
 
 /** The current answer; checks the server once when needed and follows sign-in changes. */

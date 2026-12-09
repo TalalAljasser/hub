@@ -3,6 +3,11 @@ import { autoLocate } from './autolocate'
 import { DEFAULT_APPLE_PAY, pullPayments, type ApplePayPrefs } from './applepay'
 import { syncBankIfDue } from './bank'
 import { SYNC_URL, db, newId } from '../db'
+import { syncGoogleIfDue } from '../features/calendar/gcal'
+import { pullHealthIfDue } from '../features/health/appleHealthApi'
+import { knownServerAccess } from '../features/profile/serverAccess'
+import { inToday } from '../features/tasks/logic'
+import { platform } from '../platform'
 import { addTaskFromText, findOrCreateList } from '../store'
 import type { CalEvent, ColorName, Task } from '../types'
 import { todayKey } from './dates'
@@ -11,8 +16,8 @@ import { getPref, setPref } from './prefs'
 import { PUSH_URL, serverApi, serverText } from './push'
 
 /**
- * Background links to the outside: the Siri inbox, calendar links (Moodle, Outlook…)
- * and the number on the app icon.
+ * Background links to the outside: the Siri inbox, calendar links (Moodle, Outlook…),
+ * Apple Pay, the bank link, Google Calendar, Apple Health and the number on the app icon.
  */
 
 const FEED_EVERY = 30 * 60_000
@@ -121,7 +126,7 @@ export async function syncFeed(feed: Feed): Promise<number> {
         if (stale.length) await db.events.bulkDelete(stale)
         const changed: CalEvent[] = events.filter((e) => {
           const old = byId.get(e.id)
-          return !old || !same(old, e, ['title', 'date', 'start', 'end', 'location', 'color'])
+          return !old || !same(old, e, ['title', 'date', 'endDate', 'start', 'end', 'location', 'color'])
         })
         if (changed.length) await db.events.bulkPut(changed.map((e) => ({ ...e, createdAt: byId.get(e.id)?.createdAt ?? e.createdAt })))
       })
@@ -152,20 +157,19 @@ async function syncDueFeeds(force = false): Promise<void> {
 
 /* ---------- App icon badge ---------- */
 
+/** The number on the app icon: tasks in Today (steps and snoozed ones left out). */
 function startBadge(): void {
-  const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
-  if (!nav.setAppBadge) return
   let last = -1
   const update = async () => {
     const today = todayKey()
     const n = await db.tasks
       .where('done')
       .equals(0)
-      .filter((t) => !!t.due && t.due <= today)
+      .filter((t) => inToday(t, today))
       .count()
     if (n === last) return
     last = n
-    await (n > 0 ? nav.setAppBadge!(n) : nav.clearAppBadge?.())?.catch(() => {})
+    await platform.setBadge(n)
   }
   // Whole rows, not a count: moving a task to another day changes the badge but not the number of open tasks.
   liveQuery(() => db.tasks.where('done').equals(0).toArray()).subscribe({ next: () => void update() })
@@ -176,18 +180,30 @@ function startBadge(): void {
 
 let busy = false
 
+/** Runs one background job; a failure is logged and doesn't stop the others. */
+function step(name: string, run: () => Promise<unknown>): Promise<unknown> {
+  return run().catch((e: unknown) => console.warn(`${name}:`, e))
+}
+
 async function tick(force = false) {
-  if (busy || !navigator.onLine || !PUSH_URL || !SYNC_URL) return
-  if (!db.cloud.currentUser.value?.isLoggedIn) return
+  if (busy || !navigator.onLine) return
   busy = true
   try {
-    await autoLocate().catch((e) => console.warn('Location:', e))
-    const capture = await getPref<CapturePrefs>('capture', { on: false })
-    if (capture.on) await pullInbox().catch((e) => console.warn('Inbox:', e))
-    const applePay = await getPref<ApplePayPrefs>('applepay', DEFAULT_APPLE_PAY)
-    if (applePay.on) await pullPayments().catch((e) => console.warn('Apple Pay:', e))
-    await syncDueFeeds(force)
-    await syncBankIfDue().catch((e) => console.warn('Bank link:', e))
+    // Uses the Hub server's guess only when this account may (else the time zone's).
+    await step('Location', autoLocate)
+    if (!PUSH_URL || !SYNC_URL || !db.cloud.currentUser.value?.isLoggedIn) return
+    // The server isn't open to this account yet: every call below would be refused.
+    if (knownServerAccess() === 'owner-only') return
+    await step('Inbox', async () => {
+      if ((await getPref<CapturePrefs>('capture', { on: false })).on) await pullInbox()
+    })
+    await step('Apple Pay', async () => {
+      if ((await getPref<ApplePayPrefs>('applepay', DEFAULT_APPLE_PAY)).on) await pullPayments()
+    })
+    await step('Calendar links', () => syncDueFeeds(force))
+    await step('Bank link', syncBankIfDue)
+    await step('Google Calendar', () => syncGoogleIfDue())
+    await step('Apple Health', pullHealthIfDue)
   } finally {
     busy = false
   }

@@ -59,14 +59,20 @@ import { EmailInsight } from '../features/mail/Insight'
 import { TriageBar, TriagePicker, TriageTag, type TriageFilter } from '../features/mail/TriageBar'
 import { mailKey, triageCounts, type Triage } from '../features/mail/triage'
 import { setTriage, useTriage } from '../features/mail/useTriage'
+import { noteServerError, serverErrorMessage, useServerAccess } from '../features/profile/serverAccess'
+import { ServerNote } from '../features/profile/ServerNote'
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
+/** The message for a failed server call (the calm one when the server isn't open to this account). */
+function errText(e: unknown): string {
+  noteServerError(e)
+  return serverErrorMessage(e)
+}
 
 /** What happened when you came back from Google's or Microsoft's sign-in page. */
 const LINK_RESULT: Record<string, { text: string; ok?: boolean }> = {
   connected: { text: 'Connected. Loading your inbox…', ok: true },
   denied: { text: 'Not connected: you cancelled or didn’t allow access.' },
-  admin: { text: 'Your university only lets its IT team approve apps that read email, so Outlook can’t connect. Outlook emails you write here open in Outlook to send.' },
+  admin: { text: 'Your organisation only lets its IT team approve apps that read email, so Outlook can’t connect. Outlook emails you write here open in Outlook to send.' },
   scopes: { text: 'Not connected: Hub needs the box that lets it read, compose and send email ticked on Google’s screen. Connect again and tick it.' },
   error: { text: 'Couldn’t finish connecting. Try again.' },
   expired: { text: 'That took too long. Try connecting again.' },
@@ -75,6 +81,14 @@ const LINK_RESULT: Record<string, { text: string; ok?: boolean }> = {
 type Filter = 'all' | Provider
 
 export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
+  const access = useServerAccess()
+  if (!PUSH_CONFIGURED) return <Empty icon={<Mail size={28} />} title="Email needs the Hub server" />
+  // Not open to this account yet: one calm note rather than an error from every call.
+  if (access === 'owner-only') return <ServerNote />
+  return <Inbox go={go} params={params} />
+}
+
+function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
   const { status, refresh: refreshStatus, error: statusError } = useMailStatus()
   const providers = connectedProviders(status)
   const [filter, setFilter] = useState<Filter>('all')
@@ -126,8 +140,6 @@ export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
   const [group, setGroup] = useState<TriageFilter>('all')
   const grouped = triage.show && group !== 'all'
   const listed = grouped ? inbox.items.filter((m) => triage.cache[mailKey(m)]?.c === group) : inbox.items
-
-  if (!PUSH_CONFIGURED) return <Empty icon={<Mail size={28} />} title="Email needs the Hub server" />
 
   return (
     <div className="space-y-4">

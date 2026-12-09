@@ -5,6 +5,7 @@ import { Button, cx } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
 import { useDictation } from '../../lib/mail'
 import { PRIORITY_LABELS, type Priority } from '../../types'
+import { ServerNote } from '../profile/ServerNote'
 import { draftsReady, type Draft, type EmailDraft, type EventDraft, type IdeaDraft, type TaskDraft } from './items'
 import { AI_STATE_TEXT, type AiState } from './status'
 
@@ -20,6 +21,7 @@ export function Thinking({ text = 'Thinking…' }: { text?: string }) {
 /** Why Claude can't be asked right now (null when it can, or while checking). */
 export function AiNotReady({ state }: { state: AiState }) {
   if (state === 'ready' || state === 'checking') return null
+  if (state === 'owner-only') return <ServerNote />
   return (
     <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
       <Sparkles size={16} className="mt-0.5 shrink-0" /> {AI_STATE_TEXT[state]}

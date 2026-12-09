@@ -4,8 +4,10 @@ import { SYNC_URL, db, getSetting, setSetting } from '../db'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from './prayer'
 import { toKey } from './dates'
 import { DEFAULT_REMINDER_PREFS, getPref, type ReminderPrefs } from './prefs'
+import { getProfile } from './profile'
 import { REMINDER_DAYS, buildPrayerSchedule, buildSchedule, fingerprint, type Reminder, type ScheduleData } from './reminders'
 import { extraReminders, reminderSources } from './reminderSources'
+import { knownServerAccess } from '../features/profile/serverAccess'
 import '../features/reminderSources'
 
 /**
@@ -322,6 +324,8 @@ export async function uploadReminders(force = false): Promise<void> {
   if (!PUSH_CONFIGURED || !navigator.onLine) return
   if (!db.cloud.currentUser.value?.isLoggedIn) return
   if (!force && db.cloud.syncState.value?.phase !== 'in-sync') return
+  // The server isn't open to this account yet: it would refuse the list.
+  if (knownServerAccess() === 'owner-only') return
 
   let st = await load()
   if (!st.deviceId) {
@@ -361,7 +365,8 @@ export async function uploadReminders(force = false): Promise<void> {
 
   if (st.on) {
     const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
-    const want = st.prayers && hasLocation(prayer)
+    // Prayer times only while faith features are on (Settings → What's in Hub).
+    const want = st.prayers && hasLocation(prayer) && (await getProfile()).faith !== 'none'
     const prayerHash = fingerprint([day, want, prayer])
     if (force || prayerHash !== st.prayerHash || (want && stale(st.prayerAt))) {
       await deviceApi(st, '/devices/:id', 'PUT', { prayers: want ? buildPrayerSchedule(prayer) : null })
@@ -416,7 +421,14 @@ export function startReminderSync(): void {
   // Features' own reminders (leave-by, bedtime, people…) re-plan when their tables change.
   const extraTables = () => [...new Set(reminderSources().flatMap((s) => s.tables))].filter((t) => db.tables.some((x) => x.name === t))
   liveQuery(() =>
-    Promise.all([scheduleData(), db.prefs.get('reminders'), db.kv.get('prayer'), ...extraTables().map((t) => db.table(t).toArray())]),
+    Promise.all([
+      scheduleData(),
+      db.prefs.get('reminders'),
+      // Turning faith features off or on changes the prayer reminders.
+      db.prefs.get('profile'),
+      db.kv.get('prayer'),
+      ...extraTables().map((t) => db.table(t).toArray()),
+    ]),
   ).subscribe({
     next: () => runSoon(),
     error: (e) => console.warn('Reminders:', e),

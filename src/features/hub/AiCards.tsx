@@ -7,6 +7,7 @@ import { AI_CONFIGURED } from '../../lib/ai'
 import { haptic } from '../../lib/haptics'
 import { useSetting, type Go } from '../../lib/hooks'
 import { MorningBriefCard } from '../ai/MorningBrief'
+import { ServerGated } from '../profile/ServerNote'
 import { openSheet } from './sheetStore'
 import { reviewId, reviewWeek } from './streak'
 
@@ -19,18 +20,20 @@ export function MorningBriefSlot({ go, now }: { go: Go; now: Date; className?: s
   return <MorningBriefCard go={go} />
 }
 
-/** Brain dump and Snap, next to quick add. */
+/** Brain dump and Snap, next to quick add (not for an account the Hub server isn't open to yet). */
 export function AiQuickButtons() {
   if (!AI_CONFIGURED) return null
   return (
-    <div className="flex items-center gap-1.5">
-      <QuickPill label="Brain dump" onClick={() => openSheet({ kind: 'brain-dump' })}>
-        <Brain size={15} />
-      </QuickPill>
-      <QuickPill label="Snap" onClick={() => openSheet({ kind: 'snap' })}>
-        <Camera size={15} />
-      </QuickPill>
-    </div>
+    <ServerGated>
+      <div className="flex items-center gap-1.5">
+        <QuickPill label="Brain dump" onClick={() => openSheet({ kind: 'brain-dump' })}>
+          <Brain size={15} />
+        </QuickPill>
+        <QuickPill label="Snap" onClick={() => openSheet({ kind: 'snap' })}>
+          <Camera size={15} />
+        </QuickPill>
+      </div>
+    </ServerGated>
   )
 }
 
@@ -55,6 +58,14 @@ function QuickPill({ label, onClick, children }: { label: string; onClick: () =>
 /** "Ask Hub" in the hub's header. */
 export function AskButton() {
   if (!AI_CONFIGURED) return null
+  return (
+    <ServerGated>
+      <AskButtonInner />
+    </ServerGated>
+  )
+}
+
+function AskButtonInner() {
   return (
     <button
       type="button"
@@ -84,27 +95,29 @@ export function ReviewPrompt({ now, className }: { go: Go; now: Date; className?
   const done = useLiveQuery(() => (week ? db.reviews.get(reviewId(week)).then((r) => !!r) : true), [week])
   if (!AI_CONFIGURED || !week || done !== false || state.dismissed === week) return null
   return (
-    <section className={cx('card animate-enter relative flex items-center gap-3 p-3.5 md:p-4', className)} aria-label="Weekly review">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500 text-white">
-        <NotebookPen size={19} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-semibold">Review your week</p>
-        <p className="text-sm text-slate-500 dark:text-slate-400">A few minutes to look back and set up next week.</p>
-      </div>
-      <button
-        type="button"
-        onClick={() => {
-          haptic()
-          openSheet({ kind: 'weekly-review' })
-        }}
-        className="shrink-0 rounded-full bg-violet-600 px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-violet-700 active:scale-95"
-      >
-        Start
-      </button>
-      <IconButton label="Not this week" className="-mr-1 h-8 w-8 shrink-0" onClick={() => void setState({ dismissed: week })}>
-        <X size={16} />
-      </IconButton>
-    </section>
+    <ServerGated>
+      <section className={cx('card animate-enter relative flex items-center gap-3 p-3.5 md:p-4', className)} aria-label="Weekly review">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500 text-white">
+          <NotebookPen size={19} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Review your week</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">A few minutes to look back and set up next week.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            haptic()
+            openSheet({ kind: 'weekly-review' })
+          }}
+          className="shrink-0 rounded-full bg-violet-600 px-3.5 py-1.5 text-sm font-semibold text-white transition hover:bg-violet-700 active:scale-95"
+        >
+          Start
+        </button>
+        <IconButton label="Not this week" className="-mr-1 h-8 w-8 shrink-0" onClick={() => void setState({ dismissed: week })}>
+          <X size={16} />
+        </IconButton>
+      </section>
+    </ServerGated>
   )
 }
