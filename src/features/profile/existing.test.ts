@@ -10,6 +10,8 @@ describe('isExistingInstall', () => {
 
   it('ignores what Hub saves by itself', () => {
     expect(isExistingInstall({ ...empty, prefs: ['profile'], kv: ['weather', 'auto-located', 'mail-status', 'mail-inbox:google', 'whoop-cache'] })).toBe(false)
+    // The hub's streak is saved the moment the hub first opens, before setup has had a look.
+    expect(isExistingInstall({ ...empty, prefs: ['profile', 'hub-streak'], kv: ['weather', 'rain-forecast', 'fx-rates'] })).toBe(false)
   })
 
   it('spots data, synced settings or device settings', () => {

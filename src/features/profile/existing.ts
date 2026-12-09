@@ -20,11 +20,31 @@ export interface InstallSnapshot {
  * Per-device keys Hub writes by itself, without anyone using it (caches, flags), so
  * they say nothing about whether someone has used Hub here.
  */
-const AUTOMATIC_KV = [/^weather$/, /^auto-located$/, /^whoop-cache$/, /^mail-status$/, /^mail-inbox:/, /^push-once$/, /^onboarding/]
+const AUTOMATIC_KV = [
+  /^weather$/,
+  /^auto-located$/,
+  /^whoop-cache$/,
+  /^whoop-history$/,
+  /^mail-status$/,
+  /^mail-inbox:/,
+  /^mail-triage$/,
+  /^mail-insight$/,
+  /^push-once$/,
+  /^onboarding/,
+  /^rain-forecast$/,
+  /^fx-rates$/,
+  /^ai-brief$/,
+  /^gcal-status$/,
+  /^gh:/,
+  /^mosques$/,
+]
+
+/** Synced settings Hub saves by itself as soon as the hub opens (the streak), or for setup. */
+const AUTOMATIC_PREFS = [/^profile$/, /^hub-streak$/, /^whoop-days$/]
 
 export function isExistingInstall(s: InstallSnapshot): boolean {
   if (Object.values(s.counts).some((n) => n > 0)) return true
-  if (s.prefs.some((id) => id !== 'profile')) return true
+  if (s.prefs.some((id) => !AUTOMATIC_PREFS.some((re) => re.test(id)))) return true
   return s.kv.some((key) => !AUTOMATIC_KV.some((re) => re.test(key)))
 }
 
