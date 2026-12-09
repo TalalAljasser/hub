@@ -1,0 +1,56 @@
+import { differenceInCalendarDays, isValid } from 'date-fns'
+import { formatTime, fromKey } from '../../lib/dates'
+
+/* Small time helpers shared by the Now card and the day timeline. */
+
+/** Minutes since midnight. */
+export function minutesOf(d: Date): number {
+  return d.getHours() * 60 + d.getMinutes()
+}
+
+/** 'HH:mm' -> minutes since midnight (NaN for bad input). */
+export function hhmmToMin(t: string): number {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : NaN
+}
+
+/** Minutes since midnight -> 'HH:mm' (clamped to the day). */
+export function minToHhmm(min: number): string {
+  const v = Math.max(0, Math.min(23 * 60 + 59, Math.round(min)))
+  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`
+}
+
+/** "in 12 min", "in 1 hr", "in 1 hr 20 min", "now". */
+export function inWords(mins: number): string {
+  const m = Math.max(0, Math.round(mins))
+  if (m < 1) return 'now'
+  if (m < 60) return `in ${m} min`
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  return r ? `in ${h} hr ${r} min` : `in ${h} hr`
+}
+
+/** A length of time: "45 min", "2 hr", "1 hr 30 min". */
+export function lengthWords(mins: number): string {
+  const m = Math.max(0, Math.round(mins))
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  return r ? `${h} hr ${r} min` : `${h} hr`
+}
+
+/** A formatter for 'HH:mm', so tests can pin the output. */
+export type TimeFmt = (hhmm: string) => string
+
+export const defaultFmt: TimeFmt = formatTime
+
+/** "yesterday", "Monday", "3 Dec" for a past day key. */
+export function pastDayWords(key: string, now: Date): string {
+  const d = fromKey(key)
+  if (!isValid(d)) return 'earlier'
+  const diff = differenceInCalendarDays(now, d)
+  if (diff <= 0) return 'today'
+  if (diff === 1) return 'yesterday'
+  if (diff < 7) return d.toLocaleDateString('en-GB', { weekday: 'long' })
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}

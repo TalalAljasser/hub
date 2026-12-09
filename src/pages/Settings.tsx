@@ -10,6 +10,7 @@ import { AiCard } from '../features/ai/settings'
 import { GoogleCalendarCard } from '../features/calendar/settings'
 import { SchoolHealthSettings } from '../features/health/settings'
 import { LifeAlertsCard } from '../features/life/settings'
+import { FeelCard } from '../features/hub/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { AboutCard } from '../features/profile/About'
 import { useFeatures } from '../features/profile/hooks'
@@ -75,6 +76,7 @@ export function SettingsPage({
             <ThemePicker theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
           </Card>
           <HubTilesCard />
+          <FeelCard />
           {/* Look and feel: add one line per feature here. */}
         </Group>
 

@@ -7,10 +7,16 @@ import { QuickAddEvent } from '../components/events'
 import { QuickAddTask } from '../components/tasks'
 import { Button, Segmented, cx } from '../components/ui'
 import { MusicStrip, WeatherChip } from '../features/connect/tiles'
-import { EditHubSheet, TileBoundary, useHubLayout } from '../hubTiles'
+import { AiQuickButtons, AskButton } from '../features/hub/AiCards'
+import { HubCards } from '../features/hub/cards'
+import { StreakChip, useHubWatchers } from '../features/hub/StreakChip'
+import { todaysTasks } from '../features/hub/now'
+import { EditHubSheet, TileBoundary, sizeOf, useHubLayout } from '../hubTiles'
 import { eventsOn, hijriDate, todayKey } from '../lib/dates'
+import { haptic } from '../lib/haptics'
 import { useNow, useOnline, type Go } from '../lib/hooks'
 import { connectedProviders, draftFromText, useDictation, useMailStatus } from '../lib/mail'
+import { useProfile } from '../lib/profile'
 import type { CalEvent, Task } from '../types'
 import { IdeaComposer } from './Ideas'
 
@@ -25,76 +31,107 @@ function greeting(d: Date): string {
   return 'Good evening'
 }
 
+/**
+ * The home screen: the date and greeting, quick add, cards (Now, countdowns, AI…),
+ * the grid of squares, then more cards (the day's timeline). Cards come from
+ * features/hub/cards.tsx and squares from hubTiles.tsx, so both are easy to extend.
+ */
 export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEnabled: boolean; onLock: () => void; onSearch: () => void }) {
   const now = useNow(15_000)
   const today = todayKey(now)
   const online = useOnline()
+  const [profile] = useProfile()
+  const streak = useHubWatchers(now)
 
   const tasks = useLiveQuery(() => db.tasks.where('done').equals(0).toArray(), []) ?? NO_TASKS
   const events = useLiveQuery(() => db.events.toArray(), []) ?? NO_EVENTS
   const [squares, layout] = useHubLayout()
   const [editing, setEditing] = useState(false)
 
-  const dueToday = tasks.filter((t) => t.due && t.due <= today).length
+  const dueToday = todaysTasks(tasks, today).length
   const eventsToday = eventsOn(events, today).length
+  const name = profile.name.trim()
+  const hijri = profile.faith === 'islam' ? hijriDate(now) : ''
 
   return (
-    <div className="pt-safe pb-safe mx-auto w-full max-w-5xl px-4 md:px-8">
-      <header className="pt-4 md:pt-10">
-        <div className="flex h-7 items-center justify-between">
-          <p className="text-[13px] font-semibold tracking-wide text-accent-600 uppercase dark:text-accent-400">
-            {format(now, 'EEEE d MMMM')}
-          </p>
-          <div className="-mr-2 flex items-center gap-1">
-            {!online && <OfflineBadge />}
-            <span className="mr-1">
-              <WeatherChip />
-            </span>
-            <HeaderButton label="Search (⌘K)" onClick={onSearch}>
-              <Search size={18} />
-            </HeaderButton>
-            {lockEnabled && (
-              <HeaderButton label="Lock now" onClick={onLock}>
-                <Lock size={18} />
-              </HeaderButton>
-            )}
-            <HeaderButton label="Settings" onClick={() => go('settings')}>
-              <Settings size={18} />
-            </HeaderButton>
-          </div>
-        </div>
-        <div className="md:grid md:grid-cols-2 md:items-end md:gap-8">
-          <div className="md:pb-3">
-            <h1 className="text-[32px] leading-tight font-bold tracking-tight md:text-4xl">{greeting(now)}</h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              {hijriDate(now)} · {summary(eventsToday, dueToday)}
+    <div className="relative">
+      <div aria-hidden className="hub-wash pointer-events-none absolute inset-x-0 top-0 h-96" />
+      <div className="pt-safe pb-safe relative mx-auto w-full max-w-5xl px-4 md:px-8">
+        <header className="pt-4 md:pt-10">
+          <div className="flex h-7 items-center justify-between">
+            <p className="truncate text-[13px] font-semibold tracking-wide text-accent-600 uppercase dark:text-accent-400">
+              <span className="sm:hidden">{format(now, 'EEE d MMM')}</span>
+              <span className="hidden sm:inline">{format(now, 'EEEE d MMMM')}</span>
             </p>
+            <div className="-mr-2 flex items-center gap-0.5">
+              {!online && <OfflineBadge />}
+              <span className="mr-1">
+                <WeatherChip />
+              </span>
+              <AskButton />
+              <HeaderButton label="Search (⌘K)" onClick={onSearch}>
+                <Search size={18} />
+              </HeaderButton>
+              {lockEnabled && (
+                <HeaderButton label="Lock now" onClick={onLock}>
+                  <Lock size={18} />
+                </HeaderButton>
+              )}
+              <HeaderButton label="Settings" onClick={() => go('settings')}>
+                <Settings size={18} />
+              </HeaderButton>
+            </div>
           </div>
-          <Capture today={today} go={go} />
-        </div>
-      </header>
+          <div className="md:grid md:grid-cols-2 md:items-end md:gap-8">
+            <div className="md:pb-3">
+              <h1 className="text-[32px] leading-tight font-bold tracking-tight md:text-4xl">
+                {greeting(now)}
+                {name && <span className="text-slate-400 dark:text-slate-500">, {name}</span>}
+              </h1>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
+                <span>
+                  {hijri && `${hijri} · `}
+                  {summary(eventsToday, dueToday)}
+                </span>
+                <StreakChip streak={streak} />
+              </p>
+            </div>
+            <Capture today={today} go={go} />
+          </div>
+        </header>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 md:mt-6 md:grid-cols-4 md:gap-4">
-        {squares
-          .filter((sq) => !layout.hidden.includes(sq.id))
-          .map(({ id, Component: Sq }) => (
-            <TileBoundary key={id}>
-              <Sq go={go} now={now} />
-            </TileBoundary>
-          ))}
+        <HubCards slot="top" go={go} now={now} className="mt-5 md:mt-6" />
+
+        <div className="@container mt-4 md:mt-6">
+          <div className="hub-grid">
+            {squares
+              .filter((sq) => !layout.hidden.includes(sq.id))
+              .map(({ id, Component: Sq }) => (
+                <TileBoundary key={id}>
+                  <Sq go={go} now={now} size={sizeOf(layout, id)} />
+                </TileBoundary>
+              ))}
+          </div>
+        </div>
+
+        <HubCards slot="bottom" go={go} now={now} className="mt-4 md:mt-6" />
+
+        <div className="mt-4">
+          <MusicStrip />
+        </div>
+        <div className="flex justify-center pt-6 pb-10">
+          <button
+            onClick={() => {
+              haptic()
+              setEditing(true)
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+          >
+            <LayoutGrid size={16} /> Edit hub
+          </button>
+        </div>
+        <EditHubSheet open={editing} onClose={() => setEditing(false)} />
       </div>
-      <div className="mt-4">
-        <MusicStrip />
-      </div>
-      <div className="flex justify-center pt-6 pb-10">
-        <button
-          onClick={() => setEditing(true)}
-          className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-        >
-          <LayoutGrid size={16} /> Edit hub
-        </button>
-      </div>
-      <EditHubSheet open={editing} onClose={() => setEditing(false)} />
     </div>
   )
 }
@@ -118,7 +155,7 @@ function Capture({ today, go }: { today: string; go: Go }) {
   }
   return (
     <section className="mt-5 -mb-2 md:mt-0" aria-label="Quick add">
-      <div className="mb-2.5">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
         <Segmented
           value={mode}
           onChange={setMode}
@@ -129,6 +166,7 @@ function Capture({ today, go }: { today: string; go: Go }) {
             { value: 'email', label: 'Email' },
           ]}
         />
+        <AiQuickButtons />
       </div>
       {mode === 'task' && <QuickAddTask placeholder="Add a task: “essay due fri 5pm #school”" />}
       {mode === 'event' && <QuickAddEvent date={today} />}
@@ -202,7 +240,7 @@ function HeaderButton({ label, onClick, children }: { label: string; onClick: ()
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+      className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-90 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
     >
       {children}
     </button>

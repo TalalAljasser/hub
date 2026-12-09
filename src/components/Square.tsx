@@ -1,28 +1,50 @@
+import type { LucideIcon } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'
+import type { SquareSize } from '../features/types'
+import { haptic } from '../lib/haptics'
 import type { Go } from '../lib/hooks'
 import { SECTION_BY_ROUTE, type Section } from '../sections'
 import { cx } from './ui'
 
+/** Grid cells each size takes (the grid is two across on a phone, four on a laptop). */
+export const SIZE_CLASS: Record<SquareSize, string> = {
+  small: '',
+  wide: 'col-span-2',
+  large: 'col-span-2 row-span-2',
+}
+
 /**
- * One section on the hub grid: its icon and name over a glimpse of what's in it.
- * Tapping it opens the section (with `params`, e.g. a tab). It's a div, not a
- * button, so it can hold its own buttons (call e.stopPropagation() in those).
+ * One square on the hub grid: its icon and name over a glimpse of what's in it.
+ * Tapping a section's square opens the section (with `params`, e.g. a tab); a square
+ * that isn't a section (Countdowns, Routines) gives its own `head` and `onOpen`.
+ * It's a div, not a button, so it can hold its own buttons (call e.stopPropagation()
+ * in those). `size` sets how many grid cells it covers; squares show more when bigger.
  */
 export function Square({
   section,
   go,
   params,
+  head,
+  onOpen,
   meta,
+  size = 'small',
   children,
 }: {
-  section: Section['route']
-  go: Go
+  section?: Section['route']
+  go?: Go
   params?: Record<string, string>
+  head?: { title: string; icon: LucideIcon; tone: string }
+  onOpen?: () => void
   meta?: ReactNode
+  size?: SquareSize
   children: ReactNode
 }) {
-  const { title, icon: Icon, tone } = SECTION_BY_ROUTE[section]
-  const open = () => go(section, params)
+  const { title, icon: Icon, tone } = head ?? SECTION_BY_ROUTE[section ?? 'tasks']
+  const open = () => {
+    haptic()
+    if (onOpen) onOpen()
+    else if (section && go) go(section, params)
+  }
   const onKey = (e: KeyboardEvent) => {
     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault()
@@ -36,7 +58,10 @@ export function Square({
       aria-label={`Open ${title}`}
       onClick={open}
       onKeyDown={onKey}
-      className="card relative flex aspect-square min-w-0 cursor-pointer flex-col overflow-hidden p-3.5 text-left transition outline-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.98] md:p-4 dark:hover:border-slate-700"
+      className={cx(
+        'card relative flex h-full min-h-0 min-w-0 cursor-pointer flex-col overflow-hidden p-3.5 text-left transition duration-150 outline-none select-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.97] md:p-4 dark:hover:border-slate-700',
+        SIZE_CLASS[size],
+      )}
     >
       <span aria-hidden className={cx('pointer-events-none absolute inset-0 opacity-[0.10] [mask-image:linear-gradient(to_bottom,black,transparent_75%)] dark:opacity-[0.16]', tone)} />
       <div className="relative flex items-center gap-2">

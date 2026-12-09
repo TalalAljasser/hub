@@ -5,7 +5,12 @@ import { LockScreen } from './components/LockScreen'
 import { Panel } from './components/Panel'
 import { SearchOverlay } from './components/Search'
 import { Toaster } from './components/Toast'
-import { useRoute, useSetting, useTheme } from './lib/hooks'
+import { usePresence } from './components/ui'
+import { HubSheets } from './features/hub/HubSheets'
+import { closeSheet } from './features/hub/sheetStore'
+import { useShortcuts } from './features/hub/useShortcuts'
+import { useTimeOfDayTheme } from './features/hub/useTimeOfDay'
+import { useRoute, useSetting, useTheme, type Route, type RouteState } from './lib/hooks'
 import { DEFAULT_LOCK, type LockConfig } from './lib/lock'
 import { CalendarPage } from './pages/Calendar'
 import { HubPage } from './pages/Hub'
@@ -22,23 +27,16 @@ import { TasksPage } from './pages/Tasks'
 
 export default function App() {
   const [theme, setTheme, palette, setPalette] = useTheme()
+  useTimeOfDayTheme(palette)
   const { loc, go, close } = useRoute()
   const [lock, , lockLoaded] = useSetting<LockConfig>('lock', DEFAULT_LOCK)
   const [locked, setLocked] = useState(true)
   const hiddenAt = useRef<number | null>(null)
   const [searching, setSearching] = useState(false)
 
-  // ⌘K / Ctrl+K: search everything.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault()
-        setSearching((s) => !s)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  // Keyboard: ⌘K search and commands, n/e/…, g then a letter (see features/hub/shortcuts.ts).
+  const goKey = useCallback((r: Route) => (r === 'home' ? close() : go(r)), [go, close])
+  useShortcuts({ enabled: lockLoaded && !(lock.enabled && locked), searching, setSearching, go: goKey })
 
   useEffect(() => {
     void requestPersistentStorage()
@@ -55,7 +53,10 @@ export default function App() {
       if (document.visibilityState === 'hidden') {
         hiddenAt.current = Date.now()
       } else if (hiddenAt.current !== null && lock.enabled) {
-        if (Date.now() - hiddenAt.current >= lock.autoLockMinutes * 60_000) setLocked(true)
+        if (Date.now() - hiddenAt.current >= lock.autoLockMinutes * 60_000) {
+          closeSheet()
+          setLocked(true)
+        }
         hiddenAt.current = null
       }
     }
@@ -63,62 +64,73 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [lock.enabled, lock.autoLockMinutes])
 
-  const lockNow = useCallback(() => setLocked(true), [])
+  const lockNow = useCallback(() => {
+    closeSheet()
+    setLocked(true)
+  }, [])
+
+  // The section stays on screen for a moment after closing so it can animate away.
+  const open = loc.route !== 'home'
+  const { mounted, closing } = usePresence(open, 190)
+  const [shownLoc, setShownLoc] = useState<RouteState>(loc)
+  if (open && shownLoc !== loc) setShownLoc(loc)
 
   if (!lockLoaded) return null
   if (lock.enabled && locked) return <LockScreen config={lock} onUnlock={() => setLocked(false)} />
 
+  const sectionLoc = open ? loc : shownLoc
   let section: ReactNode = null
-  switch (loc.route) {
+  switch (sectionLoc.route) {
     case 'tasks':
       section = <TasksPage />
       break
     case 'calendar':
-      section = <CalendarPage key={loc.params.get('d') ?? ''} initialDay={loc.params.get('d')} />
+      section = <CalendarPage key={sectionLoc.params.get('d') ?? ''} initialDay={sectionLoc.params.get('d')} />
       break
     case 'ideas':
       section = <IdeasPage />
       break
     case 'mail':
-      section = <MailPage go={go} params={loc.params} />
+      section = <MailPage go={go} params={sectionLoc.params} />
       break
     case 'prayer':
-      section = <FaithPage go={go} params={loc.params} />
+      section = <FaithPage go={go} params={sectionLoc.params} />
       break
     case 'school':
-      section = <SchoolPage go={go} params={loc.params} />
+      section = <SchoolPage go={go} params={sectionLoc.params} />
       break
     case 'health':
-      section = <HealthPage go={go} params={loc.params} />
+      section = <HealthPage go={go} params={sectionLoc.params} />
       break
     case 'money':
-      section = <MoneyPage go={go} params={loc.params} />
+      section = <MoneyPage go={go} params={sectionLoc.params} />
       break
     case 'life':
-      section = <LifePage go={go} params={loc.params} />
+      section = <LifePage go={go} params={sectionLoc.params} />
       break
     case 'settings':
-      section = <SettingsPage theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} go={go} params={loc.params} />
+      section = <SettingsPage theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} go={go} params={sectionLoc.params} />
       break
   }
 
-  const title = loc.route === 'home' ? '' : SECTION_BY_ROUTE[loc.route].title
+  const title = sectionLoc.route === 'home' ? '' : SECTION_BY_ROUTE[sectionLoc.route].title
 
   return (
     <>
-      <div inert={loc.route !== "home"}>
+      <div inert={open}>
         <HubPage go={go} lockEnabled={lock.enabled} onLock={lockNow} onSearch={() => setSearching(true)} />
       </div>
-      {loc.route !== 'home' && (
-        <Panel title={title} onClose={close}>
+      {mounted && sectionLoc.route !== 'home' && (
+        <Panel title={title} onClose={close} closing={closing}>
           <ErrorBoundary
-            key={`${loc.route}:${loc.params.get('tab') ?? ''}`}
+            key={`${sectionLoc.route}:${sectionLoc.params.get('tab') ?? ''}`}
             fallback={(error, retry) => <SectionCrashed name={title} error={error} retry={retry} onClose={close} />}
           >
             {section}
           </ErrorBoundary>
         </Panel>
       )}
+      <HubSheets go={go} />
       <SearchOverlay open={searching} onClose={() => setSearching(false)} go={go} />
       <Toaster />
     </>

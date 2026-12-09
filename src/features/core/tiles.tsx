@@ -4,39 +4,44 @@ import { useState } from 'react'
 import { db } from '../../db'
 import { eventTimeLabel } from '../../components/events'
 import { Square } from '../../components/Square'
-import { CheckCircle, cx } from '../../components/ui'
+import { CheckCircle, Skeleton, cx } from '../../components/ui'
 import { DOT, asColor } from '../../lib/colors'
 import { eventsOn, formatTime, relativeDay, timeToMinutes, toKey, todayKey } from '../../lib/dates'
 import { countdown } from '../../lib/prayer'
 import { IdeaText } from '../../pages/Ideas'
-import { sortTasks, toggleTask } from '../../store'
-import type { CalEvent, Idea, Task } from '../../types'
+import { sortTasks } from '../../store'
+import type { CalEvent, Task } from '../../types'
+import { tickTask } from '../hub/taskActions'
 import type { SquareProps } from '../types'
 
 /* The hub's squares for Calendar, Tasks and Ideas. */
 
-const NO_TASKS: Task[] = []
-const NO_EVENTS: CalEvent[] = []
-const NO_IDEAS: Idea[] = []
-
-/** What's happening now, or the next event in the coming week. */
-function findNext(events: CalEvent[], now: Date): { ev: CalEvent; key: string; live: boolean } | null {
-  const today = todayKey(now)
-  const mins = now.getHours() * 60 + now.getMinutes()
-  const todays = eventsOn(events, today)
-  const live = todays.find((e) => e.start && e.end && timeToMinutes(e.start) <= mins && mins < timeToMinutes(e.end))
-  if (live) return { ev: live, key: today, live: true }
-  const later = todays.find((e) => e.start && timeToMinutes(e.start) > mins)
-  if (later) return { ev: later, key: today, live: false }
-  for (let i = 1; i <= 7; i++) {
-    const key = toKey(addDays(now, i))
-    const first = eventsOn(events, key)[0]
-    if (first) return { ev: first, key, live: false }
-  }
-  return null
+interface Upcoming {
+  ev: CalEvent
+  key: string
+  live: boolean
 }
 
-function whenLabel(next: { ev: CalEvent; key: string; live: boolean }, now: Date): string {
+/** What's happening now, then what's next over the coming week (up to `limit`). */
+function upcoming(events: CalEvent[], now: Date, limit: number): Upcoming[] {
+  const today = todayKey(now)
+  const mins = now.getHours() * 60 + now.getMinutes()
+  const out: Upcoming[] = []
+  const todays = eventsOn(events, today)
+  for (const e of todays) {
+    if (!e.start) continue
+    const live = !!e.end && timeToMinutes(e.start) <= mins && mins < timeToMinutes(e.end)
+    if (live || timeToMinutes(e.start) > mins) out.push({ ev: e, key: today, live })
+  }
+  out.sort((a, b) => Number(b.live) - Number(a.live))
+  for (let i = 1; i <= 7 && out.length < limit; i++) {
+    const key = toKey(addDays(now, i))
+    for (const e of eventsOn(events, key)) out.push({ ev: e, key, live: false })
+  }
+  return out.slice(0, limit)
+}
+
+function whenLabel(next: Upcoming, now: Date): string {
   if (next.live) return `Now · until ${formatTime(next.ev.end!)}`
   if (next.key !== todayKey(now)) return `${relativeDay(next.key, now)} · ${eventTimeLabel(next.ev)}`
   const start = new Date(now)
@@ -45,30 +50,45 @@ function whenLabel(next: { ev: CalEvent; key: string; live: boolean }, now: Date
   return start.getTime() - now.getTime() < 3 * 3600_000 ? `In ${countdown(start, now)} · ${formatTime(next.ev.start!)}` : `Today · ${formatTime(next.ev.start!)}`
 }
 
-/** Calendar: the next event, and the coming week as dots. */
-export function CalendarSquare({ go, now }: SquareProps) {
-  const events = useLiveQuery(() => db.events.toArray(), []) ?? NO_EVENTS
-  const next = findNext(events, now)
+function SquareLoading() {
+  return (
+    <div className="space-y-2" aria-busy="true">
+      <Skeleton className="h-4 w-3/4" />
+      <Skeleton className="h-3 w-1/2" />
+      <Skeleton className="h-3 w-2/3" />
+    </div>
+  )
+}
+
+/** Calendar: the next event (more on bigger squares), and the coming week as dots. */
+export function CalendarSquare({ go, now, size = 'small' }: SquareProps) {
+  const events = useLiveQuery(() => db.events.toArray(), [])
+  const list = events ? upcoming(events, now, size === 'large' ? 6 : size === 'wide' ? 2 : 1) : []
+  const next = list[0]
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(now, i)
-    return { d, key: toKey(d), events: eventsOn(events, toKey(d)) }
+    return { d, key: toKey(d), events: events ? eventsOn(events, toKey(d)) : [] }
   })
   return (
-    <Square section="calendar" go={go} params={next ? { d: next.key } : undefined}>
-      {next ? (
-        <>
-          <div className="flex items-start gap-1.5">
-            <span className={cx('mt-[7px] h-2 w-2 shrink-0 rounded-full', DOT[asColor(next.ev.color)])} />
-            <p className="line-clamp-2 text-[15px] leading-snug font-semibold">{next.ev.title}</p>
-          </div>
-          <p className={cx('mt-0.5 truncate pl-3.5 text-xs', next.live ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400')}>
-            {whenLabel(next, now)}
-          </p>
-        </>
-      ) : (
+    <Square section="calendar" go={go} params={next ? { d: next.key } : undefined} size={size}>
+      {!events ? (
+        <SquareLoading />
+      ) : !next ? (
         <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Nothing on the calendar this week.</p>
+      ) : (
+        <ul className={cx('min-h-0', size === 'wide' && list.length > 1 ? 'grid grid-cols-2 gap-3' : 'space-y-2')}>
+          {list.map((u, i) => (
+            <li key={`${u.ev.id}-${u.key}`} className="min-w-0">
+              <div className="flex items-start gap-1.5">
+                <span className={cx('mt-[7px] h-2 w-2 shrink-0 rounded-full', DOT[asColor(u.ev.color)])} />
+                <p className={cx('leading-snug font-semibold', i === 0 && size !== 'wide' ? 'line-clamp-2 text-[15px]' : 'truncate text-sm')}>{u.ev.title}</p>
+              </div>
+              <p className={cx('mt-0.5 truncate pl-3.5 text-xs', u.live ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400')}>{whenLabel(u, now)}</p>
+            </li>
+          ))}
+        </ul>
       )}
-      <div className="mt-auto grid grid-cols-7 text-center" aria-hidden>
+      <div className="mt-auto grid grid-cols-7 pt-2 text-center" aria-hidden>
         {days.map(({ d, key, events: evs }, i) => (
           <div key={key} className="flex flex-col items-center" title={format(d, 'EEEE')}>
             <span
@@ -91,34 +111,38 @@ export function CalendarSquare({ go, now }: SquareProps) {
   )
 }
 
-/** Tasks: the top few, with ticks. */
-export function TasksSquare({ go, now }: SquareProps) {
+/** Tasks: the top few, with ticks (Undo in the toast). */
+export function TasksSquare({ go, now, size = 'small' }: SquareProps) {
   const today = todayKey(now)
-  const tasks = useLiveQuery(() => db.tasks.where('done').equals(0).toArray(), []) ?? NO_TASKS
+  const tasks = useLiveQuery(() => db.tasks.where('done').equals(0).toArray(), [])
   // Ticked tasks stay visible, crossed out, for a moment before they leave.
   const [ticked, setTicked] = useState<Record<string, Task>>({})
 
-  const shown = new Map(tasks.map((t) => [t.id, t]))
+  const open = (tasks ?? []).filter((t) => !t.parentId)
+  const shown = new Map(open.map((t) => [t.id, t]))
   for (const t of Object.values(ticked)) shown.set(t.id, { ...t, done: 1 })
   const all = [...shown.values()]
   const due = sortTasks(all.filter((t) => t.due && t.due <= today))
   const rest = sortTasks(all.filter((t) => !t.due || t.due > today))
-  // Three fit on a phone; the wider squares on a laptop take five.
-  const top = [...due, ...rest].slice(0, 5)
-  const open = (n: number) => tasks.length - top.slice(0, n).filter((t) => !t.done).length
-  const more = open(3)
-  const moreWide = open(5)
-  const dueCount = tasks.filter((t) => t.due && t.due <= today).length
+  // Three fit a small square on a phone and five on a laptop; a large one takes more.
+  const [phone, wide] = size === 'large' ? [8, 10] : [3, 5]
+  const top = [...due, ...rest].slice(0, wide)
+  const left = (n: number) => open.length - top.slice(0, n).filter((t) => !t.done).length
+  const more = left(phone)
+  const moreWide = left(wide)
+  const dueCount = open.filter((t) => t.due && t.due <= today).length
 
   async function tick(t: Task) {
     setTicked((m) => ({ ...m, [t.id]: t }))
-    await toggleTask(t)
+    await tickTask(t)
     setTimeout(() => setTicked(({ [t.id]: _gone, ...m }) => m), 900)
   }
 
   return (
-    <Square section="tasks" go={go} meta={dueCount > 0 ? `${dueCount} due` : tasks.length > 0 ? `${tasks.length} open` : undefined}>
-      {top.length === 0 ? (
+    <Square section="tasks" go={go} size={size} meta={dueCount > 0 ? `${dueCount} due` : open.length > 0 ? `${open.length} open` : undefined}>
+      {!tasks ? (
+        <SquareLoading />
+      ) : top.length === 0 ? (
         <>
           <p className="font-semibold">All clear ✨</p>
           <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Nothing on your list.</p>
@@ -128,7 +152,7 @@ export function TasksSquare({ go, now }: SquareProps) {
           {top.map((t, i) => {
             const late = !t.done && !!t.due && t.due < today
             return (
-              <li key={t.id} className={cx('items-center gap-2 py-[3px]', i < 3 ? 'flex' : 'hidden md:flex')}>
+              <li key={t.id} className={cx('items-center gap-2 py-[3px]', i < phone ? 'flex' : 'hidden md:flex', t.done && 'animate-leave')}>
                 <CheckCircle checked={!!t.done} onToggle={() => void tick(t)} priority={t.priority} label={`Complete ${t.title}`} />
                 <p
                   className={cx(
@@ -139,6 +163,12 @@ export function TasksSquare({ go, now }: SquareProps) {
                 >
                   {t.title}
                 </p>
+                {size !== 'small' && t.due && (
+                  <span className={cx('shrink-0 text-[11px] tabular-nums', late ? 'text-rose-500' : 'text-slate-400 dark:text-slate-500')}>
+                    {relativeDay(t.due, now)}
+                    {t.dueTime ? ` ${formatTime(t.dueTime)}` : ''}
+                  </span>
+                )}
               </li>
             )
           })}
@@ -151,15 +181,18 @@ export function TasksSquare({ go, now }: SquareProps) {
 }
 
 /** Ideas: pinned first, then the newest. */
-export function IdeasSquare({ go }: SquareProps) {
-  const ideas = useLiveQuery(() => db.ideas.orderBy('createdAt').reverse().filter((i) => !i.archived).toArray(), []) ?? NO_IDEAS
-  const shown = [...ideas.filter((i) => i.pinned), ...ideas.filter((i) => !i.pinned)].slice(0, 3)
+export function IdeasSquare({ go, size = 'small' }: SquareProps) {
+  const ideas = useLiveQuery(() => db.ideas.orderBy('createdAt').reverse().filter((i) => !i.archived).toArray(), [])
+  const [phone, wide] = size === 'large' ? [6, 7] : [2, 3]
+  const shown = ideas ? [...ideas.filter((i) => i.pinned), ...ideas.filter((i) => !i.pinned)].slice(0, wide) : []
   return (
-    <Square section="ideas" go={go} meta={ideas.length > 0 ? ideas.length : undefined}>
-      {shown.length > 0 ? (
-        <ul className="-my-1 divide-y divide-slate-100 dark:divide-slate-800/80">
+    <Square section="ideas" go={go} size={size} meta={ideas && ideas.length > 0 ? ideas.length : undefined}>
+      {!ideas ? (
+        <SquareLoading />
+      ) : shown.length > 0 ? (
+        <ul className="-my-1 min-h-0 divide-y divide-slate-100 overflow-hidden dark:divide-slate-800/80">
           {shown.map((idea, i) => (
-            <li key={idea.id} className={cx('py-1.5', i === 2 && 'hidden md:block')}>
+            <li key={idea.id} className={cx('py-1.5', i >= phone && 'hidden md:block')}>
               <IdeaText text={idea.text} className="line-clamp-2 text-[13px] leading-snug text-slate-700 dark:text-slate-200" />
             </li>
           ))}

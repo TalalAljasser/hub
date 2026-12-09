@@ -13,7 +13,7 @@ import { TONE_TEXT } from './tones'
 import { Bar } from './ui'
 
 /** Money: spent this month, the budget bar, and the latest payment (Apple Pay taps land here by themselves). */
-export function MoneySquare({ go, now }: SquareProps) {
+export function MoneySquare({ go, now, size = 'small' }: SquareProps) {
   const [prefs] = useMoneyPrefs()
   const today = todayKey(now)
   const month = monthOf(now)
@@ -35,7 +35,7 @@ export function MoneySquare({ go, now }: SquareProps) {
   const status = budget > 0 ? budgetStatus(summary.spent, budget, month, now) : null
 
   return (
-    <Square section="money" go={go}>
+    <Square section="money" go={go} size={size}>
       {expenses === undefined ? null : summary.spent === 0 && summary.otherCount === 0 ? (
         <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Nothing spent yet this month.</p>
       ) : (
@@ -52,6 +52,16 @@ export function MoneySquare({ go, now }: SquareProps) {
                 {status.left >= 0 ? `${formatMoney(status.left, cur, { whole: true })} left` : `Over by ${formatMoney(-status.left, cur, { whole: true })}`}
               </p>
             </div>
+          )}
+          {size !== 'small' && summary.byCategory.length > 0 && (
+            <ul className="mt-2 space-y-0.5 text-xs">
+              {summary.byCategory.slice(0, size === 'large' ? 5 : 2).map((c) => (
+                <li key={c.category} className="flex justify-between gap-2 text-slate-500 dark:text-slate-400">
+                  <span className="truncate">{c.category}</span>
+                  <span className="shrink-0 tabular-nums">{formatMoney(c.amount, cur, { whole: true })}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </>
       )}
