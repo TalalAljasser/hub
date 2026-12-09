@@ -145,6 +145,23 @@ export function connectedProviders(s: MailStatus): Provider[] {
   return PROVIDERS.filter((p) => s[p].connected)
 }
 
+/** The account new drafts start in: the first connected one (as last checked), else Gmail. */
+export async function preferredProvider(): Promise<Provider> {
+  const status = ((await db.kv.get(STATUS_KEY))?.value as MailStatus | undefined) ?? EMPTY_STATUS
+  return connectedProviders(status)[0] ?? 'google'
+}
+
+/** The saved inboxes of connected accounts (no network), e.g. for the morning brief's unread count. */
+export async function savedInbox(): Promise<{ items: MailItem[]; updatedAt: number }> {
+  const status = ((await db.kv.get(STATUS_KEY))?.value as MailStatus | undefined) ?? EMPTY_STATUS
+  const providers = connectedProviders(status)
+  const caches = await Promise.all(providers.map(async (p) => ({ p, c: ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX })))
+  return {
+    items: caches.flatMap(({ p, c }) => c.messages.map((m) => ({ ...m, provider: p }))),
+    updatedAt: caches.length ? Math.min(...caches.map(({ c }) => c.updatedAt)) : 0,
+  }
+}
+
 /* ---------- Inbox ---------- */
 
 async function fetchInbox(p: Provider): Promise<void> {
