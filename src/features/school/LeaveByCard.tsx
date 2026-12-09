@@ -6,20 +6,39 @@ import { formatClock, formatTime, toKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useProfile } from '../../lib/profile'
 import type { CalEvent, Course, Exam } from '../../types'
-import { directionsUrl, isAppleDevice, leaveByOn, untilLabel } from './leave'
+import { HintCard } from '../help/Hint'
+import { useHint } from '../help/useHelp'
+import { directionsUrl, isAppleDevice, isPlace, leaveByOn, untilLabel } from './leave'
 import { TRAVEL_CHOICES, useSchoolPrefs } from './prefs'
 
 const NO_EVENTS: CalEvent[] = []
 
-/** Today's "leave by" times for anything with a place: classes, exams and other events. */
+/**
+ * Today's "leave by" times for anything with a place: classes, exams and other events.
+ * With courses but no rooms or places anywhere yet, a tip saying how to get them.
+ */
 export function LeaveByCard({ courses, exams, now }: { courses: Course[]; exams: Exam[]; now: Date }) {
-  const events = useLiveQuery(() => db.events.toArray(), []) ?? NO_EVENTS
+  const events = useLiveQuery(() => db.events.toArray(), [])
   const [prefs, setPrefs] = useSchoolPrefs()
   const [profile] = useProfile()
+  const [tip, closeTip] = useHint('leave-by')
   const today = toKey(now)
   const nowMs = now.getTime()
-  const items = leaveByOn(today, { events, exams, courses }, prefs.travelMinutes).filter((it) => it.startAt > nowMs)
-  if (!items.length) return null
+  const items = leaveByOn(today, { events: events ?? NO_EVENTS, exams, courses }, prefs.travelMinutes).filter((it) => it.startAt > nowMs)
+  if (!items.length) {
+    const noPlaces =
+      !!events &&
+      courses.some((c) => !c.archived) &&
+      !courses.some((c) => isPlace(c.room)) &&
+      !exams.some((x) => isPlace(x.room)) &&
+      !events.some((e) => isPlace(e.location))
+    if (!tip || !noPlaces) return null
+    return (
+      <HintCard icon={<Footprints size={16} strokeWidth={2.25} />} tone="bg-accent-600" title="Leave by" onClose={closeTip}>
+        Add a room to a course, class or exam and Hub tells you when to leave, with directions.
+      </HintCard>
+    )
+  }
   const apple = isAppleDevice(navigator.userAgent)
 
   return (

@@ -1,6 +1,6 @@
 import { Pencil, PiggyBank, Settings2, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Button, Card, Field, Sheet, cx } from '../../components/ui'
+import { Button, Card, Field, Sheet, Skeleton, cx } from '../../components/ui'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { Expense } from '../../types'
 import { budgetStatus, monthOf, summarize, type BudgetStatus } from './calc'
@@ -126,7 +126,16 @@ export function BudgetTab({
 /** This month only: today's safe-to-spend and where the month is heading, in one line each. */
 function SafeLine({ now, cur }: { now: Date; cur: string }) {
   const data = useSafeToSpend(now)
-  if (!data || data.safe.budget <= 0) return null
+  if (!data) {
+    return (
+      <div className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800" aria-hidden>
+        <Skeleton className="h-3.5 w-2/3" />
+        <Skeleton className="h-2.5 w-1/2" />
+      </div>
+    )
+  }
+  // Shown only under a monthly budget, so this is just in case the two disagree for a moment.
+  if (data.safe.budget <= 0) return null
   const s = data.safe
   const f = forecastLine(s, cur, now)
   return (
@@ -181,7 +190,7 @@ function SetOverall({ cur, onSet }: { cur: string; onSet: (v: number) => Promise
         </span>
         <div>
           <p className="font-medium">Set a monthly budget</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400">See what’s left and how much you can spend per day.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">See what’s left this month and what’s safe to spend each day, bills included. It shows on your hub too.</p>
         </div>
       </div>
       <form

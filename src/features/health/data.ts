@@ -67,6 +67,9 @@ export function useStoredDraft(): WorkoutDraft | null {
   return useSetting<DraftSetting>(DRAFT_KEY, { draft: null })[0].draft
 }
 
+/** The open logger's setter, so Undo reaches it (even after Health was closed and opened again). */
+let liveSetDraft: Dispatch<SetStateAction<WorkoutDraft | null>> | null = null
+
 /**
  * The in-progress workout for editing: kept in React state (so typing stays snappy)
  * and saved to the device after every change.
@@ -82,5 +85,24 @@ export function useDraft(): [WorkoutDraft | null, Dispatch<SetStateAction<Workou
   useEffect(() => {
     if (ready) void save({ draft })
   }, [draft, ready, save])
+  useEffect(() => {
+    if (!ready) return
+    liveSetDraft = setDraft
+    return () => {
+      if (liveSetDraft === setDraft) liveSetDraft = null
+    }
+  }, [ready])
   return [draft, setDraft, ready]
+}
+
+/**
+ * For Undo: changes the workout in progress, on screen when the logger is open, otherwise
+ * the copy saved on the device (it's read from there when Health opens again).
+ */
+export async function changeDraft(change: (d: WorkoutDraft | null) => WorkoutDraft | null): Promise<void> {
+  if (liveSetDraft) return liveSetDraft(change)
+  await db.transaction('rw', db.kv, async () => {
+    const cur = ((await db.kv.get(DRAFT_KEY))?.value as DraftSetting | undefined)?.draft ?? null
+    await db.kv.put({ key: DRAFT_KEY, value: { draft: change(cur) } })
+  })
 }

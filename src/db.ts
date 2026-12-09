@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table } from 'dexie'
 import dexieCloud from 'dexie-cloud-addon'
+import type { Application } from './features/school/applications'
 import { OLD_ID_PREFIXES, hasOldId, mergeCopies, oldId, privateId, toPrivateRows, withoutSync } from './lib/privateId'
 import type {
   Assessment,
@@ -91,6 +92,7 @@ export const db = new Dexie('hub', { addons: SYNC_URL ? [dexieCloud] : [] }) as 
   routines: EntityTable<Routine, 'id'>
   routineLogs: EntityTable<RoutineLog, 'id'>
   reviews: EntityTable<Review, 'id'>
+  applications: EntityTable<Application, 'id'>
 }
 
 db.version(2).stores({
@@ -147,6 +149,11 @@ db.version(4).stores({
   reviews: 'id, week',
 })
 
+// School → Applications: universities, jobs and scholarships. Random ids, synced like the rest.
+db.version(5).stores({
+  applications: 'id, status, deadline',
+})
+
 /** Every table that syncs between devices and goes into backups (kv stays per device). */
 export const DATA_TABLES = [
   'tasks',
@@ -187,6 +194,7 @@ export const DATA_TABLES = [
   'routines',
   'routineLogs',
   'reviews',
+  'applications',
 ] as const
 
 if (SYNC_URL) {

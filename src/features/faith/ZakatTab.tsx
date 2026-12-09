@@ -31,6 +31,7 @@ import {
   type ZakatInputs,
   type ZakatPrefs,
 } from './zakat'
+import { TabSkeleton } from '../help/Loading'
 
 type NumKey = Exclude<keyof ZakatInputs, 'goldKarat' | 'basis'>
 type Draft = Record<NumKey, string> & Pick<ZakatInputs, 'goldKarat' | 'basis'>
@@ -76,7 +77,7 @@ function fromDraft(d: Draft): ZakatInputs {
 export function ZakatTab() {
   const [prefs, update, loaded] = usePref<ZakatPrefs>(ZAKAT_KEY, DEFAULT_ZAKAT)
   const [money, , moneyLoaded] = useMoneyPrefs()
-  if (!loaded || !moneyLoaded) return null
+  if (!loaded || !moneyLoaded) return <TabSkeleton rows={4} header={false} />
   // Worked out in the main Money currency; a calculation saved in another one starts afresh.
   return <Calculator key={`${money.currency}-${prefs.savedAt ?? 0}`} prefs={prefs} update={update} currency={money.currency} />
 }

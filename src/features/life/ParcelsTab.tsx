@@ -14,6 +14,7 @@ import { daysBetween, whenWords } from './logic'
 import { ParcelEmail } from './ParcelEmail'
 import { carrierName, saveParcel, setParcelStatus } from './parcelStore'
 import { CARRIER_NAMES, CARRIER_ORDER, STATUS_LABELS, STATUS_ORDER, detectCarrier, trackingUrl, type CarrierId } from './parcels'
+import { TabSkeleton } from '../help/Loading'
 
 const STATUS_TONE: Record<Parcel['status'], string> = {
   ordered: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
@@ -37,7 +38,7 @@ export function ParcelsTab({ today }: { today: string }) {
   const [finding, setFinding] = useState(false)
   const [showDone, setShowDone] = useState(false)
 
-  if (!parcels) return null
+  if (!parcels) return <TabSkeleton rows={2} />
   const active = parcels
     .filter((p) => p.status !== 'delivered')
     .sort((a, b) => (a.expected ?? '9999').localeCompare(b.expected ?? '9999') || b.createdAt - a.createdAt)

@@ -19,6 +19,7 @@ import {
   untickAll,
   updateChecklist,
 } from './store'
+import { TabSkeleton } from '../help/Loading'
 
 const NO_ITEMS: ChecklistItem[] = []
 
@@ -50,7 +51,7 @@ export function ListsTab({ listId, onOpen }: { listId: string | null; onOpen: (i
     return m
   }, [items])
 
-  if (!lists) return null
+  if (!lists) return <TabSkeleton />
   const sorted = [...lists].sort((a, b) => a.createdAt - b.createdAt)
   const current = listId ? sorted.find((l) => l.id === listId) : undefined
 

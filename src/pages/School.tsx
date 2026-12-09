@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Segmented } from '../components/ui'
 import { useNow } from '../lib/hooks'
 import type { PageProps } from '../features/types'
+import { ApplicationsTab } from '../features/school/ApplicationsTab'
 import { CourseSheet } from '../features/school/CourseSheet'
 import { ExamsTab } from '../features/school/ExamsTab'
 import { GradesTab } from '../features/school/GradesTab'
@@ -11,13 +12,14 @@ import { TimetableTab } from '../features/school/TimetableTab'
 import { useAssessments, useClassEvents, useCourses, useExams } from '../features/school/data'
 import type { Course } from '../types'
 
-type Tab = 'timetable' | 'exams' | 'grades' | 'study'
+type Tab = 'timetable' | 'exams' | 'grades' | 'study' | 'applications'
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'timetable', label: 'Timetable' },
   { value: 'exams', label: 'Exams' },
   { value: 'grades', label: 'Grades' },
   { value: 'study', label: 'Study' },
+  { value: 'applications', label: 'Applications' },
 ]
 
 export function SchoolPage({ go, params }: PageProps) {
@@ -48,6 +50,7 @@ export function SchoolPage({ go, params }: PageProps) {
       {tab === 'exams' && <ExamsTab exams={exams} courses={courses} now={now} />}
       {tab === 'grades' && <GradesTab courses={courses} assessments={assessments} onEditCourse={editCourse} />}
       {tab === 'study' && <StudyTab courses={courses} go={go} />}
+      {tab === 'applications' && <ApplicationsTab now={now} />}
 
       {(sheet === 'new' || editing) && (
         <CourseSheet

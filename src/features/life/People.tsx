@@ -12,6 +12,7 @@ import { GetInTouch } from './GetInTouch'
 import { birthdayKey, birthdayWords, daysInMonth, nextBirthday, parseBirthday, upcomingBirthdays, type NextBirthday } from './logic'
 import { CADENCES, cadenceWords, dueWords, touchState } from './nudges'
 import { savePerson } from './store'
+import { TabSkeleton } from '../help/Loading'
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => format(new Date(2024, i, 1), 'MMMM'))
 
@@ -31,7 +32,7 @@ export function PeopleTab({ today }: { today: string }) {
     [shown],
   )
 
-  if (!people) return null
+  if (!people) return <TabSkeleton rows={4} />
   const next = upcomingBirthdays(people, today)[0]
 
   return (

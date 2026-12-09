@@ -9,6 +9,7 @@ import type { Trip } from '../../types'
 import { TripDetail } from './TripDetail'
 import { TripSheet } from './TripSheet'
 import { homeZone, isTimeZone, phaseWords, timeIn, tripDates, tripPhase, zoneDiff, zoneDiffWords } from './trips'
+import { TabSkeleton } from '../help/Loading'
 
 /** Life → Trips: upcoming trips with countdowns, and each trip's flights, plan and packing. */
 export function TripsTab({ today, tripId, onOpen, go }: { today: string; tripId: string | null; onOpen: (id: string | null) => void; go: Go }) {
@@ -16,7 +17,7 @@ export function TripsTab({ today, tripId, onOpen, go }: { today: string; tripId:
   const [adding, setAdding] = useState(false)
   const [showPast, setShowPast] = useState(false)
 
-  if (!trips) return null
+  if (!trips) return <TabSkeleton grid />
   const current = tripId ? trips.find((t) => t.id === tripId) : undefined
   if (current) return <TripDetail trip={current} today={today} onBack={() => onOpen(null)} go={go} />
 

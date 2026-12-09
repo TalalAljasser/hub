@@ -11,6 +11,7 @@ import { MediaImport, type ListItemToMove } from './MediaImport'
 import { MediaSearch } from './MediaSearch'
 import { updateMedia } from './mediaStore'
 import { Poster, Stars } from './Poster'
+import { TabSkeleton } from '../help/Loading'
 
 type Status = MediaItem['status']
 type Filter = MediaKind | 'all'
@@ -42,7 +43,7 @@ export function MediaTab() {
   const label = (s: Status) => (filter === 'all' ? GENERIC[s] : statusLabel(filter, s))
   const count = (s: Status) => inKind.filter((i) => i.status === s).length
 
-  if (!items) return null
+  if (!items) return <TabSkeleton rows={4} />
   const openItem = open ? all.find((i) => i.id === open.id) : undefined
 
   return (

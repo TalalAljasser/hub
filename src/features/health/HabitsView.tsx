@@ -10,7 +10,7 @@ import { useAllHabitLogs, useHabits } from './data'
 import { HABIT_PRESETS, countMap, countsFor, isMet, lastDays, presetLabel, progress, sortHabits, streak, type DayMark, type HabitPreset } from './habits'
 import { FAINT, RING_TEXT } from './colors'
 import { Ring } from './Ring'
-import { addHabit, bumpHabit, deleteHabit, moveHabit, setHabitArchived, updateHabit, type HabitInput } from './store'
+import { addHabit, bumpHabit, moveHabit, removeHabit, setHabitArchived, updateHabit, type HabitInput } from './store'
 
 export function HabitsView() {
   const now = useNow(60_000)
@@ -100,9 +100,7 @@ export function HabitsView() {
                 <IconButton
                   label={`Delete ${h.name}`}
                   className="h-8 w-8 hover:text-rose-600 dark:hover:text-rose-400"
-                  onClick={() => {
-                    if (confirm(`Delete “${h.name}” and all its history? This can’t be undone.`)) void deleteHabit(h.id)
-                  }}
+                  onClick={() => void removeHabit(h)}
                 >
                   <Trash2 size={15} />
                 </IconButton>
