@@ -30,7 +30,7 @@ export function TodayView({ go }: { go: Go }) {
   return (
     <div className="space-y-4">
       <AppleHint go={go} />
-      <div className="grid items-start gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         {coach && <CoachCard state={coach} />}
         <SleepCard go={go} bedEarlier={coach?.advice.bedEarlier} />
         <WaterCard date={today} compact />
@@ -52,7 +52,7 @@ function FoodSummary({ date, go }: { date: string; go: Go }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">Food</span>
-        <span className="block truncate text-sm text-slate-500 dark:text-slate-400">
+        <span className="block text-sm text-slate-500 dark:text-slate-400">
           {meals.length === 0
             ? 'Nothing logged today. Tap to add a meal.'
             : `${intFmt.format(t.calories)}${prefs.calorieGoal ? ` of ${intFmt.format(prefs.calorieGoal)}` : ''} kcal · ${intFmt.format(t.protein)}${prefs.proteinGoal ? ` of ${intFmt.format(prefs.proteinGoal)}` : ''} g protein`}
@@ -72,7 +72,7 @@ function StepsToday({ date, go }: { date: string; go: Go }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">{day?.steps !== undefined ? `${intFmt.format(day.steps)} steps` : 'Steps'}</span>
-        <span className="block truncate text-sm text-slate-500 dark:text-slate-400">
+        <span className="block text-sm text-slate-500 dark:text-slate-400">
           {day?.steps !== undefined ? 'Today, from Apple Health' : 'Shows after your Apple Health Shortcut runs.'}
         </span>
       </span>

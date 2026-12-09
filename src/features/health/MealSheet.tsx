@@ -157,7 +157,7 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
           <div className="overflow-x-auto">
             <Segmented value={kind} onChange={setKind} options={MEAL_KINDS} />
           </div>
-          <div className="w-28">
+          <div className="w-36">
             <Field label="Time">
               <input type="time" className="field" value={time} onChange={(e) => setTime(e.target.value)} />
             </Field>

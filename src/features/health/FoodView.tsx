@@ -45,7 +45,7 @@ export function FoodView() {
         </IconButton>
       </div>
 
-      <div className="grid items-start gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         <WaterCard date={date} />
         <TotalsCard meals={meals} onGoals={() => setGoals(true)} />
       </div>

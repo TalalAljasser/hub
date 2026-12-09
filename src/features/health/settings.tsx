@@ -18,7 +18,7 @@ export function SchoolHealthSettings() {
             <Row label="Remind me when it’s time to leave for classes, exams and events with a place">
               <Toggle checked={school.leaveBy} onChange={(v) => void setSchool({ leaveBy: v })} label="Leave-by alerts" />
             </Row>
-            <div className="mt-2 w-48">
+            <div className="mt-2 max-w-xs">
               <Field label="Usual time to get anywhere" hint="A course can have its own (edit the course).">
                 <select className="field" value={String(school.travelMinutes)} onChange={(e) => void setSchool({ travelMinutes: Number(e.target.value) })}>
                   {[...new Set([...TRAVEL_CHOICES, school.travelMinutes])]

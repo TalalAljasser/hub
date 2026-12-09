@@ -148,9 +148,9 @@ function ExamRow({
           {planned ? (
             <>
               <span className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400">
-                Revision: {progress!.done} of {progress!.total} sessions done
+                {progress!.done} of {progress!.total} revision sessions done
               </span>
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(progress!.done / progress!.total) * 100}%` }} />
               </div>
             </>

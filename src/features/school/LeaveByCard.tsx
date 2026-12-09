@@ -84,7 +84,8 @@ export function LeaveByCard({ courses, exams, now }: { courses: Course[]; exams:
             </option>
           ))}
         </select>
-        <span>to get anywhere. A course can have its own (edit the course).</span>
+        <span>to get anywhere.</span>
+        <span className="w-full text-slate-400 dark:text-slate-500">A course can have its own travel time (edit the course).</span>
       </div>
     </Card>
   )

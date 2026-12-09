@@ -250,7 +250,7 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
             <Field label="Study from">
               <input
                 type="time"
-                className="field w-32"
+                className="field w-36"
                 value={prefs.studyFrom}
                 onChange={(e) => {
                   if (!e.target.value) return
@@ -262,7 +262,7 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
             <Field label="Until">
               <input
                 type="time"
-                className="field w-32"
+                className="field w-36"
                 value={prefs.studyUntil}
                 onChange={(e) => {
                   if (!e.target.value) return
@@ -311,7 +311,7 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                           <input
                             type="time"
                             aria-label={`Session ${i + 1} start`}
-                            className="field w-28 px-2 py-1.5"
+                            className="field w-32 shrink-0 px-2 py-1.5"
                             value={s.start}
                             onChange={(e) => {
                               const v = e.target.value

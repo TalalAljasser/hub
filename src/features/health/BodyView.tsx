@@ -31,7 +31,7 @@ export function BodyView() {
     <div className="space-y-4">
       {loaded && <AppleHealthCard key={String(prefs.on)} startOpen={!days.length} />}
       {days.length > 0 && (
-        <div className="grid items-start gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
           <StepsCard days={days} today={today} />
           <WeightCard days={days} today={today} />
           <LatestCard days={days} />
