@@ -5,16 +5,19 @@ import { db } from '../../db'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
 import { DOT, asColor } from '../../lib/colors'
-import { formatTime, fromKey, toKey } from '../../lib/dates'
+import { eventsOn, formatTime, fromKey, toKey } from '../../lib/dates'
 import type { Exam } from '../../types'
 import type { SquareProps } from '../types'
-import { useStudySessions, useStudyTimer } from './data'
+import { useClassEvents, useStudySessions, useStudyTimer } from './data'
 import { URGENCY_TEXT, cap } from './format'
-import { examCountdown, splitExams } from './schedule'
+import { examCountdown, splitExams, type Urgency } from './schedule'
 import { startStudy } from './store'
 import { formatCountdown, formatMinutes } from './study'
 
 const NO_EXAMS: Exam[] = []
+
+/** Exams this close (today, tomorrow, or within the week) are what the tile opens to. */
+const EXAM_SOON: Urgency[] = ['now', 'soon', 'week']
 
 /** School: a running study timer, else the next exam, else today's focus time. */
 export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
@@ -27,6 +30,11 @@ export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
   const courseId = status === 'running' || status === 'paused' ? timer.courseId : next?.courseId
   const course = useLiveQuery(() => (courseId ? db.courses.get(courseId) : undefined), [courseId])
   const busy = status === 'running' || status === 'paused'
+  const classEvents = useClassEvents()
+  const classesToday = eventsOn(classEvents, today).length > 0
+  // Tapping the tile opens the study timer while it runs, Exams when an exam is within a
+  // week, and otherwise the timetable (School's own page for the day).
+  const examSoon = !!next && EXAM_SOON.includes(examCountdown(next, now).urgency)
   const meta =
     studied > 0 && !busy ? (
       <span title={`${formatMinutes(studied)} studied today`} className="flex items-center gap-0.5">
@@ -55,7 +63,7 @@ export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
   if (next) {
     const when = examCountdown(next, now)
     return (
-      <Square section="school" go={go} params={{ tab: 'exams' }} size={size} meta={meta}>
+      <Square section="school" go={go} params={{ tab: examSoon ? 'exams' : 'timetable' }} size={size} meta={meta}>
         <p className="line-clamp-2 text-[15px] leading-snug font-semibold">{next.title}</p>
         {course && (
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -84,8 +92,9 @@ export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
     )
   }
 
+  // No exams ahead: the timetable on a day with classes, otherwise the study timer this tile shows.
   return (
-    <Square section="school" go={go} params={{ tab: 'study' }} size={size}>
+    <Square section="school" go={go} params={{ tab: classesToday ? 'timetable' : 'study' }} size={size}>
       <p className="text-[22px] leading-tight font-bold tabular-nums md:text-2xl">{formatMinutes(studied)}</p>
       <p className="text-sm text-slate-500 dark:text-slate-400">focused today</p>
       <div className="mt-auto">

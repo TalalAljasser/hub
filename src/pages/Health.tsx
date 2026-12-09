@@ -1,4 +1,4 @@
-import { Segmented } from '../components/ui'
+import { TabBar, type TabItem } from '../components/TabBar'
 import type { PageProps } from '../features/types'
 import { BodyView } from '../features/health/BodyView'
 import { FoodView } from '../features/health/FoodView'
@@ -20,7 +20,7 @@ const WHOOP_RESULT: Record<string, string> = {
 
 export function HealthPage({ go, params }: PageProps) {
   const [profile, , loaded] = useProfile()
-  const tabs: { value: Tab; label: string }[] = [
+  const tabs: TabItem<Tab>[] = [
     { value: 'today', label: 'Today' },
     { value: 'habits', label: 'Habits' },
     { value: 'food', label: 'Food' },
@@ -35,9 +35,7 @@ export function HealthPage({ go, params }: PageProps) {
 
   return (
     <div>
-      <div className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <Segmented value={tab} onChange={(t) => go('health', t === 'today' ? undefined : { tab: t })} options={tabs} />
-      </div>
+      <TabBar label="Health sections" className="mb-4" tabs={tabs} value={tab} onChange={(t) => go('health', t === 'today' ? undefined : { tab: t })} />
       {tab === 'today' && <TodayView go={go} />}
       {tab === 'habits' && <HabitsView />}
       {tab === 'food' && <FoodView />}

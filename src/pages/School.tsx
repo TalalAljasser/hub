@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Segmented } from '../components/ui'
+import { TabBar, type TabItem } from '../components/TabBar'
 import { useNow } from '../lib/hooks'
 import type { PageProps } from '../features/types'
 import { CourseSheet } from '../features/school/CourseSheet'
@@ -13,7 +13,7 @@ import type { Course } from '../types'
 
 type Tab = 'timetable' | 'exams' | 'grades' | 'study'
 
-const TABS: { value: Tab; label: string }[] = [
+const TABS: TabItem<Tab>[] = [
   { value: 'timetable', label: 'Timetable' },
   { value: 'exams', label: 'Exams' },
   { value: 'grades', label: 'Grades' },
@@ -35,9 +35,7 @@ export function SchoolPage({ go, params }: PageProps) {
 
   return (
     <div>
-      <div className="mb-4 flex justify-center md:justify-start">
-        <Segmented value={tab} onChange={(t) => go('school', { tab: t })} options={TABS} />
-      </div>
+      <TabBar label="School sections" className="mb-4" tabs={TABS} value={tab} onChange={(t) => go('school', { tab: t })} />
 
       {tab === 'timetable' && (
         <div className="space-y-4">

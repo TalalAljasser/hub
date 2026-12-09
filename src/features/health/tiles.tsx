@@ -22,7 +22,8 @@ export function HealthSquare({ go, now, size = 'small' }: SquareProps) {
   const done = habits.filter((h) => isMet(countOn(h.id), h.target)).length
 
   return (
-    <Square section="health" go={go} params={{ tab: 'habits' }} size={size} meta={habits.length > 0 ? `${done}/${habits.length}` : undefined}>
+    // Opens Health's Today, or Habits while the tile is asking you to add your first habit.
+    <Square section="health" go={go} params={habits.length === 0 ? { tab: 'habits' } : undefined} size={size} meta={habits.length > 0 ? `${done}/${habits.length}` : undefined}>
       {habits.length === 0 ? (
         <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Add a habit to tick off each day.</p>
       ) : (

@@ -58,14 +58,15 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
       <div aria-hidden className="hub-wash pointer-events-none absolute inset-x-0 top-0 h-96" />
       <div className="pt-safe pb-safe relative mx-auto w-full max-w-5xl px-4 md:px-8">
         <header className="pt-4 md:pt-10">
-          <div className="flex h-7 items-center justify-between">
-            <p className="truncate text-[13px] font-semibold tracking-wide text-accent-600 uppercase dark:text-accent-400">
+          {/* The row stays 28px tall; its 44px buttons reach a little above and below it. */}
+          <div className="flex h-7 items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-[13px] font-semibold tracking-wide text-accent-600 uppercase dark:text-accent-400">
               <span className="sm:hidden">{format(now, 'EEE d MMM')}</span>
               <span className="hidden sm:inline">{format(now, 'EEEE d MMMM')}</span>
             </p>
-            <div className="-mr-2 flex items-center gap-0.5">
+            <div className="-me-2.5 flex shrink-0 items-center">
               {!online && <OfflineBadge />}
-              <span className="mr-1">
+              <span className="me-1">
                 <WeatherChip />
               </span>
               <AskButton />
@@ -102,7 +103,22 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
 
         <HubCards slot="top" go={go} now={now} className="mt-5 md:mt-6" />
 
-        <div className="@container mt-4 md:mt-6">
+        <div className="@container mt-3 md:mt-5">
+          {/* Edit sits by the squares as well as at the bottom, so sizes and order are easy to find. */}
+          <div className="mb-1 flex items-center justify-between">
+            <h2 className="text-[13px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">Squares</h2>
+            <button
+              type="button"
+              onClick={() => {
+                haptic()
+                setEditing(true)
+              }}
+              aria-label="Edit squares"
+              className="-me-3 inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            >
+              <LayoutGrid size={15} /> Edit
+            </button>
+          </div>
           <div className="hub-grid">
             {squares
               .filter((sq) => !layout.hidden.includes(sq.id))
@@ -121,11 +137,12 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
         </div>
         <div className="flex justify-center pt-6 pb-10">
           <button
+            type="button"
             onClick={() => {
               haptic()
               setEditing(true)
             }}
-            className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
             <LayoutGrid size={16} /> Edit hub
           </button>
@@ -156,19 +173,22 @@ function Capture({ today, go }: { today: string; go: Go }) {
   return (
     <section className="mt-5 -mb-2 md:mt-0" aria-label="Quick add">
       <div className="mb-2.5 flex items-center justify-between gap-2">
-        <Segmented
-          value={mode}
-          onChange={setMode}
-          options={[
-            { value: 'task', label: 'Task' },
-            { value: 'event', label: 'Event' },
-            { value: 'idea', label: 'Idea' },
-            { value: 'email', label: 'Email' },
-          ]}
-        />
+        {/* Taller buttons, so the switch is as easy to tap as the AI buttons beside it (44px in all). */}
+        <div className="[&>div>button]:min-h-10">
+          <Segmented
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'task', label: 'Task' },
+              { value: 'event', label: 'Event' },
+              { value: 'idea', label: 'Idea' },
+              { value: 'email', label: 'Email' },
+            ]}
+          />
+        </div>
         <AiQuickButtons />
       </div>
-      {mode === 'task' && <QuickAddTask placeholder="Add a task: “essay due fri 5pm #school”" />}
+      {mode === 'task' && <QuickAddTask placeholder="Add a task: “call the dentist tomorrow 10am”" />}
       {mode === 'event' && <QuickAddEvent date={today} />}
       {mode === 'idea' && <IdeaComposer compact />}
       {mode === 'email' && <QuickEmail go={go} />}
@@ -209,7 +229,7 @@ function QuickEmail({ go }: { go: Go }) {
           className="field w-full pr-11"
           value={shown}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Email: “tell dr smith I’ll miss tuesday, I’m ill”"
+          placeholder="Email: “ask the landlord when the boiler will be fixed”"
           aria-label="What the email should say"
         />
         {dictation.supported && (
@@ -237,10 +257,11 @@ function QuickEmail({ go }: { go: Go }) {
 function HeaderButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-90 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+      className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-90 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
     >
       {children}
     </button>

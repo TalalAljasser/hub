@@ -24,7 +24,8 @@ export function FaithSquare({ go, now, size = 'small' }: SquareProps) {
 
   if (!next) {
     return (
-      <Square section="prayer" go={(_, p) => go('settings', p)} size={size}>
+      // Opens Settings at the Location card.
+      <Square section="prayer" go={(_, p) => go('settings', p)} params={{ focus: 'location' }} size={size}>
         <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Set your location to see prayer times, even offline.</p>
         <p className="mt-auto text-sm font-semibold text-violet-600 dark:text-violet-400">Set location</p>
       </Square>

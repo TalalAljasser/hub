@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react'
-import { cx } from '../components/ui'
+import { TabBar, type TabItem } from '../components/TabBar'
 import type { PageProps } from '../features/types'
 import { InsightsTab } from '../features/life/InsightsTab'
 import { JournalTab } from '../features/life/Journal'
@@ -12,12 +11,11 @@ import { TripsTab } from '../features/life/TripsTab'
 import { VaultTab } from '../features/life/VaultTab'
 import { GettingAround } from '../features/world/GettingAround'
 import { todayKey } from '../lib/dates'
-import { haptic } from '../lib/haptics'
 import { useNow } from '../lib/hooks'
 import { inLondon, useProfile } from '../lib/profile'
 
 type Tab = 'journal' | 'people' | 'lists' | 'trips' | 'transit' | 'media' | 'parcels' | 'renewals' | 'vault' | 'insights'
-const TABS: { value: Tab; label: string }[] = [
+const TABS: TabItem<Tab>[] = [
   { value: 'journal', label: 'Journal' },
   { value: 'people', label: 'People' },
   { value: 'lists', label: 'Lists' },
@@ -41,15 +39,10 @@ export function LifePage({ go, params }: PageProps) {
   const listId = params.get('list')
   const tripId = params.get('trip')
 
-  // The tab (and open list or trip) live in the address, so tiles and reminders can link straight to them.
-  const setTab = (t: Tab) => {
-    if (t !== tab) haptic()
-    go('life', { tab: t })
-  }
-
   return (
     <div>
-      <TabRow tabs={tabs} value={tab} onChange={setTab} />
+      {/* The tab (and open list or trip) live in the address, so tiles and reminders can link straight to them. */}
+      <TabBar label="Life sections" className="mb-4" tabs={tabs} value={tab} onChange={(t) => go('life', { tab: t })} />
       {tab === 'journal' && <JournalTab key={today} today={today} />}
       {tab === 'people' && <PeopleTab today={today} />}
       {tab === 'lists' && <ListsTab listId={listId} onOpen={(id) => go('life', id ? { tab: 'lists', list: id } : { tab: 'lists' })} />}
@@ -61,37 +54,5 @@ export function LifePage({ go, params }: PageProps) {
       {tab === 'vault' && <VaultTab />}
       {tab === 'insights' && <InsightsTab today={today} />}
     </div>
-  )
-}
-
-/** Life's tabs: one scrolling row on a phone, wrapping onto the page width on bigger screens. */
-function TabRow({ tabs, value, onChange }: { tabs: { value: Tab; label: string }[]; value: Tab; onChange: (t: Tab) => void }) {
-  const active = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [value])
-
-  return (
-    <nav aria-label="Life" className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
-      <div className="inline-flex gap-0.5 rounded-lg bg-slate-100 p-0.5 md:flex-wrap dark:bg-slate-800">
-        {tabs.map((t) => (
-          <button
-            key={t.value}
-            ref={t.value === value ? active : undefined}
-            type="button"
-            aria-current={t.value === value ? 'page' : undefined}
-            onClick={() => onChange(t.value)}
-            className={cx(
-              'rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap transition',
-              t.value === value
-                ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white'
-                : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-    </nav>
   )
 }
