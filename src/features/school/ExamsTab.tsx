@@ -1,21 +1,30 @@
 import { addDays, format } from 'date-fns'
-import { ChevronDown, ClipboardList, MapPin, Plus, Trash2 } from 'lucide-react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { BookOpenCheck, ChevronDown, ClipboardList, MapPin, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { newId } from '../../db'
+import { db, newId } from '../../db'
 import { Button, Empty, Field, Sheet, cx } from '../../components/ui'
 import { DOT, asColor } from '../../lib/colors'
 import { formatTime, fromKey, toKey } from '../../lib/dates'
-import type { Course, Exam } from '../../types'
+import { haptic } from '../../lib/haptics'
+import type { Course, Exam, Task } from '../../types'
 import { URGENCY_CHIP, cap } from './format'
+import { REVISION_PREFIX, revisionDays, revisionProgress } from './revision'
+import { RevisionSheet } from './RevisionSheet'
+import { removeExam } from './revisionStore'
 import { examCountdown, splitExams } from './schedule'
-import { deleteExam, saveExam } from './store'
+import { saveExam } from './store'
+
+const NO_TASKS: Task[] = []
 
 export function ExamsTab({ exams, courses, now }: { exams: Exam[]; courses: Course[]; now: Date }) {
   const [editing, setEditing] = useState<Exam | null>(null)
+  const [planning, setPlanning] = useState<Exam | null>(null)
   const [showPast, setShowPast] = useState(false)
   const today = toKey(now)
   const { upcoming, past } = useMemo(() => splitExams(exams, today), [exams, today])
   const byId = useMemo(() => new Map(courses.map((c) => [c.id, c])), [courses])
+  const revision = useLiveQuery(() => db.tasks.where('id').startsWith(REVISION_PREFIX).toArray(), []) ?? NO_TASKS
 
   const newExam = () =>
     setEditing({ id: newId(), title: '', date: toKey(addDays(now, 7)), time: '09:00', createdAt: 0, updatedAt: 0 })
@@ -34,13 +43,25 @@ export function ExamsTab({ exams, courses, now }: { exams: Exam[]; courses: Cour
       {upcoming.length === 0 ? (
         <div className="card">
           <Empty icon={<ClipboardList size={40} />} title="No exams coming up">
-            Add your exam dates to see a countdown here and on your hub.
+            Add your exam dates to see a countdown here and on your hub, and plan your revision.
           </Empty>
         </div>
       ) : (
         <ul className="space-y-2">
           {upcoming.map((e) => (
-            <ExamRow key={e.id} exam={e} course={e.courseId ? byId.get(e.courseId) : undefined} now={now} onOpen={setEditing} />
+            <ExamRow
+              key={e.id}
+              exam={e}
+              course={e.courseId ? byId.get(e.courseId) : undefined}
+              now={now}
+              progress={revisionProgress(e.id, revision)}
+              canPlan={revisionDays(today, e.date).length > 0}
+              onOpen={setEditing}
+              onPlan={(x) => {
+                haptic()
+                setPlanning(x)
+              }}
+            />
           ))}
         </ul>
       )}
@@ -67,20 +88,36 @@ export function ExamsTab({ exams, courses, now }: { exams: Exam[]; courses: Cour
       )}
 
       {editing && <ExamSheet key={editing.id} exam={editing} courses={courses} onClose={() => setEditing(null)} />}
+      {planning && (
+        <RevisionSheet key={planning.id} exam={planning} course={planning.courseId ? byId.get(planning.courseId) : undefined} onClose={() => setPlanning(null)} />
+      )}
     </div>
   )
 }
 
-function ExamRow({ exam, course, now, onOpen }: { exam: Exam; course?: Course; now: Date; onOpen: (e: Exam) => void }) {
+function ExamRow({
+  exam,
+  course,
+  now,
+  progress,
+  canPlan,
+  onOpen,
+  onPlan,
+}: {
+  exam: Exam
+  course?: Course
+  now: Date
+  progress?: { done: number; total: number }
+  canPlan?: boolean
+  onOpen: (e: Exam) => void
+  onPlan?: (e: Exam) => void
+}) {
   const d = fromKey(exam.date)
   const { label, urgency } = examCountdown(exam, now)
+  const planned = !!progress?.total
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => onOpen(exam)}
-        className="card flex w-full items-center gap-3 p-3 text-left transition hover:border-slate-300 dark:hover:border-slate-700"
-      >
+    <li className="card overflow-hidden">
+      <button type="button" onClick={() => onOpen(exam)} className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
         <span className="flex w-12 shrink-0 flex-col items-center rounded-xl bg-slate-50 py-1.5 dark:bg-slate-800/60">
           <span className="text-[10px] font-semibold tracking-wide text-slate-400 uppercase">{format(d, 'MMM')}</span>
           <span className="text-lg leading-tight font-bold tabular-nums">{format(d, 'd')}</span>
@@ -105,6 +142,28 @@ function ExamRow({ exam, course, now, onOpen }: { exam: Exam; course?: Course; n
         </span>
         <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', URGENCY_CHIP[urgency])}>{cap(label)}</span>
       </button>
+      {onPlan && (canPlan || planned) && (
+        <div className="flex items-center gap-2 border-t border-slate-100 px-3 py-1.5 dark:border-slate-800">
+          <BookOpenCheck size={14} className="shrink-0 text-slate-400" />
+          {planned ? (
+            <>
+              <span className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400">
+                {progress!.done} of {progress!.total} revision sessions done
+              </span>
+              <div className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(progress!.done / progress!.total) * 100}%` }} />
+              </div>
+            </>
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400">No revision planned yet</span>
+          )}
+          {canPlan && (
+            <Button size="sm" variant="ghost" className="-mr-1.5 shrink-0" onClick={() => onPlan(exam)}>
+              {planned ? 'Re-plan' : 'Plan revision'}
+            </Button>
+          )}
+        </div>
+      )}
     </li>
   )
 }
@@ -118,6 +177,7 @@ function ExamSheet({ exam, courses, onClose }: { exam: Exam; courses: Course[]; 
   async function save() {
     if (!d.title.trim() || !d.date) return
     await saveExam(d)
+    haptic()
     onClose()
   }
 
@@ -132,10 +192,8 @@ function ExamSheet({ exam, courses, onClose }: { exam: Exam; courses: Course[]; 
             <Button
               variant="danger"
               onClick={async () => {
-                if (confirm(`Delete “${exam.title}”?`)) {
-                  await deleteExam(exam.id)
-                  onClose()
-                }
+                await removeExam(exam)
+                onClose()
               }}
             >
               <Trash2 size={16} /> Delete
@@ -177,7 +235,7 @@ function ExamSheet({ exam, courses, onClose }: { exam: Exam; courses: Course[]; 
             <input type="time" className="field" value={d.time ?? ''} onChange={(e) => set('time', e.target.value || undefined)} />
           </Field>
         </div>
-        <Field label="Room">
+        <Field label="Room" hint="With a room, you get a “time to leave” alert on the day.">
           <input className="field" value={d.room ?? ''} onChange={(e) => set('room', e.target.value)} placeholder="Hall, building, seat…" />
         </Field>
         <Field label="Notes">

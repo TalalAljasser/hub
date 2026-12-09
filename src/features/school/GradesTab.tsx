@@ -1,23 +1,29 @@
 import { BarChart3, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { removeWithUndo } from '../../components/Toast'
 import { newId } from '../../db'
 import { Button, Card, Empty, Field, Segmented, Sheet, cx } from '../../components/ui'
 import { DOT, asColor } from '../../lib/colors'
+import { haptic } from '../../lib/haptics'
+import { useProfile } from '../../lib/profile'
 import type { Assessment, Course } from '../../types'
 import { useGpaPref } from './data'
 import { fmtGpa, fmtNumber, fmtPct, fmtPoints } from './format'
 import {
-  DEFAULT_GOAL,
+  DEFAULT_CUSTOM_TARGETS,
   SCALES,
   convertPoints,
   courseGrade,
   coursePoints,
   gpa,
-  neededForTarget,
   parseScore,
+  targetsFor,
   type GpaScale,
+  type Target,
+  type TargetSet,
 } from './grades'
-import { deleteAssessment, saveAssessment, setGradePoints } from './store'
+import { GpaGoal, NeedTable, TargetChooser } from './NeedPanel'
+import { saveAssessment, setGradePoints } from './store'
 
 export function GradesTab({
   courses,
@@ -29,7 +35,10 @@ export function GradesTab({
   onEditCourse: (c: Course | 'new') => void
 }) {
   const [pref, setPref] = useGpaPref()
+  const [profile] = useProfile()
   const scale: GpaScale = pref.scale === 5 ? 5 : 4
+  const targetSet: TargetSet = pref.targetSet ?? (profile.country.toUpperCase() === 'GB' ? 'classes' : 'letters')
+  const targets = targetsFor(targetSet, scale, pref.customTargets ?? DEFAULT_CUSTOM_TARGETS)
   const [editing, setEditing] = useState<Assessment | null>(null)
 
   const itemsBy = useMemo(() => {
@@ -105,7 +114,25 @@ export function GradesTab({
             ]}
           />
         </div>
+        <GpaGoal
+          courses={active}
+          itemsOf={items}
+          scale={scale}
+          goal={pref.gpaGoal}
+          onGoal={(g) => void setPref({ gpaGoal: g })}
+        />
       </Card>
+
+      {active.length > 0 && (
+        <TargetChooser
+          set={targetSet}
+          custom={pref.customTargets ?? DEFAULT_CUSTOM_TARGETS}
+          onChange={(patch) => {
+            haptic()
+            void setPref(patch)
+          }}
+        />
+      )}
 
       {active.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
@@ -115,8 +142,7 @@ export function GradesTab({
               course={c}
               items={items(c)}
               scale={scale}
-              goal={pref.goals?.[c.id] ?? DEFAULT_GOAL}
-              onGoal={(g) => void setPref({ goals: { ...pref.goals, [c.id]: g } })}
+              targets={targets}
               onEditCourse={() => onEditCourse(c)}
               onEditItem={setEditing}
               onAddItem={() => newItem(c)}
@@ -157,8 +183,7 @@ function CourseGrades({
   course,
   items,
   scale,
-  goal,
-  onGoal,
+  targets,
   onEditCourse,
   onEditItem,
   onAddItem,
@@ -166,8 +191,7 @@ function CourseGrades({
   course: Course
   items: Assessment[]
   scale: GpaScale
-  goal: number
-  onGoal: (g: number) => void
+  targets: Target[]
   onEditCourse: () => void
   onEditItem: (a: Assessment) => void
   onAddItem: () => void
@@ -175,9 +199,6 @@ function CourseGrades({
   const g = courseGrade(items)
   const points = coursePoints(course, items, scale)
   const auto = coursePoints({}, items, scale)
-  const needed = neededForTarget(items, goal)
-  const goals = SCALES[scale].filter((b) => Number.isFinite(b.min))
-  const goalKnown = goals.some((b) => b.min === goal)
 
   return (
     <section className="card p-4">
@@ -240,24 +261,7 @@ function CourseGrades({
         <Plus size={14} /> Add assessment
       </Button>
 
-      <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/50">
-        <label className="flex items-center gap-2">
-          <span className="text-slate-500 dark:text-slate-400">Aiming for</span>
-          <select
-            className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-sm font-medium dark:border-slate-700 dark:bg-slate-800"
-            value={goal}
-            onChange={(e) => onGoal(Number(e.target.value))}
-          >
-            {!goalKnown && <option value={goal}>{fmtNumber(goal)}%</option>}
-            {goals.map((b) => (
-              <option key={b.letter} value={b.min}>
-                {b.letter} ({b.min}%+)
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="mt-1.5 text-slate-600 dark:text-slate-300">{neededText(items.length, g.percent, needed, goal)}</p>
-      </div>
+      <NeedTable items={items} targets={targets} />
 
       <div className="mt-3 flex items-center justify-between gap-2">
         <span className="text-xs text-slate-500 dark:text-slate-400">Final grade</span>
@@ -265,15 +269,6 @@ function CourseGrades({
       </div>
     </section>
   )
-}
-
-function neededText(count: number, percent: number | null, needed: ReturnType<typeof neededForTarget>, goal: number): string {
-  if (count === 0) return 'Add your assessments and their weights to see what you need.'
-  if (!needed) return percent !== null && percent >= goal ? `Everything’s graded, and you made it.` : 'Everything’s graded.'
-  const rest = `the remaining ${fmtNumber(needed.remaining)}%`
-  if (needed.score <= 0) return `You’ve got it already, whatever happens on ${rest}.`
-  if (needed.score > 100) return `You’d need ${fmtPct(needed.score)} on ${rest}, so it’s out of reach.`
-  return `You need ${fmtPct(Math.ceil(needed.score * 10) / 10)} on average on ${rest}.`
 }
 
 /** Pick a final grade by hand, or leave it on Auto (worked out from the scores). */
@@ -313,6 +308,7 @@ function AssessmentSheet({ item, onClose }: { item: Assessment; onClose: () => v
   async function save() {
     if (!ok) return
     await saveAssessment({ ...item, name, weight: w, score: s })
+    haptic()
     onClose()
   }
 
@@ -327,10 +323,8 @@ function AssessmentSheet({ item, onClose }: { item: Assessment; onClose: () => v
             <Button
               variant="danger"
               onClick={async () => {
-                if (confirm(`Delete “${item.name}”?`)) {
-                  await deleteAssessment(item.id)
-                  onClose()
-                }
+                await removeWithUndo('assessments', item.id, `${item.name} deleted`)
+                onClose()
               }}
             >
               <Trash2 size={16} /> Delete

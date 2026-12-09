@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Copy,
+  Disc3,
   Dumbbell,
   History,
   Play,
@@ -12,14 +13,21 @@ import {
   X,
 } from 'lucide-react'
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
+import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, Card, Chip, Empty, Field, IconButton, Sheet } from '../../components/ui'
 import { formatClock, relativeDay, todayKey } from '../../lib/dates'
+import { haptic } from '../../lib/haptics'
 import { useNow } from '../../lib/hooks'
+import { useProfile } from '../../lib/profile'
 import { useWhoop, type WhoopWorkout } from '../../lib/whoop'
 import type { Workout, WorkoutSet, WorkoutTemplate } from '../../types'
 import { useDraft, useTemplates, useWorkouts } from './data'
+import { PlatesSheet } from './PlatesSheet'
+import { newRecords } from './progress'
+import { RecordsCard } from './RecordsCard'
 import { formatStrain } from './recovery'
-import { addStarterSplit, deleteTemplate, deleteWorkout, saveTemplate, saveWorkout } from './store'
+import { RestTimer } from './RestTimer'
+import { addStarterSplit, saveTemplate, saveWorkout } from './store'
 import {
   bestSets,
   daysAgo,
@@ -85,7 +93,8 @@ function Overview({
 }) {
   const now = useNow(60_000)
   const today = todayKey(now)
-  const { data: whoop } = useWhoop()
+  const [profile] = useProfile()
+  const { data: whoop } = useWhoop(profile.whoop)
   const [editing, setEditing] = useState<WorkoutTemplate | 'new' | null>(null)
   const [shown, setShown] = useState(15)
 
@@ -179,7 +188,7 @@ function Overview({
             <>
               <ul className="-my-1 divide-y divide-slate-100 dark:divide-slate-800">
                 {history.slice(0, shown).map((w) => (
-                  <WorkoutItem key={w.id} workout={w} whoop={whoopOn(whoop.workouts, w.date)} now={now} />
+                  <WorkoutItem key={w.id} workout={w} whoop={profile.whoop ? whoopOn(whoop.workouts, w.date) : []} now={now} />
                 ))}
               </ul>
               {history.length > shown && (
@@ -189,13 +198,15 @@ function Overview({
               )}
             </>
           )}
-          {whoop.connected && (
+          {profile.whoop && whoop.connected && (
             <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
               Workouts are kept in Hub (Whoop doesn’t take them from other apps). Whoop’s own reading for the day shows under each one.
             </p>
           )}
         </Card>
       </div>
+
+      <RecordsCard workouts={workouts} />
 
       {editing && <TemplateSheet key={editing === 'new' ? 'new' : editing.id} template={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </div>
@@ -219,9 +230,7 @@ function WorkoutItem({ workout: w, whoop, now }: { workout: Workout; whoop: Whoo
         <IconButton
           label={`Delete ${w.name} workout`}
           className="-mt-1 -mr-2 h-8 w-8 hover:text-rose-600 dark:hover:text-rose-400"
-          onClick={() => {
-            if (confirm(`Delete this ${w.name} workout? This can’t be undone.`)) void deleteWorkout(w.id)
-          }}
+          onClick={() => void removeWithUndo('workouts', w.id, `${w.name} workout deleted`)}
         >
           <Trash2 size={15} />
         </IconButton>
@@ -291,11 +300,9 @@ function TemplateSheet({ template, onClose }: { template: WorkoutTemplate | null
           {template ? (
             <Button
               variant="danger"
-              onClick={async () => {
-                if (confirm(`Delete “${template.name}”? Workouts you logged with it are kept.`)) {
-                  await deleteTemplate(template.id)
-                  onClose()
-                }
+              onClick={() => {
+                void removeWithUndo('workoutTemplates', template.id, `${template.name} deleted. Your workouts are kept.`)
+                onClose()
               }}
             >
               <Trash2 size={16} /> Delete
@@ -381,6 +388,7 @@ function Logger({
   const [adding, setAdding] = useState('')
   const [focus, setFocus] = useState('')
   const [saving, setSaving] = useState(false)
+  const [plates, setPlates] = useState(false)
 
   const sets = draftSets(draft)
   const volume = totalVolume(sets)
@@ -401,8 +409,15 @@ function Logger({
     if (sets.length === 0 || saving) return
     setSaving(true)
     try {
+      const records = newRecords(workouts, sets)
       await saveWorkout({ date: draft.date, name: draft.name, templateId: draft.templateId, sets })
       setDraft(null)
+      haptic('success')
+      if (records.length) {
+        toast(records.length === 1 ? `New record! ${records[0].text}.` : `${records.length} new records: ${records.map((r) => r.exercise).join(', ')}.`, { tone: 'success', ms: 7000 })
+      } else {
+        toast('Workout saved.', { tone: 'success' })
+      }
     } finally {
       setSaving(false)
     }
@@ -427,6 +442,8 @@ function Logger({
           Finish
         </Button>
       </section>
+
+      <RestTimer />
 
       {draft.exercises.map((ex, i) => (
         <ExerciseCard
@@ -473,8 +490,12 @@ function Logger({
         >
           <Trash2 size={14} /> Discard
         </Button>
-        <p className="text-xs text-slate-400 dark:text-slate-500">Saved on this device as you go.</p>
+        <Button size="sm" variant="ghost" onClick={() => setPlates(true)}>
+          <Disc3 size={14} /> Plates
+        </Button>
       </div>
+      <p className="text-center text-xs text-slate-400 dark:text-slate-500">Saved on this device as you go.</p>
+      {plates && <PlatesSheet onClose={() => setPlates(false)} />}
     </div>
   )
 }

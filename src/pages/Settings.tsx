@@ -8,6 +8,7 @@ import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { EmailCard } from '../features/mail/settings'
 import { AiCard } from '../features/ai/settings'
 import { GoogleCalendarCard } from '../features/calendar/settings'
+import { SchoolHealthSettings } from '../features/health/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { AboutCard } from '../features/profile/About'
 import { useFeatures } from '../features/profile/hooks'
@@ -125,6 +126,7 @@ export function SettingsPage({
         </Group>
 
         <Group title="More" id="more">
+          <SchoolHealthSettings />
           {/* Feature settings: add one line per feature here, e.g. <BriefSettingsCard />. */}
         </Group>
 

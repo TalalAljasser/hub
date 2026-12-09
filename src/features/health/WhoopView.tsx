@@ -1,21 +1,20 @@
-import { Activity, BedDouble, Flame, HeartPulse, Link2, Moon, RefreshCw, ServerOff } from 'lucide-react'
+import { Activity, Flame, HeartPulse, Link2, Moon, RefreshCw, ServerOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Button, Card, Field, IconButton, Segmented, Toggle, cx } from '../../components/ui'
-import { dayKeyOf, formatClock, formatTime, relativeDay, todayKey } from '../../lib/dates'
-import { useNow, useOnline, type Go } from '../../lib/hooks'
-import { DEFAULT_REMINDER_PREFS, usePref, type ReminderPrefs } from '../../lib/prefs'
+import { Button, Card, IconButton, cx } from '../../components/ui'
+import { dayKeyOf, formatClock, relativeDay, todayKey } from '../../lib/dates'
+import { useNow, useOnline } from '../../lib/hooks'
 import { connectWhoop, disconnectWhoop, useWhoop, type WhoopSummary } from '../../lib/whoop'
-import { BAND_RING, BAND_TEXT, durationMinutes, formatHours, formatMinutes, formatStrain, recoveryBand, windDownTime } from './recovery'
+import { BAND_RING, BAND_TEXT, durationMinutes, formatHours, formatMinutes, formatStrain, recoveryBand } from './recovery'
 import { Ring } from './Ring'
 
 const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 const pctFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 
-export function WhoopView({ go }: { go: Go }) {
+/** Whoop's recovery, sleep, strain and workouts. (Bedtime and the coach are on the Today tab.) */
+export function WhoopView() {
   return (
     <div className="space-y-4">
       <WhoopData />
-      <BedtimeCard go={go} />
     </div>
   )
 }
@@ -270,57 +269,6 @@ function WorkoutsCard({ data }: { data: WhoopSummary }) {
             )
           })}
         </ul>
-      )}
-    </Card>
-  )
-}
-
-/* ---------- Bedtime reminder (a synced setting; the reminder itself is built centrally) ---------- */
-
-const LEADS = [
-  { value: '0', label: 'At bedtime' },
-  { value: '15', label: '15 min' },
-  { value: '30', label: '30 min' },
-  { value: '60', label: '1 hour' },
-]
-
-function BedtimeCard({ go }: { go: Go }) {
-  const [prefs, setPrefs] = usePref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS)
-  const on = !!prefs.bedtime
-  const lead = String(prefs.bedtimeLead)
-  return (
-    <Card
-      title="Bedtime"
-      icon={<BedDouble size={16} className="text-violet-500" />}
-      action={<Toggle checked={on} onChange={(v) => void setPrefs({ bedtime: v ? '23:00' : '' })} label="Bedtime reminder" />}
-    >
-      <p className="text-sm text-slate-500 dark:text-slate-400">
-        You’ll get a wind-down reminder (needs reminders on in{' '}
-        <button type="button" onClick={() => go('settings')} className="font-medium text-accent-600 hover:underline dark:text-accent-400">
-          Settings
-        </button>
-        ).
-      </p>
-      {on && (
-        <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-3">
-          <div className="w-36">
-            <Field label="Bedtime">
-              <input
-                type="time"
-                className="field"
-                value={prefs.bedtime}
-                onChange={(e) => e.target.value && void setPrefs({ bedtime: e.target.value })}
-              />
-            </Field>
-          </div>
-          <div>
-            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Remind me</span>
-            <Segmented value={lead} onChange={(v) => void setPrefs({ bedtimeLead: Number(v) })} options={LEADS} />
-          </div>
-          <p className="w-full text-xs text-slate-400 dark:text-slate-500">
-            Reminder at {formatTime(windDownTime(prefs.bedtime, prefs.bedtimeLead))}, every night.
-          </p>
-        </div>
       )}
     </Card>
   )
