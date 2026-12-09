@@ -1,11 +1,14 @@
-import { CalendarDays, ChevronDown, Plus } from 'lucide-react'
+import { CalendarDays, Camera, ChevronDown, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, Chip, cx } from '../../components/ui'
+import { AI_CONFIGURED } from '../../lib/ai'
 import { relativeDay } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { Expense } from '../../types'
+import { openSheet } from '../hub/sheetStore'
+import { ServerGated } from '../profile/ServerNote'
 import { INCOME } from './categories'
 import { formatExpense } from './format'
 import { convert, loadRates } from './fx'
@@ -96,6 +99,22 @@ export function QuickAdd({ prefs, onAdded }: { prefs: MoneyPrefs; onAdded?: (e: 
             autoComplete="off"
           />
         </div>
+        {AI_CONFIGURED && (
+          <ServerGated>
+            <button
+              type="button"
+              onClick={() => {
+                haptic()
+                openSheet({ kind: 'snap', mode: 'receipt' })
+              }}
+              title="Snap a receipt"
+              aria-label="Snap a receipt"
+              className="flex shrink-0 items-center justify-center rounded-lg bg-slate-100 px-2.5 text-slate-600 transition hover:bg-slate-200 active:scale-95 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              <Camera size={17} />
+            </button>
+          </ServerGated>
+        )}
         {second && (
           <button
             type="button"

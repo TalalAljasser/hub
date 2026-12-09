@@ -9,7 +9,8 @@ import { useSyncExternalStore } from 'react'
 export type HubSheet =
   | { kind: 'ask'; initial?: string }
   | { kind: 'brain-dump' }
-  | { kind: 'snap' }
+  /** A photo of a poster or timetable (events), or a receipt (a payment). */
+  | { kind: 'snap'; mode?: 'events' | 'receipt' }
   | { kind: 'plan-day' }
   | { kind: 'weekly-review' }
   | { kind: 'new-task' }

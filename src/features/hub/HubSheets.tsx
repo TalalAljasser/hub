@@ -1,5 +1,5 @@
 import { Command } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { QuickAddEvent } from '../../components/events'
 import { QuickAddTask } from '../../components/tasks'
 import { Sheet } from '../../components/ui'
@@ -20,6 +20,10 @@ import { closeSheet, useHubSheet } from './sheetStore'
 export function HubSheets({ go }: { go: Go }) {
   const s = useHubSheet()
   const kind = s?.kind
+  // Kept after the sheet closes, so it doesn't change while it slides away.
+  const [snapMode, setSnapMode] = useState<'events' | 'receipt'>('events')
+  const wantSnap = s?.kind === 'snap' ? (s.mode ?? 'events') : snapMode
+  if (wantSnap !== snapMode) setSnapMode(wantSnap)
   return (
     <>
       <QuickSheet open={kind === 'new-task' || kind === 'new-event'} mode={kind === 'new-event' ? 'event' : 'task'} onClose={closeSheet} />
@@ -30,7 +34,7 @@ export function HubSheets({ go }: { go: Go }) {
         <>
           <AskSheet open={kind === 'ask'} onClose={closeSheet} go={go} initial={s?.kind === 'ask' ? s.initial : undefined} />
           <BrainDumpSheet open={kind === 'brain-dump'} onClose={closeSheet} />
-          <SnapSheet open={kind === 'snap'} onClose={closeSheet} mode="events" />
+          <SnapSheet open={kind === 'snap'} onClose={closeSheet} mode={wantSnap} />
           <PlanDaySheet open={kind === 'plan-day'} onClose={closeSheet} />
           <WeeklyReviewSheet open={kind === 'weekly-review'} onClose={closeSheet} />
         </>
