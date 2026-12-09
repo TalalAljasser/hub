@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Brain, Camera, NotebookPen, Sparkles, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { IconButton, cx } from '../../components/ui'
-import { db } from '../../db'
+import { db, getOwn } from '../../db'
 import { AI_CONFIGURED } from '../../lib/ai'
 import { haptic } from '../../lib/haptics'
 import { useSetting, type Go } from '../../lib/hooks'
@@ -92,7 +92,7 @@ interface ReviewPromptState {
 export function ReviewPrompt({ now, className }: { go: Go; now: Date; className?: string }) {
   const week = reviewWeek(now)
   const [state, setState] = useSetting<ReviewPromptState>('hub-review-prompt', { dismissed: '' })
-  const done = useLiveQuery(() => (week ? db.reviews.get(reviewId(week)).then((r) => !!r) : true), [week])
+  const done = useLiveQuery(() => (week ? getOwn(db.reviews, reviewId(week)).then((r) => !!r) : true), [week])
   if (!AI_CONFIGURED || !week || done !== false || state.dismissed === week) return null
   return (
     <ServerGated>

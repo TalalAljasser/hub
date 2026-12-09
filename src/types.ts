@@ -211,7 +211,7 @@ export interface Subscription {
 /* ---------- Life ---------- */
 
 export interface JournalEntry {
-  /** 'j-' + date: one entry per day */
+  /** '#j-' + date: one entry per day (a private id, see lib/privateId.ts) */
   id: string
   /** yyyy-MM-dd */
   date: string
@@ -331,7 +331,7 @@ export interface Workout {
 /* ---------- Faith ---------- */
 
 export interface QuranLog {
-  /** 'q-' + date */
+  /** '#q-' + date (private) */
   id: string
   date: string
   /** Pages read that day */
@@ -342,7 +342,7 @@ export interface QuranLog {
 }
 
 export interface Fast {
-  /** 'f-' + date */
+  /** '#f-' + date (private) */
   id: string
   date: string
   kind: 'ramadan' | 'makeup' | 'voluntary'
@@ -391,7 +391,7 @@ export interface Goal {
 export type PrayerName = 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha'
 export type PrayerMark = 'ontime' | 'late' | 'missed' | 'qada'
 
-/** One day's prayers: 'p-' + date */
+/** One day's prayers: '#p-' + date (private) */
 export interface PrayerLog {
   id: string
   date: string
@@ -544,7 +544,7 @@ export interface Meal {
   updatedAt: number
 }
 
-/** 'w-' + date */
+/** '#w-' + date (private) */
 export interface WaterLog {
   id: string
   date: string
@@ -552,7 +552,7 @@ export interface WaterLog {
   updatedAt: number
 }
 
-/** A day of numbers from Apple Health (through a Shortcut) or typed in: 'hd-' + date */
+/** A day of numbers from Apple Health (through a Shortcut) or typed in: '#hd-' + date (private) */
 export interface HealthDay {
   id: string
   date: string
@@ -602,7 +602,7 @@ export interface RoutineLog {
   updatedAt: number
 }
 
-/** A weekly review: 'rv-' + the week's Monday */
+/** A weekly review: '#rv-' + the week's Monday (private) */
 export interface Review {
   id: string
   /** Monday, yyyy-MM-dd */

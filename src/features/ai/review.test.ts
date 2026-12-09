@@ -14,7 +14,7 @@ describe('weeks', () => {
     expect(weekToReview(new Date(2026, 11, 14))).toBe('2026-12-07')
   })
   it('names and moves weeks', () => {
-    expect(reviewId('2026-12-07')).toBe('rv-2026-12-07')
+    expect(reviewId('2026-12-07')).toBe('#rv-2026-12-07')
     expect(weekDays('2026-11-30')).toEqual(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'])
     expect(weekLabel('2026-11-30')).toBe('30 Nov – 6 Dec 2026')
     expect(weekLabel('2026-12-07')).toBe('7 – 13 Dec 2026')

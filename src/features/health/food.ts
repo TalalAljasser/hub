@@ -1,3 +1,4 @@
+import { privateId } from '../../lib/privateId'
 import type { Meal } from '../../types'
 
 /** Water and meals: goals (synced) and the sums shown in Health. */
@@ -15,7 +16,8 @@ export const NUTRITION_PREFS_ID = 'nutrition'
 
 export const WATER_STEPS = [250, 500]
 
-export const waterId = (date: string) => `w-${date}`
+/** One row per day; private (see lib/privateId.ts). */
+export const waterId = (date: string) => privateId(`w-${date}`)
 
 export type MealKind = NonNullable<Meal['kind']>
 

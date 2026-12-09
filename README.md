@@ -50,6 +50,14 @@ Open it in Safari, tap Share, then **Add to Home Screen**. Installed copies upda
 
 Tasks, lists, events and ideas sync between devices through Dexie Cloud (`https://zhiam2td0.dexie.cloud`,
 set in `.env`). Sign in from **Settings → Sync** on each device. Prayer location, app lock and theme stay per device.
+
+Everyone who signs in shares the one Dexie Cloud database, so ids made from a name or a date (settings such as
+`profile`, a day's journal `j-2026-12-10`, prayer, water, fasts, Quran, Apple Health, weekly reviews, Google Calendar
+events and imported statement rows) are **private ids** starting with `#` (`src/lib/privateId.ts`): Dexie Cloud keeps
+each under the signed-in user, so two people's `#profile` never clash. Rows saved before this keep their old ids until
+the app moves them (`moveToPrivateIds` in `src/db.ts`): straight away on a device that isn't signed in, and after each
+sync on one that is (so another device's moved rows arrive first and are merged with, newer wins). Until then the app
+finds rows by either id, and restoring an old backup brings its rows back under the private ids.
 The admin key is in `dexie-cloud.key` (git-ignored; keep it private). Allowed addresses:
 `https://talalaljasser.github.io`, `http://localhost:4173`, `http://localhost:5173`
 (add more with `npx dexie-cloud whitelist <origin>`).
@@ -136,7 +144,7 @@ The same Worker also:
 
 ## Code map
 
-- `src/db.ts`: on-device database (Dexie / IndexedDB), backup and restore
+- `src/db.ts`: on-device database (Dexie / IndexedDB), backup and restore, and moving rows to private ids (`src/lib/privateId.ts`; tests in `src/privateIds.test.ts`)
 - `src/store.ts`: all create, update and delete actions
 - `src/lib/parse.ts`: natural-language parsing for tasks and events (tests in `parse.test.ts`)
 - `src/lib/dates.ts`: recurrence, Hijri dates, formatting

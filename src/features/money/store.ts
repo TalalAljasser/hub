@@ -2,7 +2,8 @@ import { toast } from '../../components/Toast'
 import { db, newId } from '../../db'
 import { todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
-import { DEFAULT_MONEY_PREFS, type MoneyPrefs } from '../../lib/prefs'
+import { DEFAULT_MONEY_PREFS, readPref, writePref, type MoneyPrefs } from '../../lib/prefs'
+import { oldId, privateId } from '../../lib/privateId'
 import type { Expense, Subscription } from '../../types'
 import { categoriseInBackground, learnCategory } from './aiCategories'
 import { overdueRenewals } from './calc'
@@ -39,8 +40,8 @@ export async function deleteExpense(id: string | string[]): Promise<void> {
   const imported = rows.filter((e) => e.source === 'import').map((e) => e.id)
   await db.transaction('rw', db.expenses, db.prefs, async () => {
     if (imported.length) {
-      const cur = ((await db.prefs.get(IGNORED))?.value as IgnoredPrefs | undefined)?.ids ?? []
-      await db.prefs.put({ id: IGNORED, value: { ids: [...new Set([...cur, ...imported])].slice(-5000) } })
+      const cur = (await readPref<IgnoredPrefs>(IGNORED))?.ids ?? []
+      await writePref(IGNORED, { ids: [...new Set([...cur, ...imported])].slice(-5000) })
     }
     await db.expenses.bulkDelete(ids)
   })
@@ -57,9 +58,9 @@ export async function removeExpenses(id: string | string[], text: string): Promi
     undo: () =>
       db.transaction('rw', db.expenses, db.prefs, async () => {
         await db.expenses.bulkPut(rows)
-        const cur = ((await db.prefs.get(IGNORED))?.value as IgnoredPrefs | undefined)?.ids ?? []
-        const back = new Set(ids)
-        await db.prefs.put({ id: IGNORED, value: { ids: cur.filter((x) => !back.has(x)) } })
+        const cur = (await readPref<IgnoredPrefs>(IGNORED))?.ids ?? []
+        const back = new Set(ids.map(oldId))
+        await writePref(IGNORED, { ids: cur.filter((x) => !back.has(oldId(x))) })
       }),
   })
 }
@@ -84,8 +85,10 @@ interface IgnoredPrefs {
   ids: string[]
 }
 
+/** Each id in both forms: statement rows deleted before private ids are listed by their old ids ('imp-…'). */
 export async function ignoredIds(): Promise<Set<string>> {
-  return new Set(((await db.prefs.get(IGNORED))?.value as IgnoredPrefs | undefined)?.ids ?? [])
+  const ids = (await readPref<IgnoredPrefs>(IGNORED))?.ids ?? []
+  return new Set(ids.flatMap((id) => [oldId(id), privateId(id)]))
 }
 
 /** Every expense dated within [start, end] (inclusive 'yyyy-MM-dd'). */
@@ -130,10 +133,10 @@ export function rollRenewals(today: string = todayKey()): Promise<number> {
 
 /* ---------- Import ---------- */
 
-/** Which of these ids are already saved. */
+/** Which of these ids are already saved (statement rows from before private ids by their old ids too). */
 export async function savedIds(ids: string[]): Promise<Set<string>> {
-  const found = await db.expenses.bulkGet(ids)
-  return new Set(found.filter((e): e is Expense => !!e).map((e) => e.id))
+  const [found, old] = await Promise.all([db.expenses.bulkGet(ids), db.expenses.bulkGet(ids.map(oldId))])
+  return new Set(ids.filter((_, i) => found[i] || old[i]))
 }
 
 /**
@@ -146,8 +149,8 @@ export async function importRows(rows: ImportRow[], via?: string): Promise<numbe
   const fresh = await db.transaction('rw', db.expenses, db.prefs, async () => {
     const have = await savedIds(rows.map((r) => r.id))
     const ignored = await ignoredIds()
-    const merchants = ((await db.prefs.get(MERCHANTS_PREF))?.value as MerchantCache | undefined) ?? {}
-    const categories = (((await db.prefs.get('money'))?.value as Partial<MoneyPrefs> | undefined)?.categories ?? DEFAULT_MONEY_PREFS.categories) as string[]
+    const merchants = (await readPref<MerchantCache>(MERCHANTS_PREF)) ?? {}
+    const categories = ((await readPref<Partial<MoneyPrefs>>('money'))?.categories ?? DEFAULT_MONEY_PREFS.categories) as string[]
     const now = Date.now()
     const fresh: Expense[] = rows
       .filter((r) => !have.has(r.id) && !ignored.has(r.id))

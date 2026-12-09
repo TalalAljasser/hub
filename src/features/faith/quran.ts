@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns'
 import { fromKey, toKey } from '../../lib/dates'
+import { privateId } from '../../lib/privateId'
 import type { QuranLog } from '../../types'
 
 /** Pages in the standard Madinah mushaf. */
@@ -62,7 +63,8 @@ export function continueSpot(
   return fromReader
 }
 
-export const quranLogId = (date: string) => `q-${date}`
+/** One log per day; private (see lib/privateId.ts). */
+export const quranLogId = (date: string) => privateId(`q-${date}`)
 
 type Reading = Pick<QuranLog, 'pages' | 'lastPage'>
 

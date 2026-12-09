@@ -1,6 +1,6 @@
 import { addDays, startOfDay } from 'date-fns'
 import { useCallback, useEffect, useState } from 'react'
-import { db } from '../../db'
+import { db, putOwn } from '../../db'
 import { fromKey, toKey } from '../../lib/dates'
 import { useSetting } from '../../lib/hooks'
 import { getPref, setPref, usePref } from '../../lib/prefs'
@@ -280,7 +280,8 @@ export async function updateGoogleEvent(before: CalEvent, after: CalEvent): Prom
   const { event } = await writeCall(() => serverApi<{ event: GEvent }>('/gcal/events', 'PUT', { calendar: calendarId, id: before.externalId, event: patch }))
   const saved = toCalEvent(event, cal, Date.now())
   if (!saved) throw new Error('Google Calendar sent back something Hub didn’t understand.')
-  await db.events.put({ ...saved, createdAt: before.createdAt })
+  // putOwn: an event still under its old id (see lib/privateId.ts) doesn't stay behind as a copy.
+  await putOwn(db.events, { ...saved, createdAt: before.createdAt })
   return saved
 }
 

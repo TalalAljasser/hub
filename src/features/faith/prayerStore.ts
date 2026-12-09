@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { format } from 'date-fns'
-import { db } from '../../db'
+import { db, deleteOwn, getOwn, putOwn } from '../../db'
 import { fromKey } from '../../lib/dates'
 import { getPref, setPref } from '../../lib/prefs'
 import type { PrayerLog, PrayerMark, PrayerName } from '../../types'
@@ -16,10 +16,10 @@ export function usePrayerLogs(): PrayerLog[] {
 /** Mark one prayer (null clears it), in a transaction so quick taps all count. */
 export function setPrayerMark(date: string, prayer: PrayerName, mark: PrayerMark | null): Promise<void> {
   return db.transaction('rw', db.prayerLogs, async () => {
-    const cur = await db.prayerLogs.get(prayerLogId(date))
+    const cur = await getOwn(db.prayerLogs, prayerLogId(date))
     const next = withMark(cur, date, prayer, mark)
-    if (Object.keys(next.marks).length) await db.prayerLogs.put(next)
-    else await db.prayerLogs.delete(next.id)
+    if (Object.keys(next.marks).length) await putOwn(db.prayerLogs, next)
+    else await deleteOwn(db.prayerLogs, next.id)
   })
 }
 

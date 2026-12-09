@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
-import { db } from '../../db'
+import { db, getOwn } from '../../db'
 import type { Profile } from '../../lib/profile'
 import { adoptExistingInstall } from '../profile/existingDb'
 import { applyHomeIfUnset } from '../profile/location'
@@ -14,7 +14,7 @@ import { Onboarding } from './Onboarding'
  */
 export function OnboardingGate(props: ThemeProps) {
   // undefined while loading, null when there's no profile yet.
-  const row = useLiveQuery(() => db.prefs.get('profile').then((r) => r ?? null), [])
+  const row = useLiveQuery(() => getOwn(db.prefs, 'profile').then((r) => r ?? null), [])
   const [adopted, setAdopted] = useState<boolean>()
   const saved = (row?.value ?? undefined) as Partial<Profile> | undefined
   const flag = saved?.onboarded

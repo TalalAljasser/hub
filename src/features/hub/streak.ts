@@ -1,5 +1,6 @@
 import { addDays, startOfWeek, subDays } from 'date-fns'
 import { fromKey, toKey } from '../../lib/dates'
+import { privateId } from '../../lib/privateId'
 import type { Task } from '../../types'
 import { todaysTasks } from './now'
 
@@ -68,6 +69,7 @@ export function reviewWeek(now: Date): string | null {
   return null
 }
 
+/** The week's saved review (features/ai/review.ts makes the same id). */
 export function reviewId(week: string): string {
-  return `rv-${week}`
+  return privateId(`rv-${week}`)
 }

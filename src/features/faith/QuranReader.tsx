@@ -2,7 +2,7 @@ import { Bookmark, BookmarkCheck, BookOpenCheck, ChevronLeft, ChevronRight, Load
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, IconButton, cx } from '../../components/ui'
-import { db } from '../../db'
+import { db, deleteOwn, putOwn } from '../../db'
 import { todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { usePref } from '../../lib/prefs'
@@ -136,7 +136,7 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
     haptic('success')
     toast(counted ? `Page ${a.page} reached: ${added} more ${added === 1 ? 'page' : 'pages'} today` : `Your place is now page ${a.page}`, {
       tone: 'success',
-      undo: () => (before ? db.quranLogs.put(before).then(() => undefined) : db.quranLogs.delete(quranLogId(today))),
+      undo: () => (before ? putOwn(db.quranLogs, before) : deleteOwn(db.quranLogs, quranLogId(today))),
     })
   }
 

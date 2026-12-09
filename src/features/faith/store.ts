@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, newId } from '../../db'
+import { db, deleteOwn, getOwn, newId, putOwn } from '../../db'
 import type { Dhikr, Fast, QuranLog } from '../../types'
 import { ADHKAR_KEY, bump, type AdhkarProgress } from './adhkar'
 import { fastId } from './fasting'
@@ -22,7 +22,7 @@ export function logQuran(date: string, change: ReadingChange): Promise<void> {
     const today = all.find((l) => l.date === date)
     const before = lastKnownPage(all, date, true)
     const next = applyReading(today, before, change)
-    await db.quranLogs.put({ id: quranLogId(date), date, pages: next.pages, lastPage: next.lastPage, updatedAt: Date.now() })
+    await putOwn(db.quranLogs, { id: quranLogId(date), date, pages: next.pages, lastPage: next.lastPage, updatedAt: Date.now() })
   })
 }
 
@@ -34,15 +34,15 @@ export function useFasts(): Fast[] {
 
 /** The fast logged for one day, if any (undefined while loading, null if none). */
 export function useFast(date: string): Fast | null | undefined {
-  return useLiveQuery(() => db.fasts.get(fastId(date)).then((f) => f ?? null), [date])
+  return useLiveQuery(() => getOwn(db.fasts, fastId(date)).then((f) => f ?? null), [date])
 }
 
 export async function setFast(date: string, kind: Fast['kind']): Promise<void> {
-  await db.fasts.put({ id: fastId(date), date, kind, updatedAt: Date.now() })
+  await putOwn(db.fasts, { id: fastId(date), date, kind, updatedAt: Date.now() })
 }
 
 export async function removeFast(date: string): Promise<void> {
-  await db.fasts.delete(fastId(date))
+  await deleteOwn(db.fasts, fastId(date))
 }
 
 /** Mark or unmark a day of Ramadan as fasted. */

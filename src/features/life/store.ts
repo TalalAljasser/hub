@@ -1,4 +1,4 @@
-import { db, newId } from '../../db'
+import { db, deleteOwn, getOwn, newId, putOwn } from '../../db'
 import type { Checklist, ChecklistItem, ChecklistKind, Expiry, JournalEntry, Person } from '../../types'
 import { journalId, moveItem, nextOrder } from './logic'
 
@@ -13,7 +13,7 @@ type Mood = NonNullable<JournalEntry['mood']>
 export function saveJournal(date: string, patch: { text?: string; mood?: Mood | null }): Promise<void> {
   const id = journalId(date)
   return db.transaction('rw', db.journal, async () => {
-    const cur = await db.journal.get(id)
+    const cur = await getOwn(db.journal, id)
     const now = Date.now()
     // Spread the stored row so sync bookkeeping (owner, realm) is kept.
     const next: JournalEntry = { ...(cur ?? { id, date, text: '', createdAt: now }), updatedAt: now }
@@ -21,10 +21,10 @@ export function saveJournal(date: string, patch: { text?: string; mood?: Mood | 
     if (patch.mood === null) delete next.mood
     else if (patch.mood !== undefined) next.mood = patch.mood
     if (!next.text.trim() && !next.mood) {
-      if (cur) await db.journal.delete(id)
+      if (cur) await deleteOwn(db.journal, id)
       return
     }
-    await db.journal.put(next)
+    await putOwn(db.journal, next)
   })
 }
 

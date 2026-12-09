@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns'
 import { hijriMonth, toKey } from '../../lib/dates'
+import { privateId } from '../../lib/privateId'
 import type { Fast } from '../../types'
 
 export interface FastingPrefs {
@@ -9,7 +10,8 @@ export interface FastingPrefs {
 
 export const DEFAULT_FASTING: FastingPrefs = { owed: 0 }
 
-export const fastId = (date: string) => `f-${date}`
+/** One fast per day; private (see lib/privateId.ts). */
+export const fastId = (date: string) => privateId(`f-${date}`)
 
 export const FAST_LABELS: Record<Fast['kind'], string> = {
   ramadan: 'Ramadan',

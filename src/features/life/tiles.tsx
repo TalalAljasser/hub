@@ -1,6 +1,6 @@
 import { addDays } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from '../../db'
+import { db, getOwn } from '../../db'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
 import { fromKey, toKey, todayKey } from '../../lib/dates'
@@ -41,7 +41,7 @@ export function LifeSquare({ go, now, size = 'small' }: SquareProps) {
     ])
     return comingUp({ people, expiries, subscriptions, exams, trips }, today, 30)
   }, [today])
-  const entry = useLiveQuery(() => db.journal.get(journalId(today)).then((e) => e ?? null), [today])
+  const entry = useLiveQuery(() => getOwn(db.journal, journalId(today)).then((e) => e ?? null), [today])
   const mood = moodOf(entry?.mood)
   const first = items?.[0]
 

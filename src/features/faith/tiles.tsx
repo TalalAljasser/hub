@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { BookOpen } from 'lucide-react'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
-import { db } from '../../db'
+import { db, getOwn } from '../../db'
 import { formatClock, todayKey } from '../../lib/dates'
 import { useSetting } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
@@ -70,7 +70,7 @@ const DOT: Record<PrayerMark, string> = {
 
 /** Today's five prayers as dots, coloured once marked in the prayer log. */
 function PrayedDots({ today }: { today: string }) {
-  const marks = useLiveQuery(() => db.prayerLogs.get(prayerLogId(today)).then((l) => l?.marks ?? {}), [today])
+  const marks = useLiveQuery(() => getOwn(db.prayerLogs, prayerLogId(today)).then((l) => l?.marks ?? {}), [today])
   if (!marks) return null
   const done = PRAYERS.filter((p) => marks[p]).length
   return (

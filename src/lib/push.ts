@@ -3,7 +3,7 @@ import type { UserLogin } from 'dexie-cloud-addon'
 import { SYNC_URL, db, getSetting, setSetting } from '../db'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from './prayer'
 import { toKey } from './dates'
-import { DEFAULT_REMINDER_PREFS, getPref, type ReminderPrefs } from './prefs'
+import { DEFAULT_REMINDER_PREFS, getPref, readPref, type ReminderPrefs } from './prefs'
 import { getProfile } from './profile'
 import { REMINDER_DAYS, buildPrayerSchedule, buildSchedule, fingerprint, type Reminder, type ScheduleData } from './reminders'
 import { extraReminders, reminderSources } from './reminderSources'
@@ -394,7 +394,7 @@ async function scheduleData(): Promise<ScheduleData> {
     db.expiries.toArray(),
     db.people.toArray(),
   ])
-  const bank = (await db.prefs.get('bank'))?.value as { connected?: boolean; expired?: boolean; bank?: string; validUntil?: string } | undefined
+  const bank = await readPref<{ connected?: boolean; expired?: boolean; bank?: string; validUntil?: string }>('bank')
   const bankLink = bank?.connected && !bank.expired && bank.validUntil ? { name: bank.bank ?? 'Bank', until: bank.validUntil } : undefined
   return { tasks, events, lists, exams, courses, subscriptions, expiries, people, ...(bankLink ? { bankLink } : {}) }
 }
@@ -430,9 +430,9 @@ export function startReminderSync(): void {
   liveQuery(() =>
     Promise.all([
       scheduleData(),
-      db.prefs.get('reminders'),
+      readPref('reminders'),
       // Turning faith features off or on changes the prayer reminders.
-      db.prefs.get('profile'),
+      readPref('profile'),
       db.kv.get('prayer'),
       ...extraTables().map((t) => db.table(t).toArray()),
     ]),

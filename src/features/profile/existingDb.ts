@@ -1,7 +1,8 @@
 import { DATA_TABLES, db, getSetting } from '../../db'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from '../../lib/prayer'
 import type { Profile } from '../../lib/profile'
-import { setPref } from '../../lib/prefs'
+import { oldId } from '../../lib/privateId'
+import { readPref, setPref } from '../../lib/prefs'
 import type { MusicPrefs } from '../connect/tiles'
 import { isExistingInstall, profileFromExisting, seedPatch, type InstallSnapshot } from './existing'
 import { nearestPlace, searchPlaces } from './places'
@@ -13,7 +14,8 @@ async function snapshot(): Promise<InstallSnapshot> {
   const [prefs, kv] = await Promise.all([db.prefs.toCollection().primaryKeys(), db.kv.toCollection().primaryKeys()])
   return {
     counts: Object.fromEntries(tables.map((t, i) => [t, counts[i]])),
-    prefs: prefs.map(String),
+    // Names as before private ids ('#money' → 'money').
+    prefs: prefs.map((k) => oldId(String(k))),
     kv: kv.map(String),
   }
 }
@@ -26,21 +28,21 @@ async function snapshot(): Promise<InstallSnapshot> {
 export async function adoptExistingInstall(): Promise<boolean> {
   if (!isExistingInstall(await snapshot())) return false
   const [mail, prayer, music, whoop, appleDays, saved] = await Promise.all([
-    db.prefs.get('mail'),
+    readPref<{ signName?: string }>('mail'),
     getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER),
-    db.prefs.get('music'),
+    readPref<Partial<MusicPrefs>>('music'),
     db.kv.get('whoop-cache'),
     db.healthDays.filter((d) => d.source === 'apple').count(),
-    db.prefs.get('profile'),
+    readPref<Partial<Profile>>('profile'),
   ])
   const found = profileFromExisting({
-    signName: (mail?.value as { signName?: string } | undefined)?.signName,
+    signName: mail?.signName,
     prayer: hasLocation(prayer) ? prayer : { place: prayer.place },
-    playlistUrls: ((music?.value as Partial<MusicPrefs> | undefined)?.playlists ?? []).map((p) => p.url),
+    playlistUrls: (music?.playlists ?? []).map((p) => p.url),
     whoopConnected: whoop ? !!(whoop.value as { connected?: boolean }).connected : undefined,
     appleHealthDays: appleDays,
   })
-  await setPref<Profile>('profile', seedPatch(saved?.value as Partial<Profile> | undefined, found))
+  await setPref<Profile>('profile', seedPatch(saved, found))
   // The country isn't stored anywhere yet: look the city up near the saved location.
   if (found.city && typeof found.lat === 'number' && typeof found.lng === 'number') void fillCountry(found.city, found.lat, found.lng)
   return true
@@ -51,7 +53,7 @@ async function fillCountry(city: string, lat: number, lng: number): Promise<void
   try {
     const near = nearestPlace(await searchPlaces(city, 10), { lat, lng }, 100)
     if (!near) return
-    const p = (await db.prefs.get('profile'))?.value as Partial<Profile> | undefined
+    const p = await readPref<Partial<Profile>>('profile')
     if (p?.country) return
     await setPref<Profile>('profile', { country: near.country, timezone: near.timezone })
   } catch {

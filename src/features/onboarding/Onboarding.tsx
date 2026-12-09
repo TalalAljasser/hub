@@ -2,7 +2,7 @@ import { ChevronLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, cx } from '../../components/ui'
 import { SYNC_URL, db } from '../../db'
-import { guessCurrency, setPref, type MoneyPrefs } from '../../lib/prefs'
+import { guessCurrency, readPref, setPref, type MoneyPrefs } from '../../lib/prefs'
 import { NEW_PROFILE, type Profile } from '../../lib/profile'
 import { platform } from '../../platform'
 import { saveName } from '../profile/actions'
@@ -37,8 +37,8 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
   // A money currency saved already (only read here; written at the money step).
   useEffect(() => {
     let live = true
-    void db.prefs.get('money').then((row) => {
-      const cur = (row?.value as Partial<MoneyPrefs> | undefined)?.currency
+    void readPref<Partial<MoneyPrefs>>('money').then((money) => {
+      const cur = money?.currency
       if (!live || !cur) return
       setMoneySaved(cur)
       setDraft((d) => ({ ...d, currency: cur }))
@@ -50,7 +50,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
 
   /** The first save starts from a new person's defaults, not an old install's. */
   async function saveProfile(patch: Partial<Profile>) {
-    const exists = !!(await db.prefs.get('profile'))
+    const exists = !!(await readPref('profile'))
     const { onboarded: _o, ...base } = NEW_PROFILE
     await setPref<Profile>('profile', exists ? patch : { ...base, ...patch, onboarded: false })
   }
@@ -116,7 +116,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
     platform.haptic()
     setBusy(true)
     try {
-      const row = (await db.prefs.get('profile'))?.value as Partial<Profile> | undefined
+      const row = await readPref<Partial<Profile>>('profile')
       const { onboarded: _o, ...base } = NEW_PROFILE
       await setPref<Profile>('profile', seedPatch(row, base))
     } catch (e) {
@@ -128,7 +128,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
   /** Signed in on the welcome step: an account that's already set up skips the rest. */
   async function afterSignIn(): Promise<void> {
     await Promise.race([db.cloud.sync({ wait: true, purpose: 'pull' }), new Promise((r) => setTimeout(r, 20_000))])
-    const p = (await db.prefs.get('profile'))?.value as Partial<Profile> | undefined
+    const p = await readPref<Partial<Profile>>('profile')
     if (p?.onboarded) return
     if (await adoptExistingInstall()) return
     setStep('name')
