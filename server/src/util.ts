@@ -6,8 +6,30 @@ export interface KVNamespace {
   delete(key: string): Promise<void>
 }
 
+/** The few D1 calls the server makes (Cloudflare's D1Database, without its type package). */
+export interface D1Result<T = Record<string, unknown>> {
+  results: T[]
+  success: boolean
+  meta: { changes: number; [k: string]: unknown }
+}
+
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement
+  first<T = Record<string, unknown>>(): Promise<T | null>
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>
+  run(): Promise<D1Result>
+}
+
+export interface D1Database {
+  prepare(query: string): D1PreparedStatement
+  /** Runs the statements in one transaction. */
+  batch(statements: D1PreparedStatement[]): Promise<D1Result[]>
+}
+
 export interface Env {
   HUB: KVNamespace
+  /** Devices, reminders, AI counters and the morning brief (see migrations/). */
+  DB: D1Database
   /** Dexie Cloud database the app syncs with. */
   DEXIE_URL: string
   /** Comma-separated origins allowed to call the API (the app's addresses). */
@@ -16,12 +38,26 @@ export interface Env {
   VAPID_SUBJECT: string
   /** Secret: VAPID private key as JWK JSON. */
   VAPID_PRIVATE_JWK: string
-  /** Secret: SHA-256 (hex) of the Dexie Cloud user id that owns this Hub. */
-  OWNER_SUB_SHA256: string
-  /** Secret (optional): SHA-256 (hex) of more Dexie Cloud user ids allowed in, comma-separated. Empty: only the owner. */
-  ALLOWED_SUBS_SHA256?: string
-  /** AI requests a day for each user other than the owner (default 40). */
+  /** Secret: SHA-256 (hex) of the owner's Dexie Cloud user id. The owner has no AI limits, gets the strongest model and every connection. */
+  OWNER_SUB_SHA256?: string
+  /** Secret (optional): SHA-256 (hex) of testers' Dexie Cloud user ids, comma-separated. They can use connections that aren't public yet. */
+  TESTER_SUBS_SHA256?: string
+  /** Connections open to everyone, comma-separated: gmail, outlook, gcal, whoop, bank. The rest are for the owner and testers. */
+  PUBLIC_PROVIDERS?: string
+  /** Free AI requests a day for each user (default 30). */
   AI_DAILY_LIMIT?: string
+  /** AI requests a day for users with Plus (default 200). */
+  AI_PLUS_DAILY_LIMIT?: string
+  /** What all AI may cost in a calendar month (UTC), in US dollars (default 50). Reaching it pauses AI until the next month. */
+  AI_MONTHLY_BUDGET_USD?: string
+  /** '1' pauses AI for everyone but the owner (the off switch). */
+  AI_PAUSED?: string
+  /** AI requests one device may make in a minute and in an hour (defaults 8 and 60). */
+  AI_DEVICE_PER_MINUTE?: string
+  AI_DEVICE_PER_HOUR?: string
+  /** Secrets: a Dexie Cloud client (from dexie-cloud.key) that may delete users, for Delete account. */
+  DEXIE_CLIENT_ID?: string
+  DEXIE_CLIENT_SECRET?: string
   /** Where the app lives (Whoop sends you back here after connecting). */
   APP_URL: string
   /** Secrets from the Whoop developer app; Whoop stays off until both are set. */
@@ -38,7 +74,7 @@ export interface Env {
   MS_CLIENT_ID?: string
   MS_CLIENT_SECRET?: string
   MS_TENANT_ID?: string
-  /** Secret: Claude API key for AI email drafting. */
+  /** Secret: Claude API key for the AI features. */
   ANTHROPIC_API_KEY?: string
   /** '1' only for local testing: lets a fake push service on localhost receive pushes. */
   ALLOW_LOCAL_PUSH?: string
@@ -49,19 +85,27 @@ export interface Env {
 export interface User {
   /** SHA-256 (hex) of their Dexie Cloud user id. */
   id: string
+  /** The owner (OWNER_SUB_SHA256): no AI limits. */
   owner: boolean
-  /** The whole store, for the few keys everyone shares (sign-in states, secret-link index, the user list, devices). */
+  /** The owner or a tester: connections that aren't public yet. */
+  tester: boolean
+  /** The whole store, for the few keys everyone shares (sign-in states, the secret-link index). */
   root: KVNamespace
 }
 
 export const MINUTE = 60_000
+export const HOUR = 60 * MINUTE
+export const DAY = 24 * HOUR
 const MAX_BODY = 512 * 1024
 
 export class HttpError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** A fixed code the app can turn into its own (translated) message, e.g. 'ai_allowance'. */
+  code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    if (code) this.code = code
   }
 }
 
@@ -104,6 +148,21 @@ export function sameHex(a: string, b: string): boolean {
 
 export function allowedOrigins(env: Env): string[] {
   return env.ALLOWED_ORIGINS.split(',').map((s) => s.trim())
+}
+
+/** A var read as a number ≥ 0, else `fallback`. String(): a number in wrangler.toml's [vars] arrives as a number. */
+export function numberVar(v: unknown, fallback: number): number {
+  const raw = String(v ?? '').trim()
+  const n = Number(raw)
+  return raw && Number.isFinite(n) && n >= 0 ? n : fallback
+}
+
+/** A comma- or space-separated var as a list, trimmed and lower-cased. */
+export function listVar(v: unknown): string[] {
+  return String(v ?? '')
+    .split(/[\s,]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
 }
 
 export async function getJson<T>(env: Env, key: string): Promise<T | null> {

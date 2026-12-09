@@ -1,42 +1,59 @@
 /**
  * Who is calling, and which part of the store is theirs.
  *
- * A user is the SHA-256 (hex) of their Dexie Cloud user id ("sub"). The owner is
- * OWNER_SUB_SHA256; anyone else has to be listed in ALLOWED_SUBS_SHA256 (empty: nobody).
+ * Anyone signed in to Hub's sync (Dexie Cloud) may use the server. A user is the SHA-256
+ * (hex) of their Dexie Cloud user id ("sub"), and everything of theirs in KV is kept under
+ * u:<id>:<name> (userKey), the owner's included. The other modules keep using env.HUB:
+ * forUser hands them an env whose HUB is the caller's part of the store, and the few keys
+ * everyone shares go through rootEnv / rootKv.
  *
- * The owner's keys are the store's own, exactly as they were before Hub had more than one
- * user. Everyone else's are kept under u:<id>:<name> (userKey). The other modules keep using
- * env.HUB as before: forUser hands them an env whose HUB is the caller's part of the store,
- * and the few keys everyone shares go through rootEnv / rootKv.
+ * The owner (OWNER_SUB_SHA256) only differs in having no AI limits and the strongest
+ * model; the owner and testers (TESTER_SUBS_SHA256) can also use connections that aren't
+ * public yet (providers.ts).
  */
-import { allowedOrigins, getJson, putJson, randomToken, sha256hex, type Env, type KVNamespace } from './util'
+import { allowedOrigins, getJson, listVar, putJson, randomToken, sha256hex, type Env, type KVNamespace } from './util'
 import { b64uDecode } from './webpush'
 
 const HEX64 = /^[0-9a-f]{64}$/
 
-/** The one place another user's key is made. */
+/** The one place a user's key is made. */
 export const userKey = (uid: string, name: string) => `u:${uid}:${name}`
 
+/**
+ * Every fixed key a user has in KV (each module's own). Used to move the owner's keys from
+ * before everyone had a prefix, and to delete an account. Keys made up as they go
+ * ('mail-sent:…', a day long) expire by themselves.
+ */
+export const USER_KEYS = [
+  'whoop',
+  'whoop-summary',
+  'mail:google',
+  'mail:microsoft',
+  'bank',
+  'bank-cache',
+  'capture',
+  'inbox',
+  'pay-link',
+  'payments',
+  'health-link',
+  'health-days',
+] as const
+
 export function ownerId(env: Env): string {
-  return (env.OWNER_SUB_SHA256 ?? '').trim().toLowerCase()
+  const id = (env.OWNER_SUB_SHA256 ?? '').trim().toLowerCase()
+  return HEX64.test(id) ? id : ''
 }
 
-/** Users allowed in besides the owner. */
-export function friendIds(env: Env): string[] {
-  const owner = ownerId(env)
-  const ids = (env.ALLOWED_SUBS_SHA256 ?? '').split(/[\s,]+/).map((s) => s.trim().toLowerCase())
-  return [...new Set(ids)].filter((s) => HEX64.test(s) && s !== owner)
-}
-
-export function isAllowed(env: Env, uid: string): boolean {
-  return (!!uid && uid === ownerId(env)) || friendIds(env).includes(uid)
+/** Testers: they can use connections that aren't public yet. */
+export function testerIds(env: Env): string[] {
+  return [...new Set(listVar(env.TESTER_SUBS_SHA256))].filter((s) => HEX64.test(s))
 }
 
 /** The store as this user sees it (call with the Worker's own env). */
 export function forUser(env: Env, uid: string): Env {
   const root = rootKv(env)
-  const owner = uid === ownerId(env)
-  return { ...env, HUB: owner ? root : scoped(root, uid), user: { id: uid, owner, root } }
+  const owner = !!uid && uid === ownerId(env)
+  return { ...env, HUB: scoped(root, uid), user: { id: uid, owner, tester: owner || testerIds(env).includes(uid), root } }
 }
 
 function scoped(kv: KVNamespace, uid: string): KVNamespace {
@@ -45,6 +62,18 @@ function scoped(kv: KVNamespace, uid: string): KVNamespace {
     put: (k, v, options) => kv.put(userKey(uid, k), v, options),
     delete: (k) => kv.delete(userKey(uid, k)),
   }
+}
+
+/** A store with nothing in it, for a secret link nobody owns: its module then refuses it as it would any wrong link. */
+export function nobody(env: Env): Env {
+  const empty: KVNamespace = {
+    get: async () => null,
+    put: async () => {
+      throw new Error('Nobody’s store')
+    },
+    delete: async () => {},
+  }
+  return { ...rootEnv(env), HUB: empty }
 }
 
 /** The whole store. */
@@ -57,19 +86,30 @@ export function rootEnv(env: Env): Env {
   return env.user ? { ...env, HUB: env.user.root, user: undefined } : env
 }
 
-/** The owner, or code that isn't acting for anyone in particular (which works on the owner's keys, as before). */
+/** The owner: no AI limits. */
 export function isOwner(env: Env): boolean {
-  return !env.user || env.user.owner
+  return !!env.user?.owner
+}
+
+/** The owner or a tester: connections that aren't public yet. */
+export function isTester(env: Env): boolean {
+  return !!env.user?.tester
 }
 
 /* ---------- Signing in ---------- */
 
+/** Who a Dexie Cloud sign-in token belongs to: the hashed id the server goes by, and Dexie Cloud's own id (for Delete account). */
+export interface TokenUser {
+  uid: string
+  sub: string
+}
+
 /**
- * The user a Dexie Cloud sign-in token belongs to, when they're allowed in (else null).
+ * The user a Dexie Cloud sign-in token belongs to (null for anything that isn't one).
  * The claims are checked here, then Dexie Cloud itself confirms the signature: a valid
  * token gets "not found" for a made-up object, a forged or expired one gets 401.
  */
-export async function tokenUser(token: string, env: Env): Promise<string | null> {
+export async function tokenUser(token: string, env: Env): Promise<TokenUser | null> {
   const parts = token.split('.')
   if (parts.length !== 3) return null
   let claims: { sub?: unknown; aud?: unknown; exp?: unknown }
@@ -82,38 +122,47 @@ export async function tokenUser(token: string, env: Env): Promise<string | null>
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
   if (!aud.includes(env.DEXIE_URL)) return null
   if (typeof claims.exp !== 'number' || claims.exp * 1000 < Date.now()) return null
-  if (typeof claims.sub !== 'string') return null
-  const uid = await sha256hex(claims.sub)
-  if (!isAllowed(env, uid)) return null
+  if (typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 200) return null
   const res = await fetch(`${env.DEXIE_URL}/my/lists/hub-push-check`, { headers: { Authorization: `Bearer ${token}` } })
-  return res.status === 404 || res.status === 200 ? uid : null
+  if (res.status !== 404 && res.status !== 200) return null
+  return { uid: await sha256hex(claims.sub), sub: claims.sub }
+}
+
+/** The token in "Authorization: Bearer …", if any. */
+export function bearer(req: Request): string | null {
+  return /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1] ?? null
 }
 
 /* ---------- Secret links (Siri, Apple Pay, Apple Health) ---------- */
 
 export type LinkKind = 'capture' | 'pay' | 'health'
 
+/** The record each kind of link keeps in its user's part of the store. */
+export const LINK_RECORDS: Record<LinkKind, string> = { capture: 'capture', pay: 'pay-link', health: 'health-link' }
+
+export const linkKey = (kind: LinkKind, hash: string) => `link:${kind}:${hash}`
+
 /**
  * Remembers whose secret link a token is: call before saving the link's new record at
- * `recordKey` (hash null when the link is deleted). Only for users other than the owner,
- * whose links are found as before.
+ * `recordKey` (hash null when the link is deleted).
  */
 export async function rememberLink(env: Env, kind: LinkKind, recordKey: string, hash: string | null): Promise<void> {
-  if (isOwner(env)) return
+  // Every request that makes a link is a user's; without one there's no one to point it at.
+  if (!env.user) return
   const root = rootKv(env)
   const old = await getJson<{ hash?: string }>(env, recordKey)
-  if (old?.hash && old.hash !== hash) await root.delete(`link:${kind}:${old.hash}`)
-  if (hash) await root.put(`link:${kind}:${hash}`, env.user!.id)
+  if (old?.hash && old.hash !== hash) await root.delete(linkKey(kind, old.hash))
+  if (hash) await root.put(linkKey(kind, hash), env.user.id)
 }
 
 /**
- * The store a secret link posts into: its user's, or else the owner's. Either way the
- * link's module then checks the token against the record kept there, as before.
+ * The store a secret link posts into: its user's, or nobody's for a link no one has. Either
+ * way the link's module then checks the token against the record kept there.
  */
 export async function linkUser(env: Env, kind: LinkKind, token: string): Promise<Env> {
-  if (!token || !friendIds(env).length) return env
-  const uid = await rootKv(env).get(`link:${kind}:${await sha256hex(token)}`)
-  return uid && isAllowed(env, uid) ? forUser(env, uid) : env
+  if (!token || token.length > 200) return nobody(env)
+  const uid = await rootKv(env).get(linkKey(kind, await sha256hex(token)))
+  return uid && HEX64.test(uid) ? forUser(env, uid) : nobody(env)
 }
 
 /* ---------- Sign-ins with other services (OAuth) ---------- */
@@ -125,9 +174,9 @@ export function stateUser(env: Env): { uid?: string } {
 
 /**
  * Where a sign-in sends the browser back (`asked` is what the app sent): the app itself
- * (APP_URL), or for the owner, a copy running on their own computer (an allowed localhost
- * origin). Anything else gets APP_URL, so a sign-in can't be aimed at some other page on an
- * allowed site, where no app would claim (or drop) it.
+ * (APP_URL), or for the owner and testers, a copy running on their own computer (an
+ * allowed localhost origin). Anything else gets APP_URL, so a sign-in can't be aimed at some
+ * other page on an allowed site, where no app would claim (or drop) it.
  */
 export function signInReturn(env: Env, asked: unknown): string {
   if (typeof asked !== 'string') return env.APP_URL
@@ -136,7 +185,7 @@ export function signInReturn(env: Env, asked: unknown): string {
     const app = new URL(env.APP_URL)
     if (u.origin === app.origin && u.pathname === app.pathname) return u.origin + u.pathname
     const local = u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')
-    if (local && isOwner(env) && allowedOrigins(env).includes(u.origin)) return u.origin + u.pathname
+    if (local && isTester(env) && allowedOrigins(env).includes(u.origin)) return u.origin + u.pathname
   } catch {
     /* not an address */
   }
@@ -161,7 +210,7 @@ const claimKey = (code: string) => `claim:${code}`
 
 interface Parked {
   kind: SignInKind
-  /** Who started it ('' when the state named no one we know). */
+  /** Who started it ('' when the state named no one). */
   uid: string
   at: number
   data: unknown
@@ -175,12 +224,12 @@ export interface Claimed {
 
 /**
  * Parks a sign-in that came back from a provider (`saved` is its state) and sends the browser
- * back to the app at `page` (e.g. '#/mail') with the claim code. States saved before Hub had
- * more users say no one: those were the owner's.
+ * back to the app at `page` (e.g. '#/mail') with the claim code. A state that names no one
+ * can't be claimed by anyone.
  */
 export async function parkSignIn(env: Env, saved: { returnTo: string; uid?: unknown }, kind: SignInKind, page: string, data: object): Promise<Response> {
   const code = randomToken(16)
-  const uid = saved.uid === undefined ? ownerId(env) : typeof saved.uid === 'string' ? saved.uid : ''
+  const uid = typeof saved.uid === 'string' ? saved.uid : ''
   await putJson(rootEnv(env), claimKey(code), { kind, uid, at: Date.now(), data } satisfies Parked, { expirationTtl: CLAIM_TTL })
   return Response.redirect(`${saved.returnTo}${page}${page.includes('?') ? '&' : '?'}claim=${code}`, 302)
 }
@@ -199,33 +248,12 @@ export async function takeSignIn(env: Env, code: unknown): Promise<{ kind: SignI
   if (!parked) return 'expired'
   await root.HUB.delete(claimKey(code))
   if (!(Date.now() - parked.at <= CLAIM_TTL * 1000)) return 'expired'
-  const me = env.user?.id ?? ownerId(env)
-  if (!parked.uid || parked.uid !== me) return 'other'
+  const me = env.user?.id
+  if (!me || !parked.uid || parked.uid !== me) return 'other'
   return { kind: parked.kind, data: parked.data }
 }
 
 /** A sign-in that came back to a Hub that can't claim it (not signed in there): dropped, so it can't be claimed anywhere else. */
 export async function dropSignIn(env: Env, code: unknown): Promise<void> {
   if (validCode(code)) await rootKv(env).delete(claimKey(code))
-}
-
-/* ---------- Who the cron works for ---------- */
-
-const USERS = 'users'
-
-/** Puts a user other than the owner on the cron's list (the owner is always on it). */
-export async function listUser(env: Env): Promise<void> {
-  if (isOwner(env)) return
-  const root = rootEnv(env)
-  const ids = (await getJson<string[]>(root, USERS)) ?? []
-  if (!ids.includes(env.user!.id)) await putJson(root, USERS, [...ids, env.user!.id])
-}
-
-/** The owner, then each allowed user who has registered a device. */
-export async function cronUsers(env: Env): Promise<Env[]> {
-  const owner = forUser(env, ownerId(env))
-  const friends = friendIds(env)
-  if (!friends.length) return [owner]
-  const listed = (await getJson<string[]>(rootEnv(env), USERS)) ?? []
-  return [owner, ...[...new Set(listed)].filter((uid) => friends.includes(uid)).map((uid) => forUser(env, uid))]
 }
