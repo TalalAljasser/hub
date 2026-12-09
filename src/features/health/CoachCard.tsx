@@ -1,7 +1,7 @@
 import { Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Card, cx } from '../../components/ui'
-import { AI_CONFIGURED, aiText, dataBlock, nowForAi } from '../../lib/ai'
+import { AI_CONFIGURED, aiText, nowForAi } from '../../lib/ai'
 import { useOnline } from '../../lib/hooks'
 import { haptic } from '../../lib/haptics'
 import type { CoachLevel } from './coach'
@@ -16,10 +16,6 @@ const TONE: Record<CoachLevel, string> = {
   easy: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
   rest: 'bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300',
 }
-
-const SYSTEM = `You're a friendly, careful fitness coach inside a personal organiser app. The <today> block has the person's Whoop numbers for today, their usual numbers, the app's own rule-based advice and their next planned workout.
-Give advice for today's training and tonight's sleep: at most three short bullet points, each one sentence, starting with "• ". Be specific (e.g. what to swap the planned workout for, how hard to go). Agree with the app's advice unless the numbers clearly say otherwise.
-Don't diagnose anything. If the numbers look unusual, suggest taking it easy and seeing a doctor if they feel unwell. Plain text in British English, no headings.`
 
 /** What to do today, from Whoop's recovery, HRV, resting heart rate, sleep and strain. */
 export function CoachCard({ state }: { state: CoachState }) {
@@ -38,8 +34,10 @@ export function CoachCard({ state }: { state: CoachState }) {
     try {
       const next = nextTemplate(templates, workouts)
       const text = await aiText({
-        system: SYSTEM,
-        prompt: `It's ${nowForAi()}.\n\n${dataBlock('today', {
+        feature: 'coach',
+        data: {
+          now: nowForAi(),
+          today: {
           recovery: Math.round(input.recovery),
           hrvMs: input.hrv,
           restingHr: input.rhr,
@@ -48,9 +46,9 @@ export function CoachCard({ state }: { state: CoachState }) {
           neededHours: input.needHours,
           strainSoFar: input.strain,
           appAdvice: { level: advice.level, headline: advice.headline, points: advice.points, bedEarlierMinutes: advice.bedEarlier },
-          nextPlannedWorkout: next ? { name: next.name, exercises: next.exercises } : null,
-        })}`,
-        maxTokens: 600,
+          nextPlannedWorkout: next ? { name: next.name, exercises: next.exercises.slice(0, 20) } : null,
+          },
+        },
       })
       setAnswer(text.trim())
     } catch (e) {

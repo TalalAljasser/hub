@@ -1,4 +1,4 @@
-import { cleanLinks, isLinkId, LINK_IDS, type LinkId } from './links'
+import { cleanLinks, isLinkId, type LinkId } from './links'
 
 /**
  * The morning brief: when it shows, how Claude's answer becomes lines and buttons, and
@@ -25,31 +25,23 @@ export interface StoredBrief {
 
 export const BRIEF_KEY = 'ai-brief'
 
-/** Action ids Claude can use: app sections plus "plan my day" and "open this task". */
-export const BRIEF_ACTION_IDS = [...LINK_IDS, 'plan_day', 'open_task'] as const
+/**
+ * When the next brief notification goes out: today at `time` ('HH:mm'), or tomorrow when
+ * that's passed (or nearly), or when today's brief was already written in the app.
+ */
+export function nextBriefAt(now: Date, time: string, haveToday: boolean): Date {
+  const [h, m] = /^\d{1,2}:\d{2}$/.test(time) ? time.split(':').map(Number) : [7, 30]
+  const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.min(h, 23), Math.min(m, 59))
+  if (haveToday || at.getTime() <= now.getTime() + 2 * 60_000) at.setDate(at.getDate() + 1)
+  return at
+}
 
-export const BRIEF_SCHEMA = {
-  type: 'object',
-  properties: {
-    lines: { type: 'array', items: { type: 'string' }, description: '3 to 5 short lines' },
-    actions: {
-      type: 'array',
-      description: '1 to 3 suggested actions',
-      items: {
-        type: 'object',
-        properties: {
-          label: { type: 'string', description: 'Button text, 2 to 4 words' },
-          action: { type: 'string', enum: BRIEF_ACTION_IDS },
-          task: { type: ['string', 'null'], description: 'The task ref (like t2) for open_task, else null' },
-        },
-        required: ['label', 'action', 'task'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['lines', 'actions'],
-  additionalProperties: false,
-} as const
+/** The task refs (t1 → task id) of the snapshot last sent for a brief notification, so its buttons work. */
+export interface BriefUpload {
+  at: number
+  refs: Record<string, string>
+  sentAt: number
+}
 
 /** Claude's brief as clean lines (at most 5) and buttons (at most 3) the app can act on. */
 export function parseBrief(raw: unknown, refs: Record<string, string>, allowed: readonly LinkId[]): { lines: string[]; actions: BriefAction[] } {

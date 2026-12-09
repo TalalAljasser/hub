@@ -7,6 +7,7 @@
  * Outlook needs an app registration (Microsoft Entra): MS_CLIENT_ID, MS_CLIENT_SECRET and
  * MS_TENANT_ID, redirect URL https://<this worker>/mail/microsoft/callback.
  */
+import { providerOpen, requireProvider } from './providers'
 import { parkSignIn, rootEnv, signInReturn, stateUser, type Claimed } from './users'
 import { HttpError, MINUTE, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
 
@@ -134,7 +135,10 @@ export async function mailStatus(env: Env): Promise<Response> {
   for (const p of PROVIDERS) {
     const t = await getJson<Tokens>(env, key(p))
     // A Google sign-in made only for the calendar isn't an email account.
-    out[p] = { configured: mailConfigured(env, p), connected: !!t && (p !== 'google' || hasGmail(t)), email: t?.email ?? '', name: t?.name ?? '' }
+    const connected = !!t && (p !== 'google' || hasGmail(t))
+    // Not open to this user yet (providers.ts): shown as not set up, so the app offers no Connect.
+    const configured = mailConfigured(env, p) && (providerOpen(env, p === 'google' ? 'gmail' : 'outlook') || connected)
+    out[p] = { configured, connected, email: t?.email ?? '', name: t?.name ?? '' }
   }
   out.ai = !!env.ANTHROPIC_API_KEY
   return json(out)
@@ -146,9 +150,10 @@ export async function mailStatus(env: Env): Promise<Response> {
  */
 export async function mailStart(env: Env, origin: string, p: Provider, body: Record<string, unknown>, purpose: GooglePurpose = 'mail'): Promise<Response> {
   if (!mailConfigured(env, p)) throw new HttpError(503, `${NAMES[p]} isn’t set up on the Hub server yet.`)
+  const calendar = p === 'google' && purpose === 'calendar'
+  requireProvider(env, calendar ? 'gcal' : p === 'google' ? 'gmail' : 'outlook')
   const returnTo = signInReturn(env, body.returnTo)
   const state = randomToken(16)
-  const calendar = p === 'google' && purpose === 'calendar'
   // Kept with the state: the provider sends you back without a device sign-in, so this says whose account it is.
   await putJson(rootEnv(env), `mail-state:${state}`, { returnTo, p, ...(calendar ? { purpose } : {}), ...stateUser(env) }, { expirationTtl: 3600 })
   const redirect = `${origin}/mail/${p}/callback`

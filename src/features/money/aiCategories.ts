@@ -1,13 +1,11 @@
 import { db } from '../../db'
-import { AI_CONFIGURED, aiJson, dataBlock } from '../../lib/ai'
+import { AI_CONFIGURED, aiJson, clip } from '../../lib/ai'
 import { DEFAULT_MONEY_PREFS, getPref, setPref, type MoneyPrefs } from '../../lib/prefs'
 import type { Expense } from '../../types'
 import { OTHER, findCategory } from './categories'
 import {
-  CATEGORY_SYSTEM,
   MERCHANTS_PREF,
   batches,
-  categorySchema,
   merchantKey,
   spendingCategories,
   unknownMerchants,
@@ -52,15 +50,11 @@ export async function askAboutMerchants(texts: string[], categories: string[], a
   if (!unknown.length || !allowed.length) return cache
   for (const batch of batches(unknown, 40)) {
     const res = await aiJson<{ items: { id: number; category: string }[] }>({
-      system: CATEGORY_SYSTEM,
-      prompt: [
-        'Allowed categories:',
-        dataBlock('categories', allowed),
-        'Merchants to file (id and text):',
-        dataBlock('merchants', batch.map((m, i) => ({ id: i + 1, text: m.text }))),
-      ].join('\n'),
-      schema: categorySchema(allowed),
-      maxTokens: 4000,
+      feature: 'categories',
+      data: {
+        categories: allowed.slice(0, 60).map((c) => clip(c, 60)),
+        merchants: batch.map((m, i) => ({ id: i + 1, text: clip(m.text, 120) })),
+      },
     })
     const patch: MerchantCache = {}
     for (const item of res.items ?? []) {

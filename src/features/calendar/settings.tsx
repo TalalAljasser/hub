@@ -2,6 +2,7 @@ import { CalendarDays, Loader2, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, Card, IconButton, Toggle, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { removeFeed } from '../../lib/connect'
 import { formatClock, toKey } from '../../lib/dates'
 import { DEFAULT_FEEDS, type FeedPrefs } from '../../lib/feeds'
@@ -21,12 +22,14 @@ import {
   useGoogleStatus,
   type GooglePrefs,
 } from './gcal'
+import { useProviderAvailable } from '../profile/providers'
 import { duplicateFeeds } from './gcalMap'
 import { shortDay } from './time'
 
 /** Settings: allow calendar access, pick which Google calendars show, where new events go. */
 export function GoogleCalendarCard() {
   const { status, refresh, error } = useGoogleStatus()
+  const open = useProviderAvailable('gcal')
   const [prefs] = useGooglePrefs()
   const [feeds] = usePref<FeedPrefs>('feeds', DEFAULT_FEEDS)
   const online = useOnline()
@@ -52,6 +55,7 @@ export function GoogleCalendarCard() {
 
   let line: string
   if (!checked) line = error || (online ? 'Checking…' : 'You’re offline.')
+  else if (!open && access === 'none') line = t('Google Calendar is coming soon.')
   else if (!status.configured) line = 'Not set up on the Hub server yet'
   else if (access === 'none') line = status.gmail ? `Gmail is connected (${status.email}). Allow calendar access to see your events here too.` : 'See and change your Google Calendar events in Hub.'
   else line = `${status.email || 'Connected'}${access === 'read' ? ' · view only' : ''}`
@@ -72,7 +76,7 @@ export function GoogleCalendarCard() {
       <div className="space-y-3">
         <div className="flex items-center gap-3">
           <p className={cx('min-w-0 flex-1 text-sm', !checked && error ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400')}>{line}</p>
-          {checked && status.configured && access === 'none' && (
+          {checked && status.configured && open && access === 'none' && (
             <Button size="sm" variant="primary" disabled={!!busy || !online} onClick={() => void run('allow', allowCalendarAccess)}>
               {busy === 'allow' && <Loader2 size={14} className="animate-spin" />} Allow calendar access
             </Button>

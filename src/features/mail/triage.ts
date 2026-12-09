@@ -53,23 +53,6 @@ export function triageLines(items: MailItem[]): { text: string; refs: Record<str
   return { text: lines.join('\n'), refs }
 }
 
-export const TRIAGE_SCHEMA = {
-  type: 'object',
-  properties: {
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { ref: { type: 'string' }, category: { type: 'string', enum: TRIAGES } },
-        required: ['ref', 'category'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['items'],
-  additionalProperties: false,
-} as const
-
 /** Claude's answer added to the cache; hand-picked categories are never overwritten. */
 export function applyTriage(cache: TriageCache, refs: Record<string, string>, raw: unknown, now: number): TriageCache {
   const items = Array.isArray((raw as { items?: unknown })?.items) ? (raw as { items: unknown[] }).items : []
@@ -168,25 +151,6 @@ const DEADLINE_WORDS = new RegExp(
 export function mentionsDeadline(subject: string, text: string): boolean {
   return DEADLINE_WORDS.test(`${subject}\n${text.slice(0, 8000)}`)
 }
-
-export const INSIGHT_SCHEMA = {
-  type: 'object',
-  properties: {
-    summary: { type: ['string', 'null'], description: 'One sentence, under 30 words; null when no summary was asked for' },
-    deadline: {
-      type: ['object', 'null'],
-      properties: {
-        title: { type: 'string', description: 'A short task title starting with a verb' },
-        date: { type: 'string', description: 'yyyy-MM-dd' },
-        time: { type: ['string', 'null'], description: 'HH:mm, 24-hour, or null' },
-      },
-      required: ['title', 'date', 'time'],
-      additionalProperties: false,
-    },
-  },
-  required: ['summary', 'deadline'],
-  additionalProperties: false,
-} as const
 
 /** Claude's look at one email, cleaned: no deadline in the past or years away. */
 export function parseInsight(raw: unknown, today: string, now: number): Insight {

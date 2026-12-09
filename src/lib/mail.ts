@@ -3,6 +3,7 @@ import { db, newId } from '../db'
 import { useSetting } from './hooks'
 import { getPref, setPref, usePref } from './prefs'
 import { noteServerError, serverErrorMessage } from '../features/profile/serverAccess'
+import { aiContext, friendlyAiError } from './ai'
 import { ApiError, PUSH_CONFIGURED, serverApi } from './push'
 
 /**
@@ -293,7 +294,7 @@ export interface Polished {
   body: string
 }
 
-/** Has Claude write the email from notes, or change the current draft. */
+/** Has Claude write the email from notes, or change the current draft, in the app's language. Throws an Error with a message fit to show. */
 export async function polish(input: {
   provider: Provider
   notes: string
@@ -303,15 +304,20 @@ export async function polish(input: {
   contacts: Address[]
   name: string
 }): Promise<Polished> {
-  return serverApi<Polished>('/ai/draft', 'POST', {
-    notes: input.notes,
-    current: input.current,
-    change: input.change,
-    replyTo: input.replyTo,
-    contacts: input.contacts.slice(0, 80),
-    name: input.name,
-    school: input.provider === 'microsoft',
-  })
+  try {
+    return await serverApi<Polished>('/ai/draft', 'POST', {
+      ...aiContext(),
+      notes: input.notes,
+      current: input.current,
+      change: input.change,
+      replyTo: input.replyTo,
+      contacts: input.contacts.slice(0, 80),
+      name: input.name,
+      school: input.provider === 'microsoft',
+    })
+  } catch (e) {
+    throw friendlyAiError(e)
+  }
 }
 
 /* ---------- Drafts (synced) ---------- */

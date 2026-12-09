@@ -6,6 +6,7 @@
  * EB_PRIVATE_KEY (its .pem), with redirect URL https://<this worker>/bank/callback.
  */
 import { b64uEncode } from './webpush'
+import { providerOpen, requireProvider } from './providers'
 import { parkSignIn, rootEnv, signInReturn, stateUser, type Claimed } from './users'
 import { HttpError, MINUTE, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
 
@@ -169,7 +170,8 @@ async function findBank(env: Env, country: string, bank: string): Promise<Aspsp>
 /** What the app shows: linked or not, which accounts, until when. */
 export async function bankStatus(env: Env): Promise<Response> {
   const link = await getJson<BankLink>(env, 'bank')
-  const configured = bankConfigured(env)
+  // Not open to this user yet (providers.ts), and not linked: shown as not set up.
+  const configured = bankConfigured(env) && (providerOpen(env, 'bank') || !!link)
   if (!link) return json({ configured, connected: false })
   const expired = link.expired || Date.parse(link.validUntil) <= Date.now()
   return json({ configured, connected: !expired, expired, bank: link.aspsp.name, country: link.aspsp.country, accounts: link.accounts, validUntil: link.validUntil, connectedAt: link.connectedAt })
@@ -178,6 +180,7 @@ export async function bankStatus(env: Env): Promise<Response> {
 /** Starts linking: returns the bank's sign-in page for the app to open. */
 export async function bankStart(env: Env, origin: string, body: Record<string, unknown>): Promise<Response> {
   if (!bankConfigured(env)) notConfigured()
+  requireProvider(env, 'bank')
   const country = typeof body.country === 'string' && /^[A-Z]{2}$/.test(body.country) ? body.country : 'GB'
   const bankName = typeof body.bank === 'string' && body.bank.trim() ? body.bank.trim().slice(0, 80) : 'Revolut'
   const returnTo = signInReturn(env, body.returnTo)

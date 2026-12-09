@@ -160,17 +160,21 @@ describe('Google sign-in scopes', () => {
   })
 
   const kv = new Map<string, string>()
+  const store = {
+    get: async (k: string) => kv.get(k) ?? null,
+    put: async (k: string, v: string) => void kv.set(k, v),
+    delete: async (k: string) => void kv.delete(k),
+  }
+  // Signed in (users.ts gives each request its user); the store here is that user's part.
   const env = {
-    HUB: {
-      get: async (k: string) => kv.get(k) ?? null,
-      put: async (k: string, v: string) => void kv.set(k, v),
-      delete: async (k: string) => void kv.delete(k),
-    },
+    HUB: store,
     APP_URL: 'https://app.example',
     ALLOWED_ORIGINS: 'https://app.example',
     OWNER_SUB_SHA256: 'a'.repeat(64),
+    PUBLIC_PROVIDERS: 'gmail,gcal',
     GOOGLE_CLIENT_ID: 'cid',
     GOOGLE_CLIENT_SECRET: 'secret',
+    user: { id: 'b'.repeat(64), owner: false, tester: false, root: store },
   } as unknown as Env
   const stored = () => JSON.parse(kv.get('mail:google') ?? 'null')
   const legacy = { access: 'tok', refresh: 'r1', expiresAt: Date.now() + 3_600_000, email: 'me@x.com', name: 'Me' }
@@ -206,7 +210,7 @@ describe('Google sign-in scopes', () => {
   })
 
   async function callback(scope: string, email = 'me@x.com', tokenScope = scope) {
-    kv.set('mail-state:s1', JSON.stringify({ returnTo: 'https://app.example/', p: 'google', purpose: 'calendar' }))
+    kv.set('mail-state:s1', JSON.stringify({ returnTo: 'https://app.example/', p: 'google', purpose: 'calendar', uid: 'b'.repeat(64) }))
     vi.stubGlobal('fetch', async (url: string) => {
       if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'new', refresh_token: 'r2', expires_in: 3600, scope: tokenScope })
       if (url.includes('userinfo')) return Response.json({ email, name: 'Me' })
@@ -215,7 +219,7 @@ describe('Google sign-in scopes', () => {
     })
     const res = await mailCallback(new Request(`https://hub.example/mail/google/callback?state=s1&code=c&scope=${encodeURIComponent(scope)}`), env, 'google')
     const location = res.headers.get('Location')!
-    // Back in the app, which claims it (users.ts): the owner's, as the state names no one.
+    // Back in the app, which claims it (users.ts): the user's who started it.
     const claim = /[?&]claim=([\w-]+)$/.exec(location)?.[1]
     if (!claim) return location
     expect(location).toBe(`https://app.example/#/calendar?claim=${claim}`)

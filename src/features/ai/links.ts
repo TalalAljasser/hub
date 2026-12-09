@@ -86,7 +86,7 @@ export function openLink(go: Go, id: LinkId): void {
   go(link.route, link.params)
 }
 
-/** "tasks: the to-do list" lines, for the instructions. */
-export function linkCatalogue(allowed: readonly LinkId[]): string {
-  return allowed.map((id) => `${id}: ${APP_LINKS[id].about}`).join('\n')
+/** The sections Claude may point to, with what each is ("tasks": "the to-do list"), for an AI request's data. */
+export function linksForAi(allowed: readonly LinkId[]): { id: LinkId; what: string }[] {
+  return allowed.map((id) => ({ id, what: APP_LINKS[id].about }))
 }

@@ -1,8 +1,8 @@
 /**
  * Runs the app's reminder code against a local reminder server, with a stand-in
  * device and push service. Only runs when asked to:
- *   (cd server && npx wrangler dev --test-scheduled)   # in another terminal
- *   HUB_PUSH_TEST_URL=http://127.0.0.1:8787 HUB_PUSH_TEST_TOKEN=<owner token> HUB_PUSH_TEST_VAPID=<public key> \
+ *   (cd server && npx wrangler d1 migrations apply hub --local && npx wrangler dev --test-scheduled)   # in another terminal
+ *   HUB_PUSH_TEST_URL=http://127.0.0.1:8787 HUB_PUSH_TEST_TOKEN=<a sign-in token> HUB_PUSH_TEST_VAPID=<public key> \
  *     npx vitest run server/test/app.integration.test.ts
  */
 import { createECDH, randomBytes } from 'node:crypto'

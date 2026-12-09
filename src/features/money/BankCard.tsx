@@ -2,11 +2,13 @@ import { formatDistanceStrict } from 'date-fns'
 import { AlertTriangle, Check, Landmark, Link2, Loader2, RefreshCw, Unlink } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, Field, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { daysLeft, useBank } from '../../lib/bank'
 import { formatDate } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
 import { useProfile } from '../../lib/profile'
 import { countryName } from '../profile/countries'
+import { useProviderAvailable } from '../profile/providers'
 import { ServerGated } from '../profile/ServerNote'
 import { BANK_COUNTRIES, defaultBankCountry } from './bank'
 
@@ -36,6 +38,7 @@ export function BankCard(props: Props) {
 /** Connect, see when it last synced, sync now, unlink. */
 function BankLink({ result, onSeeSpending }: Props) {
   const { state, available, busy, error, sync, connect, disconnect } = useBank()
+  const open = useProviderAvailable('bank')
   const banner = result ? RESULT[result] : undefined
   const startedSync = useRef(false)
   const now = useNow(30_000).getTime()
@@ -54,6 +57,14 @@ function BankLink({ result, onSeeSpending }: Props) {
   }, [result, sync])
 
   if (!available) return null
+  if (!open && !state.connected && !state.expired) {
+    return (
+      <Card>
+        <p className="font-medium">{t('Bank link is coming soon')}</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t('Linking a bank isn’t open to everyone yet. You can still import statements and log spending by hand.')}</p>
+      </Card>
+    )
+  }
 
   const left = daysLeft(state.validUntil, now)
   const name = state.bank ?? 'Your bank'

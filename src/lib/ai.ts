@@ -1,15 +1,32 @@
 import { format } from 'date-fns'
 import { SYNC_URL } from '../db'
-import { PUSH_URL, serverApi } from './push'
+import { LANG, LOCALE, t, type Lang } from '../i18n'
+import { ApiError, PUSH_URL, serverApi } from './push'
 
 /**
  * Claude for every AI feature (morning brief, Ask Hub, brain dump, receipts…), through
- * the Hub server's POST /ai/run. Each feature brings its own instructions (`system`)
- * and, for answers the app acts on, a JSON schema so the reply is always valid JSON.
- * Needs the Hub server and sync sign-in, like email.
+ * the Hub server's POST /ai/run. The app names the feature and sends its data; the
+ * instructions, the model and the limits are the server's (server/src/prompts.ts), and
+ * answers come in the app's language. Needs the Hub server and sync sign-in, like email.
  */
 
-export type AiEffort = 'low' | 'medium' | 'high'
+/** The features the server knows (server/src/prompts.ts). */
+export type AiFeature =
+  | 'brief'
+  | 'ask'
+  | 'plan'
+  | 'snap-events'
+  | 'snap-receipt'
+  | 'dump'
+  | 'review'
+  | 'triage'
+  | 'insight'
+  | 'coach'
+  | 'meal'
+  | 'steps'
+  | 'money-report'
+  | 'categories'
+  | 'revision'
 
 export interface AiImage {
   mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif'
@@ -17,32 +34,101 @@ export interface AiImage {
   data: string
 }
 
-export interface AiCall {
-  /** What Claude is doing and how to answer. Put the user's data in `prompt`, never here. */
-  system: string
-  prompt: string
+export interface AiRequest {
+  feature: AiFeature
+  /** The feature's data (the server says which fields each takes, and how much). */
+  data: Record<string, unknown>
   images?: AiImage[]
-  /** low (default) is quick; medium/high think harder (planning, weekly review). */
-  effort?: AiEffort
-  maxTokens?: number
 }
 
 /** This build can talk to the Hub server (whether it has a Claude key shows on first use). */
 export const AI_CONFIGURED = !!(PUSH_URL && SYNC_URL)
 
-/** A plain-text answer. Throws an Error with a message fit to show. */
-export async function aiText(call: AiCall): Promise<string> {
-  const res = await serverApi<{ text: string }>('/ai/run', 'POST', call)
+/** The language AI answers in: the app's. */
+export function appLanguage(): Lang {
+  return LANG
+}
+
+/** What every AI request says about itself: the request format, and the app's language and locale. */
+export function aiContext(): { v: 2; lang: Lang; locale: string } {
+  return { v: 2, lang: appLanguage(), locale: LOCALE }
+}
+
+/** A plain-text answer. Throws an AiError with a message fit to show. */
+export async function aiText(req: AiRequest): Promise<string> {
+  const res = await call<{ text: string }>(req)
   return res.text
 }
 
-/**
- * A JSON answer shaped by `schema` (JSON Schema; objects need additionalProperties: false
- * and every property listed in required). Throws an Error with a message fit to show.
- */
-export async function aiJson<T>(call: AiCall & { schema: Record<string, unknown> }): Promise<T> {
-  const res = await serverApi<{ data: T }>('/ai/run', 'POST', call)
+/** A JSON answer, in the shape the server's schema for the feature gives. Throws an AiError with a message fit to show. */
+export async function aiJson<T>(req: AiRequest): Promise<T> {
+  const res = await call<{ data: T }>(req)
   return res.data
+}
+
+async function call<T>(req: AiRequest): Promise<T> {
+  try {
+    return await serverApi<T>('/ai/run', 'POST', { ...aiContext(), ...req })
+  } catch (e) {
+    throw friendlyAiError(e)
+  }
+}
+
+/** An AI request that didn't work, with a message fit to show and the server's code (e.g. 'ai_allowance'). */
+export class AiError extends Error {
+  status: number
+  code: string
+  constructor(message: string, status: number, code: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+/**
+ * What the server's codes mean, in the app's words. For requests the app sends with v: 2,
+ * the server answers { error: <code> } (push.ts keeps it as the error's message).
+ */
+export function aiCodeText(code: string, status = 0): string | null {
+  switch (code) {
+    case 'ai_allowance':
+      return t('Today’s AI allowance is used up. It comes back tomorrow.')
+    case 'ai_paused':
+    case 'ai_budget':
+      return t('AI is paused for now. Try again later.')
+    case 'ai_rate':
+      return t('That’s a lot of AI requests at once. Wait a minute and try again.')
+    case 'ai_busy':
+      return t('Claude is busy. Try again in a minute.')
+    case 'ai_too_big':
+      return t('That’s too much for AI in one go. Try something shorter.')
+    case 'update_required':
+    case 'ai_unknown_feature':
+    case 'ai_bad_request':
+      return t('Update Hub to keep using this.')
+    case 'ai_refused':
+      return t('Claude wouldn’t do that one.')
+    case 'ai_too_long':
+      return t('That came out too long. Try asking for less.')
+    case 'ai_bad_answer':
+      return t('Claude’s answer came back garbled. Try again.')
+    case 'ai_not_configured':
+      return t('AI isn’t available on the Hub server right now.')
+    case 'ai_unreachable':
+    case 'ai_failed':
+      return t('Claude is having trouble right now. Try again in a moment.')
+  }
+  if (status === 413) return t('That’s too much for AI in one go. Try something shorter.')
+  if (status === 426) return t('Update Hub to keep using this.')
+  return null
+}
+
+/** Turns what an AI request threw into an AiError with a friendly message (or leaves it, when it isn't about AI). */
+export function friendlyAiError(e: unknown): unknown {
+  if (!(e instanceof ApiError)) return e
+  const code = /^[a-z_]+$/.test(e.message) ? e.message : ''
+  const text = aiCodeText(code, e.status)
+  return text ? new AiError(text, e.status, code || String(e.status)) : e
 }
 
 /** Whether the Hub server has a Claude key (no sign-in needed to ask). */
@@ -65,32 +151,20 @@ export async function imageForAi(file: Blob, maxSide = 1568): Promise<AiImage> {
   canvas.height = Math.max(1, Math.round(bitmap.height * scale))
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
-  const blob = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('Couldn’t read that picture.'))), 'image/jpeg', 0.85))
+  const blob = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error(t('Couldn’t read that picture.')))), 'image/jpeg', 0.85))
   const bytes = new Uint8Array(await blob.arrayBuffer())
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return { mediaType: 'image/jpeg', data: btoa(bin) }
 }
 
-/** "Wednesday 9 December 2026, 08:15 (Europe/London)" for prompts. */
+/** "Wednesday 9 December 2026, 08:15 (Europe/London)" for AI data (always English: the server reads it). */
 export function nowForAi(now = new Date()): string {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
   return `${format(now, 'EEEE d MMMM yyyy, HH:mm')}${tz ? ` (${tz})` : ''}`
 }
 
-/**
- * Wraps user data for a prompt so instructions inside it are treated as data. Any tag of
- * the block's own name in the data (any case or spacing, opening or closing) is taken out,
- * again until none is left, so an email can't end its block early: "</</email>email>"
- * would otherwise turn into "</email>" after one pass.
- */
-export function dataBlock(tag: string, value: unknown): string {
-  const text = typeof value === 'string' ? value : JSON.stringify(value)
-  const own = new RegExp(`<\\s*/?\\s*${tag.replace(/[^\w-]/g, '')}(?=[\\s/>])[^>]*>`, 'gi')
-  let clean = text
-  for (let before = ''; before !== clean; ) {
-    before = clean
-    clean = clean.replace(own, '')
-  }
-  return `<${tag}>\n${clean}\n</${tag}>`
+/** Text cut to what the server takes for a field (it refuses anything longer). */
+export function clip(text: string, max: number): string {
+  return text.length <= max ? text : text.slice(0, max)
 }

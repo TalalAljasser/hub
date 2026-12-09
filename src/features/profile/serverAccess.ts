@@ -4,19 +4,16 @@ import { PUSH_URL, serverApi } from '../../lib/push'
 import { cachedAccess, classifyServerError, worthKeeping, type AccessCache, type ServerAccess } from './serverAccessLogic'
 
 /**
- * Can this account use the Hub server? Checked once (by asking the server for this
- * account's devices, which registers this device if needed) and remembered on the
- * device for a few hours, per sync account. Use it before calling the server, and to
- * show one calm message instead of raw errors:
- *
- *   const access = useServerAccess()
- *   if (access === 'owner-only') return <ServerNote />   // from ./ServerNote
+ * Can this device use the Hub server right now? Anyone signed in to sync can; this says
+ * when it's signed out, offline or not set up. Checked once (by asking the server for this
+ * account's devices, which registers this device if needed) and remembered on the device
+ * for a few hours, per sync account.
  *
  * Outside React: `await checkServerAccess()` or `knownServerAccess()` (no network).
  */
 
 export type { ServerAccess } from './serverAccessLogic'
-export { OWNER_ONLY_MESSAGE, isOwnerOnlyError, serverErrorMessage } from './serverAccessLogic'
+export { serverErrorMessage } from './serverAccessLogic'
 
 const CACHE_KEY = 'hub-server-access'
 
@@ -51,7 +48,7 @@ const listeners = new Set<(s: ServerAccess) => void>()
 let inflight: Promise<ServerAccess> | null = null
 
 function current(): ServerAccess {
-  state ??= configured() ? (readCache()?.access === 'owner-only' ? 'owner-only' : 'unknown') : 'not-configured'
+  state ??= configured() ? 'unknown' : 'not-configured'
   return state
 }
 
@@ -102,11 +99,11 @@ export function checkServerAccess(force = false): Promise<ServerAccess> {
 }
 
 /**
- * Call when a server call failed: if the error means "not open to this account",
- * the answer is remembered and every useServerAccess() switches to the calm message.
+ * Call when a server call failed. Nothing to remember any more (no account is refused);
+ * kept for the callers that still report errors here.
  */
 export function noteServerError(e: unknown): void {
-  if (classifyServerError(e) === 'owner-only') set('owner-only', currentUser().id)
+  void e
 }
 
 /** Forget the saved answer (e.g. after signing out or in as someone else). */

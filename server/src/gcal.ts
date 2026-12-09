@@ -6,6 +6,7 @@
  * Google Calendar API turned on.
  */
 import { calendarAccess, forgetGoogle, googleAccessToken, googleTokens, hasGmail, htmlToText, mailConfigured, mailStart, patchGoogleTokens } from './mail'
+import { providerOpen } from './providers'
 import { HttpError, json, parseJson, readBody, type Env } from './util'
 
 const GCAL = 'https://www.googleapis.com/calendar/v3'
@@ -106,7 +107,10 @@ export async function gcalRoute(req: Request, env: Env, origin: string): Promise
 /** Whether calendar access is allowed ('none', 'read' or 'full') and with which account. */
 async function gcalStatus(env: Env): Promise<Response> {
   const t = await googleTokens(env)
-  return json({ configured: mailConfigured(env, 'google'), access: calendarAccess(t), email: t?.email ?? '', gmail: !!t && hasGmail(t) })
+  const access = calendarAccess(t)
+  // Not open to this user yet (providers.ts), and not allowed already: shown as not set up.
+  const configured = mailConfigured(env, 'google') && (providerOpen(env, 'gcal') || access !== 'none')
+  return json({ configured, access, email: t?.email ?? '', gmail: !!t && hasGmail(t) })
 }
 
 /**

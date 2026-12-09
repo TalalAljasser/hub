@@ -9,11 +9,13 @@ import { formatClock, formatTime } from '../../lib/dates'
 import { DEFAULT_FEEDS, type Feed, type FeedPrefs } from '../../lib/feeds'
 import { useOnline, useSetting, type Go } from '../../lib/hooks'
 import { DEFAULT_REMINDER_PREFS, usePref, type ReminderPrefs } from '../../lib/prefs'
+import { t } from '../../i18n'
 import { useProfile } from '../../lib/profile'
 import { PUSH_CONFIGURED, PUSH_URL } from '../../lib/push'
 import { useWhoop } from '../../lib/whoop'
 import { platform } from '../../platform'
 import { DEFAULT_SLEEP_PREFS, SLEEP_PREFS_ID, windDownMode, type SleepPrefs } from '../health/sleep'
+import { useProviderAvailable } from '../profile/providers'
 import { noteServerError, serverErrorMessage } from '../profile/serverAccess'
 import { COPY_LINK_HELP, EXAMPLE_LINK, MUSIC_SERVICES, SERVICE_NAME, cleanPlaylistUrl, detectMusicService, type MusicService } from './music'
 import { DEFAULT_MUSIC, type MusicPrefs } from './tiles'
@@ -395,7 +397,8 @@ export function MusicCard() {
 
 export function WhoopCard({ go }: { go: Go }) {
   const { data, available } = useWhoop()
-  const status = !available ? 'Needs the Hub server.' : !data.configured ? 'Not set up on the Hub server yet.' : data.connected ? 'Connected.' : 'Not connected.'
+  const open = useProviderAvailable('whoop')
+  const status = !available ? 'Needs the Hub server.' : !open && !data.connected ? t('Coming soon.') : !data.configured ? 'Not set up on the Hub server yet.' : data.connected ? 'Connected.' : 'Not connected.'
   return (
     <Card title="Whoop" icon={<Activity size={16} className="text-rose-500" />}>
       <Row

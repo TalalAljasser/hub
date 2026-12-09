@@ -4,6 +4,7 @@
  * Needs a Whoop developer app: secrets WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET, with
  * redirect URL https://<this worker>/whoop/callback.
  */
+import { providerOpen, requireProvider } from './providers'
 import { parkSignIn, rootEnv, signInReturn, stateUser, type Claimed } from './users'
 import { HttpError, MINUTE, getJson, json, putJson, randomToken, type Env } from './util'
 
@@ -64,6 +65,7 @@ function notConfigured(): never {
 /** Starts connecting: returns Whoop's sign-in page for the app to open. */
 export async function whoopStart(env: Env, origin: string, body: Record<string, unknown>): Promise<Response> {
   if (!whoopConfigured(env)) notConfigured()
+  requireProvider(env, 'whoop')
   const returnTo = signInReturn(env, body.returnTo)
   const state = randomToken(16)
   // Kept with the state: Whoop sends you back without a device sign-in, so this says whose Whoop it is.
@@ -167,7 +169,9 @@ const round1 = (n: number) => Math.round(n * 10) / 10
 const sportName = (s?: string) => (s ? s.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : 'Workout')
 
 export async function whoopSummary(env: Env): Promise<Response> {
-  const base = { configured: whoopConfigured(env), connected: false, workouts: [], updatedAt: Date.now() }
+  // Not open to this user yet (providers.ts), and not connected: shown as not set up.
+  const configured = whoopConfigured(env) && (providerOpen(env, 'whoop') || !!(await env.HUB.get('whoop')))
+  const base = { configured, connected: false, workouts: [], updatedAt: Date.now() }
   if (!base.configured) return json(base)
   const cached = await getJson<{ updatedAt: number }>(env, 'whoop-summary')
   if (cached && Date.now() - cached.updatedAt < CACHE_MS) return json(cached)
