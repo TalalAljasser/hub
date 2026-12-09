@@ -4,7 +4,15 @@ import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, Field, Sheet } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
 import type { VaultItem } from '../../types'
-import { readData, readNote, renameItem, saveNote, sizeWords, touchVault } from './vault'
+import { VaultChangedError, readData, readNote, renameItem, saveNote, sizeWords, touchVault, viewType } from './vault'
+
+/** Renames in the background; says so if the vault changed on another device meanwhile. */
+function rename(vaultKey: CryptoKey, item: VaultItem, name: string) {
+  renameItem(vaultKey, item, name).catch((e: unknown) => toast(e instanceof VaultChangedError ? e.message : 'Couldn’t rename it.', { tone: 'error' }))
+}
+
+/** No spell check (which can send the text off the device), autocorrect or suggestions. */
+const PRIVATE_INPUT = { spellCheck: false, autoCorrect: 'off', autoComplete: 'off' } as const
 
 /** A note in the vault: opened while the sheet is up, sealed again on Save. */
 export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }: { vaultKey: CryptoKey; item: VaultItem | null; title: string; onClose: () => void }) {
@@ -31,8 +39,8 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
       await saveNote(vaultKey, item?.id ?? null, title, text)
       haptic('success')
       onClose()
-    } catch {
-      toast('Couldn’t save the note.', { tone: 'error' })
+    } catch (e) {
+      toast(e instanceof VaultChangedError ? e.message : 'Couldn’t save the note.', { tone: 'error' })
       setBusy(false)
     }
   }
@@ -65,7 +73,7 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
     >
       <div className="space-y-4" onKeyDown={touchVault}>
         <Field label="Title">
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Passport details" autoFocus={!item} />
+          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Passport details" autoFocus={!item} {...PRIVATE_INPUT} />
         </Field>
         {error ? (
           <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
@@ -73,7 +81,7 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
           <p className="text-sm text-slate-400">Opening…</p>
         ) : (
           <Field label="Note">
-            <textarea className="field min-h-48 resize-y font-mono text-sm" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Only you can read this." />
+            <textarea className="field min-h-48 resize-y font-mono text-sm" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Only you can read this." {...PRIVATE_INPUT} />
           </Field>
         )}
       </div>
@@ -86,7 +94,9 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
   const [file, setFile] = useState<{ url: string; blob: Blob } | null>(null)
   const [error, setError] = useState('')
   const [name, setName] = useState(title)
-  const isImage = !!item.mime?.startsWith('image/')
+  // Only types that can't run code open as themselves (see viewType).
+  const type = viewType(item.mime)
+  const isImage = type.startsWith('image/')
 
   useEffect(() => {
     let url = ''
@@ -94,7 +104,7 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
     readData(vaultKey, item)
       .then((bytes) => {
         if (!live) return
-        const blob = new Blob([bytes], { type: item.mime || 'application/octet-stream' })
+        const blob = new Blob([bytes], { type })
         url = URL.createObjectURL(blob)
         setFile({ url, blob })
       })
@@ -103,7 +113,7 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
       live = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [item, vaultKey])
+  }, [item, vaultKey, type])
 
   const canShare = !!file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([file.blob], title, { type: file.blob.type })] })
 
@@ -120,7 +130,7 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
     <Sheet
       open
       onClose={() => {
-        if (name.trim() && name !== title) void renameItem(vaultKey, item, name)
+        if (name.trim() && name !== title) rename(vaultKey, item, name)
         onClose()
       }}
       title={isImage ? 'Photo' : 'File'}
@@ -156,7 +166,7 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
       }
     >
       <Field label="Name">
-        <input className="field" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== title && void renameItem(vaultKey, item, name)} />
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== title && rename(vaultKey, item, name)} />
       </Field>
       <p className="mt-1 mb-3 text-xs text-slate-400">{sizeWords(item.size)} · stays encrypted; only this view is opened</p>
       {error ? (
@@ -167,7 +177,7 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
         <img src={file.url} alt={title} className="max-h-[60dvh] w-full rounded-xl bg-slate-100 object-contain dark:bg-slate-800" />
       ) : (
         <div className="flex flex-col items-start gap-3">
-          {item.mime === 'application/pdf' && <iframe src={file.url} title={title} className="hidden h-[60dvh] w-full rounded-xl border border-slate-200 md:block dark:border-slate-700" />}
+          {type === 'application/pdf' && <iframe src={file.url} title={title} className="hidden h-[60dvh] w-full rounded-xl border border-slate-200 md:block dark:border-slate-700" />}
           <Button onClick={() => window.open(file.url, '_blank', 'noopener')}>
             <ExternalLink size={15} /> Open
           </Button>

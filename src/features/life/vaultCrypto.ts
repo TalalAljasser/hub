@@ -88,14 +88,19 @@ export async function createVault(passphrase: string, iterations = ITERATIONS): 
   return { header: { salt: toBase64(salt), iterations, check, createdAt: Date.now() }, key }
 }
 
+/** True if this key belongs to this header (the vault as it's saved now). */
+export async function keyOpens(key: CryptoKey, header: VaultHeader): Promise<boolean> {
+  try {
+    return (await openText(key, header.check, 'check')) === CHECK_TEXT
+  } catch {
+    return false
+  }
+}
+
 /** The key if the passphrase is right; null if it isn't. */
 export async function unlockVault(passphrase: string, header: VaultHeader): Promise<CryptoKey | null> {
   const key = await deriveKey(passphrase, fromBase64(header.salt), header.iterations)
-  try {
-    return (await openText(key, header.check, 'check')) === CHECK_TEXT ? key : null
-  } catch {
-    return null
-  }
+  return (await keyOpens(key, header)) ? key : null
 }
 
 /** Plain-language strength hint; null when it's fine. */

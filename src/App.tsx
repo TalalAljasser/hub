@@ -8,6 +8,7 @@ import { Toaster } from './components/Toast'
 import { usePresence } from './components/ui'
 import { HubSheets } from './features/hub/HubSheets'
 import { closeSheet, openSheet } from './features/hub/sheetStore'
+import { lockVault } from './features/life/vault'
 import { useShortcuts } from './features/hub/useShortcuts'
 import { useTimeOfDayTheme } from './features/hub/useTimeOfDay'
 import { OnboardingGate } from './features/onboarding/OnboardingGate'
@@ -76,6 +77,7 @@ export default function App() {
       } else if (hiddenAt.current !== null && lock.enabled) {
         if (Date.now() - hiddenAt.current >= lock.autoLockMinutes * 60_000) {
           closeSheet()
+          lockVault()
           setLocked(true)
         }
         hiddenAt.current = null
@@ -85,8 +87,10 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVis)
   }, [lock.enabled, lock.autoLockMinutes])
 
+  // Locking Hub locks the vault too, so getting past the app lock never finds it open.
   const lockNow = useCallback(() => {
     closeSheet()
+    lockVault()
     setLocked(true)
   }, [])
 

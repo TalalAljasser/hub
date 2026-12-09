@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ITERATIONS, createVault, deriveKey, fromBase64, open, openText, passphraseProblem, randomBytes, seal, sealText, toBase64, unlockVault } from './vaultCrypto'
+import { ITERATIONS, createVault, deriveKey, fromBase64, keyOpens, open, openText, passphraseProblem, randomBytes, seal, sealText, toBase64, unlockVault } from './vaultCrypto'
 
 // Fewer rounds keep the tests quick; the app always uses ITERATIONS.
 const FAST = 1000
@@ -53,6 +53,15 @@ describe('vault crypto', () => {
     await expect(openText(key, sealed, 'item-2')).rejects.toThrow()
     const other = await deriveKey('another phrase', salt, FAST)
     await expect(openText(other, sealed, 'item-1')).rejects.toThrow()
+  })
+
+  it('tells a key still in memory from the vault saved after a passphrase change elsewhere', async () => {
+    const before = await createVault('old phrase here', FAST)
+    expect(await keyOpens(before.key, before.header)).toBe(true)
+    // Another device changes the passphrase (a new salt and check value sync in).
+    const after = await createVault('new phrase here', FAST)
+    expect(await keyOpens(before.key, after.header)).toBe(false)
+    expect(await keyOpens(after.key, after.header)).toBe(true)
   })
 
   it('derives the same key from the same passphrase and salt', async () => {
