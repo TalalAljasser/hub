@@ -1,9 +1,11 @@
+import { msg } from '../../i18n'
 import type { Dhikr } from '../../types'
 
 export type Period = 'morning' | 'evening'
 
 export interface BuiltInDhikr {
   id: string
+  /** English, marked with msg(): show with t() */
   label: string
   text: string
   count: number
@@ -14,105 +16,105 @@ export interface BuiltInDhikr {
 export const BUILT_IN_ADHKAR: BuiltInDhikr[] = [
   {
     id: 'kursi',
-    label: 'Ayat al-Kursi',
+    label: msg('Ayat al-Kursi'),
     count: 1,
     when: 'both',
     text: 'الله لا إله إلا هو الحي القيوم لا تأخذه سنة ولا نوم له ما في السماوات وما في الأرض من ذا الذي يشفع عنده إلا بإذنه يعلم ما بين أيديهم وما خلفهم ولا يحيطون بشيء من علمه إلا بما شاء وسع كرسيه السماوات والأرض ولا يئوده حفظهما وهو العلي العظيم',
   },
   {
     id: 'ikhlas',
-    label: 'Al-Ikhlas',
+    label: msg('Al-Ikhlas'),
     count: 3,
     when: 'both',
     text: 'قل هو الله أحد ۝ الله الصمد ۝ لم يلد ولم يولد ۝ ولم يكن له كفوا أحد',
   },
   {
     id: 'falaq',
-    label: 'Al-Falaq',
+    label: msg('Al-Falaq'),
     count: 3,
     when: 'both',
     text: 'قل أعوذ برب الفلق ۝ من شر ما خلق ۝ ومن شر غاسق إذا وقب ۝ ومن شر النفاثات في العقد ۝ ومن شر حاسد إذا حسد',
   },
   {
     id: 'nas',
-    label: 'An-Nas',
+    label: msg('An-Nas'),
     count: 3,
     when: 'both',
     text: 'قل أعوذ برب الناس ۝ ملك الناس ۝ إله الناس ۝ من شر الوسواس الخناس ۝ الذي يوسوس في صدور الناس ۝ من الجنة والناس',
   },
   {
     id: 'asbahna',
-    label: 'Entering the morning',
+    label: msg('Entering the morning'),
     count: 1,
     when: 'morning',
     text: 'أصبحنا وأصبح الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
   },
   {
     id: 'amsayna',
-    label: 'Entering the evening',
+    label: msg('Entering the evening'),
     count: 1,
     when: 'evening',
     text: 'أمسينا وأمسى الملك لله، والحمد لله، لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير',
   },
   {
     id: 'bika-asbahna',
-    label: 'By You we live',
+    label: msg('By You we live'),
     count: 1,
     when: 'morning',
     text: 'اللهم بك أصبحنا، وبك أمسينا، وبك نحيا، وبك نموت، وإليك النشور',
   },
   {
     id: 'bika-amsayna',
-    label: 'By You we live',
+    label: msg('By You we live'),
     count: 1,
     when: 'evening',
     text: 'اللهم بك أمسينا، وبك أصبحنا، وبك نحيا، وبك نموت، وإليك المصير',
   },
   {
     id: 'sayyid-istighfar',
-    label: 'Sayyid al-Istighfar',
+    label: msg('Sayyid al-Istighfar'),
     count: 1,
     when: 'both',
     text: 'اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك، وأنا على عهدك ووعدك ما استطعت، أعوذ بك من شر ما صنعت، أبوء لك بنعمتك علي، وأبوء بذنبي فاغفر لي، فإنه لا يغفر الذنوب إلا أنت',
   },
   {
     id: 'bismillah',
-    label: 'In the name of Allah',
+    label: msg('In the name of Allah'),
     count: 3,
     when: 'both',
     text: 'بسم الله الذي لا يضر مع اسمه شيء في الأرض ولا في السماء وهو السميع العليم',
   },
   {
     id: 'raditu',
-    label: 'Pleased with Allah',
+    label: msg('Pleased with Allah'),
     count: 3,
     when: 'both',
     text: 'رضيت بالله ربا، وبالإسلام دينا، وبمحمد صلى الله عليه وسلم نبيا',
   },
   {
     id: 'kalimat',
-    label: 'Seeking protection',
+    label: msg('Seeking protection'),
     count: 3,
     when: 'evening',
     text: 'أعوذ بكلمات الله التامات من شر ما خلق',
   },
   {
     id: 'hasbi',
-    label: 'Allah is enough for me',
+    label: msg('Allah is enough for me'),
     count: 7,
     when: 'both',
     text: 'حسبي الله لا إله إلا هو عليه توكلت وهو رب العرش العظيم',
   },
   {
     id: 'subhan-bihamdih',
-    label: 'Glory and praise',
+    label: msg('Glory and praise'),
     count: 100,
     when: 'both',
     text: 'سبحان الله وبحمده',
   },
   {
     id: 'tahlil',
-    label: 'Declaring His oneness',
+    label: msg('Declaring His oneness'),
     count: 10,
     when: 'both',
     text: 'لا إله إلا الله وحده لا شريك له، له الملك وله الحمد، وهو على كل شيء قدير',
@@ -195,6 +197,7 @@ export interface TasbihState {
 export const TASBIH_KEY = 'faith-tasbih'
 export const DEFAULT_TASBIH: TasbihState = { mode: 'free', free: 0, count: 0, step: 0, rounds: 0 }
 
+/** Each phrase in Arabic, with how it's written in English letters (`label`, for English only). */
 export const SEQUENCE = [
   { text: 'سبحان الله', label: 'SubhanAllah', target: 33 },
   { text: 'الحمد لله', label: 'Alhamdulillah', target: 33 },

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { loadRates, rate } from '../money/fx'
 import { perGram } from './zakat'
 
@@ -36,7 +37,7 @@ async function spot(symbol: 'XAU' | 'XAG'): Promise<{ usd: number; at: number }>
     if (!out) throw new Error()
     return out
   } catch {
-    throw new Error('Couldn’t get today’s prices. Type them in instead.')
+    throw new Error(t('Couldn’t get today’s prices. Type them in instead.'))
   } finally {
     clearTimeout(timer)
   }
@@ -44,10 +45,10 @@ async function spot(symbol: 'XAU' | 'XAG'): Promise<{ usd: number; at: number }>
 
 /** Price per gram of gold and silver in `currency`. Throws a message fit to show. */
 export async function fetchMetalPrices(currency: string): Promise<MetalPrices> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You’re offline. Type today’s prices in instead.')
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(t('You’re offline. Type today’s prices in instead.'))
   const [gold, silver, rates] = await Promise.all([spot('XAU'), spot('XAG'), loadRates(currency)])
   const usd = rate('USD', currency, rates)
-  if (usd === null) throw new Error(`Couldn’t get the dollar rate for ${currency}. Type the prices in instead.`)
+  if (usd === null) throw new Error(t('Couldn’t get the dollar rate for {currency}. Type the prices in instead.', { currency }))
   return {
     currency,
     gold: Math.round(perGram(gold.usd) * usd * 100) / 100,

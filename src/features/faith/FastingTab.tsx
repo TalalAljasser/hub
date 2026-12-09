@@ -1,12 +1,12 @@
-import { format } from 'date-fns'
 import { Check, MapPin, Moon, Pencil, Sunrise, Sunset, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { removeWithUndo } from '../../components/Toast'
 import { Button, Card, Chip, Empty, Field, IconButton, Segmented, Sheet, cx } from '../../components/ui'
+import { formatDateFns, formatNumber, t } from '../../i18n'
+import { tx } from '../../i18n/react'
 import { formatClock, fromKey, hijriDate, relativeDay, todayKey } from '../../lib/dates'
 import { useNow, type Go } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
-import { countdown } from '../../lib/prayer'
 import type { Fast } from '../../types'
 import {
   DEFAULT_FASTING,
@@ -18,9 +18,8 @@ import {
   type FastingPrefs,
 } from './fasting'
 import { useFastingTimes } from './hooks'
+import { inCountdown } from './labels'
 import { setFast, toggleRamadanFast, useFasts } from './store'
-
-const nf = new Intl.NumberFormat()
 
 export function FastingTab({ go }: { go: Go }) {
   const now = useNow(15_000)
@@ -42,34 +41,34 @@ function RamadanView({ now, go }: { now: Date; go: Go }) {
     <div className="grid gap-4">
       <section className="card overflow-hidden">
         <div className="bg-gradient-to-br from-violet-500 to-violet-700 px-5 py-5 text-white">
-          <p className="text-xs font-semibold tracking-wide text-white/75 uppercase">
-            Ramadan{day ? ` · Day ${day}` : ''}
-          </p>
+          <p className="text-xs font-semibold tracking-wide text-white/75 uppercase">{day ? t('Ramadan · Day {day}', { day }) : t('Ramadan')}</p>
           {times ? (
             <>
               <p className="mt-2 text-sm text-white/85">
-                {times.label} at <span className="font-semibold tabular-nums">{formatClock(times.next)}</span>
+                {times.phase === 'fasting'
+                  ? tx('Iftar at {time}', { time: <span className="font-semibold tabular-nums">{formatClock(times.next)}</span> })
+                  : tx('Suhoor ends at {time}', { time: <span className="font-semibold tabular-nums">{formatClock(times.next)}</span> })}
               </p>
-              <p className="text-4xl font-bold tabular-nums">in {countdown(times.next, now)}</p>
+              <p className="text-4xl font-bold tabular-nums">{inCountdown(times.next, now)}</p>
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <TimeBox
                   icon={<Sunrise size={15} />}
-                  label="Suhoor ends (Fajr)"
+                  label={t('Suhoor ends (Fajr)')}
                   time={times.phase === 'evening' ? times.tomorrowFajr : times.fajr}
                   active={times.phase !== 'fasting'}
                 />
-                <TimeBox icon={<Sunset size={15} />} label="Iftar (Maghrib)" time={times.maghrib} active={times.phase === 'fasting'} />
+                <TimeBox icon={<Sunset size={15} />} label={t('Iftar (Maghrib)')} time={times.maghrib} active={times.phase === 'fasting'} />
               </div>
             </>
           ) : (
             <div className="mt-2">
-              <p className="text-sm text-white/85">Set your location to see suhoor and iftar times, even offline.</p>
+              <p className="text-sm text-white/85">{t('Set your location to see suhoor and iftar times, even offline.')}</p>
               <button
                 type="button"
                 onClick={() => go('settings', { focus: 'location' })}
                 className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-sm font-medium hover:bg-white/25"
               >
-                <MapPin size={14} /> Set location
+                <MapPin size={14} /> {t('Set location')}
               </button>
             </div>
           )}
@@ -77,7 +76,7 @@ function RamadanView({ now, go }: { now: Date; go: Go }) {
         </div>
       </section>
 
-      <Card title="Days fasted" action={<span className="text-sm font-semibold tabular-nums">{count} / {days.length}</span>}>
+      <Card title={t('Days fasted')} action={<span className="text-sm font-semibold tabular-nums">{formatNumber(count)} / {formatNumber(days.length)}</span>}>
         <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10">
           {days.map((d) => {
             const done = fasted.has(d.date)
@@ -90,7 +89,7 @@ function RamadanView({ now, go }: { now: Date; go: Go }) {
                 type="button"
                 disabled={future}
                 aria-pressed={done}
-                aria-label={`Ramadan ${d.day}, ${format(date, 'EEEE d MMMM')}: ${done ? 'fasted' : 'not marked'}`}
+                aria-label={t('Ramadan {day}, {date}: {status}', { day: d.day, date: formatDateFns(date, 'EEEE d MMMM'), status: done ? t('fasted') : t('not marked') })}
                 onClick={() => void toggleRamadanFast(d.date, !done)}
                 className={cx(
                   'flex aspect-square flex-col items-center justify-center rounded-xl text-sm font-semibold tabular-nums transition',
@@ -101,15 +100,15 @@ function RamadanView({ now, go }: { now: Date; go: Go }) {
                   isToday && 'ring-2 ring-accent-500 ring-offset-2 ring-offset-white dark:ring-offset-slate-900',
                 )}
               >
-                {done ? <Check size={16} strokeWidth={3} /> : d.day}
-                <span className={cx('text-[10px] font-medium', done ? 'text-white/80' : 'text-slate-400 dark:text-slate-500')}>
-                  {format(date, 'd MMM')}
+                {done ? <Check size={16} strokeWidth={3} /> : formatNumber(d.day)}
+                <span className={cx('text-xs font-medium', done ? 'text-white/80' : 'text-slate-400 dark:text-slate-500')}>
+                  {formatDateFns(date, 'd MMM')}
                 </span>
               </button>
             )
           })}
         </div>
-        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">Tap a day to mark it fasted. Missed days can be logged as make-up fasts after Ramadan.</p>
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{t('Tap a day to mark it fasted. Missed days can be logged as make-up fasts after Ramadan.')}</p>
       </Card>
     </div>
   )
@@ -147,20 +146,20 @@ function FastLog({ now }: { now: Date }) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <Card
-        title="Make-up fasts"
+        title={t('Make-up fasts')}
         action={
-          <Button size="sm" variant="ghost" className="-mr-2" onClick={() => setEditOwed(true)}>
-            <Pencil size={13} /> Owed
+          <Button size="sm" variant="ghost" className="-me-2" onClick={() => setEditOwed(true)}>
+            <Pencil size={13} /> {t('Owed')}
           </Button>
         }
       >
-        <p className="text-4xl font-bold tabular-nums">{nf.format(remaining)}</p>
+        <p className="text-4xl font-bold tabular-nums">{formatNumber(remaining)}</p>
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {prefs.owed === 0
-            ? 'None owed. Set how many you owe to keep count.'
+            ? t('None owed. Set how many you owe to keep count.')
             : remaining === 0
-              ? `All ${nf.format(prefs.owed)} made up`
-              : `still to make up · ${nf.format(madeUp)} of ${nf.format(prefs.owed)} done`}
+              ? t('All {n} made up', { n: prefs.owed })
+              : t('still to make up · {done} of {total} done', { done: madeUp, total: prefs.owed })}
         </p>
         {prefs.owed > 0 && (
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -172,7 +171,7 @@ function FastLog({ now }: { now: Date }) {
         )}
       </Card>
 
-      <Card title="Log a fast">
+      <Card title={t('Log a fast')}>
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -184,32 +183,32 @@ function FastLog({ now }: { now: Date }) {
             value={kind}
             onChange={setKind}
             options={[
-              { value: 'makeup', label: 'Make-up' },
-              { value: 'voluntary', label: 'Voluntary' },
+              { value: 'makeup', label: t(FAST_LABELS.makeup) },
+              { value: 'voluntary', label: t(FAST_LABELS.voluntary) },
             ]}
           />
           <div className="flex items-end gap-2">
             <div className="flex-1">
-              <Field label="Day">
+              <Field label={t('Day')}>
                 <input className="field" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} required />
               </Field>
             </div>
             <Button type="submit" variant="primary" disabled={!date || date > today || existing?.kind === kind}>
-              {existing?.kind === kind ? 'Logged' : 'Log fast'}
+              {existing?.kind === kind ? t('Logged') : t('Log fast')}
             </Button>
           </div>
           {existing && existing.kind !== kind && (
             <p className="text-xs text-amber-700 dark:text-amber-400">
-              {relativeDay(existing.date, now)} is logged as {FAST_LABELS[existing.kind].toLowerCase()}; logging replaces it.
+              {t('{day} is logged as {kind}; logging replaces it.', { day: relativeDay(existing.date, now), kind: t(FAST_LABELS[existing.kind]).toLowerCase() })}
             </p>
           )}
         </form>
       </Card>
 
-      <Card title="Recent fasts" className="md:col-span-2">
+      <Card title={t('Recent fasts')} className="md:col-span-2">
         {recent.length === 0 ? (
-          <Empty icon={<Moon size={32} />} title="No fasts logged yet">
-            Make-up and voluntary fasts you log appear here.
+          <Empty icon={<Moon size={32} />} title={t('No fasts logged yet')}>
+            {t('Make-up and voluntary fasts you log appear here.')}
           </Empty>
         ) : (
           <ul className="-mx-1 -my-1 divide-y divide-slate-100 dark:divide-slate-800">
@@ -241,13 +240,13 @@ function FastRow({ fast, now }: { fast: Fast; now: Date }) {
       <div className="min-w-0 flex-1">
         <p className="font-medium">{label}</p>
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          {format(date, 'd MMM yyyy')} · {hijriDate(date)}
+          {formatDateFns(date, 'd MMM yyyy')} · {hijriDate(date)}
         </p>
       </div>
-      <Chip className={KIND_STYLE[fast.kind]}>{FAST_LABELS[fast.kind]}</Chip>
+      <Chip className={KIND_STYLE[fast.kind]}>{t(FAST_LABELS[fast.kind])}</Chip>
       <IconButton
-        label={`Remove the fast on ${label}`}
-        onClick={() => void removeWithUndo('fasts', fast.id, `Removed the fast on ${format(date, 'd MMM')}`)}
+        label={t('Remove the fast on {day}', { day: label })}
+        onClick={() => void removeWithUndo('fasts', fast.id, t('Removed the fast on {date}', { date: formatDateFns(date, 'd MMM') }))}
       >
         <Trash2 size={15} />
       </IconButton>
@@ -270,12 +269,12 @@ function OwedSheet({ owed, onClose, onSave }: { owed: number; onClose: () => voi
     <Sheet
       open
       onClose={onClose}
-      title="Make-up fasts owed"
+      title={t('Make-up fasts owed')}
       footer={
         <>
           <span />
           <Button variant="primary" onClick={save} disabled={!valid}>
-            Save
+            {t('Save')}
           </Button>
         </>
       }
@@ -286,7 +285,7 @@ function OwedSheet({ owed, onClose, onSave }: { owed: number; onClose: () => voi
           save()
         }}
       >
-        <Field label="Days owed in total" hint="Every make-up fast you log counts against this.">
+        <Field label={t('Days owed in total')} hint={t('Every make-up fast you log counts against this.')}>
           <input
             className="field"
             type="number"

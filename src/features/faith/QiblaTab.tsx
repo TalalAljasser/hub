@@ -1,8 +1,9 @@
 import { Compass, MapPin, Navigation } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Card, Empty, cx } from '../../components/ui'
-import { useSetting, type Go } from '../../lib/hooks'
-import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from '../../lib/prayer'
+import { LOCALE, formatNumber, msg, t } from '../../i18n'
+import type { Go } from '../../lib/hooks'
+import { useLocation } from '../profile/useLocation'
 import { compassPoint, distanceToKaaba, isFacing, normalize, qiblaBearing, unwrap } from './qibla'
 
 type CompassStatus = 'off' | 'starting' | 'on' | 'denied' | 'none'
@@ -97,13 +98,12 @@ function useCompass() {
   return { status, heading: rot === null ? null : normalize(rot), rot, start }
 }
 
-const kmFmt = new Intl.NumberFormat(undefined, { style: 'unit', unit: 'kilometer', maximumFractionDigits: 0 })
+const kmFmt = new Intl.NumberFormat(LOCALE, { style: 'unit', unit: 'kilometer', maximumFractionDigits: 0 })
 
 export function QiblaTab({ go }: { go: Go }) {
-  const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+  const { settings: prayer, located } = useLocation()
   const { status, heading, rot, start } = useCompass()
-  const located = hasLocation(prayer)
-  const bearing = located ? qiblaBearing(prayer.lat, prayer.lng) : 0
+  const bearing = located ? qiblaBearing(prayer.lat!, prayer.lng!) : 0
   const live = status === 'on' && heading !== null
   const facing = live && isFacing(heading, bearing)
 
@@ -116,11 +116,11 @@ export function QiblaTab({ go }: { go: Go }) {
 
   if (!located) {
     return (
-      <Empty icon={<Compass size={36} />} title="Set your location first">
-        The Qibla direction is worked out from your location on this device, so it works offline.
+      <Empty icon={<Compass size={36} />} title={t('Set your location first')}>
+        {t('The Qibla direction is worked out from your location on this device, so it works offline.')}
         <div className="mt-4">
           <Button variant="primary" onClick={() => go('settings', { focus: 'location' })}>
-            <MapPin size={15} /> Set location
+            <MapPin size={15} /> {t('Set location')}
           </Button>
         </div>
       </Empty>
@@ -129,7 +129,7 @@ export function QiblaTab({ go }: { go: Go }) {
 
   const deg = Math.round(bearing)
   const point = compassPoint(bearing)
-  const km = distanceToKaaba(prayer.lat, prayer.lng)
+  const km = distanceToKaaba(prayer.lat!, prayer.lng!)
 
   return (
     <div className="grid gap-4 md:grid-cols-[1fr_16rem]">
@@ -140,16 +140,12 @@ export function QiblaTab({ go }: { go: Go }) {
             facing ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200',
           )}
         >
-          {live
-            ? facing
-              ? 'You’re facing the Qibla'
-              : `Turn ${turnHint(heading, bearing)}`
-            : `Face ${deg}° from north (${point})`}
+          {live ? (facing ? t('You’re facing the Qibla') : turnHint(heading, bearing)) : t('Face {deg}° from north ({point})', { deg, point: t(point) })}
         </p>
 
         {/* Announce only the moment you face it, not every degree of turning. */}
         <span className="sr-only" aria-live="polite">
-          {facing ? 'You’re facing the Qibla' : ''}
+          {facing ? t('You’re facing the Qibla') : ''}
         </span>
 
         <Dial rotation={live ? -(rot ?? 0) : 0} bearing={bearing} live={live} facing={facing} />
@@ -157,26 +153,26 @@ export function QiblaTab({ go }: { go: Go }) {
         <div className="mt-5 flex flex-col items-center gap-2 text-center">
           {status === 'on' ? (
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Hold your phone flat, away from metal and magnets. Heading {Math.round(heading ?? 0) % 360}°.
+              {t('Hold your phone flat, away from metal and magnets. Heading {deg}°.', { deg: Math.round(heading ?? 0) % 360 })}
             </p>
           ) : (
             <>
               <Button variant="primary" onClick={start} disabled={status === 'starting'}>
-                <Navigation size={15} /> {status === 'starting' ? 'Starting…' : 'Start compass'}
+                <Navigation size={15} /> {status === 'starting' ? t('Starting…') : t('Start compass')}
               </Button>
               {status === 'denied' && (
                 <p className="max-w-xs text-xs text-rose-600 dark:text-rose-400">
-                  Motion access was turned down. Allow it in Settings › Safari › Motion & Orientation Access, then try again.
+                  {t('Motion access was turned down. Allow it in Settings › Safari › Motion & Orientation Access, then try again.')}
                 </p>
               )}
               {status === 'none' && (
                 <p className="max-w-xs text-xs text-slate-500 dark:text-slate-400">
-                  No compass on this device. Use the direction above: {deg}° clockwise from north.
+                  {t('No compass on this device. Use the direction above: {deg}° clockwise from north.', { deg })}
                 </p>
               )}
               {status === 'off' && (
                 <p className="max-w-xs text-xs text-slate-500 dark:text-slate-400">
-                  On a phone, the dial turns with you and shows when you’re facing the Qibla.
+                  {t('On a phone, the dial turns with you and shows when you’re facing the Qibla.')}
                 </p>
               )}
             </>
@@ -184,44 +180,49 @@ export function QiblaTab({ go }: { go: Go }) {
         </div>
       </Card>
 
-      <Card title="Qibla">
+      <Card title={t('Qibla')}>
         <dl className="space-y-3 text-sm">
           <div>
-            <dt className="text-xs text-slate-500 dark:text-slate-400">Direction</dt>
-            <dd className="text-2xl font-bold tabular-nums">{deg}°</dd>
-            <dd className="text-slate-500 capitalize dark:text-slate-400">{point}</dd>
+            <dt className="text-xs text-slate-500 dark:text-slate-400">{t('Direction')}</dt>
+            <dd className="text-2xl font-bold tabular-nums">{formatNumber(deg)}°</dd>
+            <dd className="text-slate-500 capitalize dark:text-slate-400">{t(point)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-slate-500 dark:text-slate-400">Distance to Makkah</dt>
+            <dt className="text-xs text-slate-500 dark:text-slate-400">{t('Distance to Makkah')}</dt>
             <dd className="font-semibold tabular-nums">{kmFmt.format(km)}</dd>
           </div>
           {prayer.place && (
             <div>
-              <dt className="text-xs text-slate-500 dark:text-slate-400">From</dt>
+              <dt className="text-xs text-slate-500 dark:text-slate-400">{t('From')}</dt>
               <dd className="flex items-center gap-1 font-medium">
                 <MapPin size={13} className="shrink-0 text-slate-400" /> {prayer.place}
               </dd>
             </div>
           )}
         </dl>
-        <Button size="sm" variant="ghost" className="mt-3 -ml-2" onClick={() => go('settings', { focus: 'location' })}>
-          <MapPin size={14} /> Change location
+        <Button size="sm" variant="ghost" className="mt-3 -ms-2" onClick={() => go('settings', { focus: 'location' })}>
+          <MapPin size={14} /> {t('Change location')}
         </Button>
       </Card>
     </div>
   )
 }
 
+/** Which way to turn, and how far. Left and right are the real ones, in either language. */
 function turnHint(heading: number, bearing: number): string {
   const d = normalize(bearing - heading)
   const deg = Math.round(d > 180 ? 360 - d : d)
-  return `${d > 180 ? 'left' : 'right'} ${deg}°`
+  return d > 180 ? t('Turn left {deg}°', { deg }) : t('Turn right {deg}°', { deg })
 }
+
+/** The dial's letters: north, east, south, west. */
+const CARDINALS = [msg('N'), msg('E'), msg('S'), msg('W')]
 
 /**
  * A compass dial. The ring turns (by `rotation`) so north on it matches real
  * north; the Kaaba sits on the ring at the Qibla bearing. The fixed mark at the
- * top is where the phone points.
+ * top is where the phone points. It's a picture of the real world, so it's never
+ * mirrored in Arabic: east stays on the right.
  */
 function Dial({ rotation, bearing, live, facing }: { rotation: number; bearing: number; live: boolean; facing: boolean }) {
   const C = 130
@@ -243,7 +244,7 @@ function Dial({ rotation, bearing, live, facing }: { rotation: number; bearing: 
         className="absolute inset-0 h-full w-full"
         style={{ transform: `rotate(${rotation}deg)`, transition: 'transform 180ms linear' }}
         role="img"
-        aria-label={`Compass: the Qibla is ${Math.round(bearing)} degrees from north`}
+        aria-label={t('Compass: the Qibla is {deg} degrees from north', { deg: Math.round(bearing) })}
       >
         <circle
           cx={C}
@@ -269,7 +270,7 @@ function Dial({ rotation, bearing, live, facing }: { rotation: number; bearing: 
             strokeWidth={a % 90 === 0 ? 2 : 1}
           />
         ))}
-        {(['N', 'E', 'S', 'W'] as const).map((l, i) => (
+        {CARDINALS.map((l, i) => (
           <text
             key={l}
             x={C}
@@ -277,9 +278,9 @@ function Dial({ rotation, bearing, live, facing }: { rotation: number; bearing: 
             transform={`rotate(${i * 90} ${C} ${C})`}
             textAnchor="middle"
             dominantBaseline="middle"
-            className={cx('text-[15px] font-bold', l === 'N' ? 'fill-rose-500' : 'fill-slate-500 dark:fill-slate-400')}
+            className={cx('text-[15px] font-bold', i === 0 ? 'fill-rose-500' : 'fill-slate-500 dark:fill-slate-400')}
           >
-            {l}
+            {t(l)}
           </text>
         ))}
         {/* Needle and Kaaba at the Qibla bearing */}

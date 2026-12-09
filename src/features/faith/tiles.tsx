@@ -3,22 +3,23 @@ import { BookOpen } from 'lucide-react'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
 import { db, getOwn } from '../../db'
+import { formatNumber, t } from '../../i18n'
 import { formatClock, todayKey } from '../../lib/dates'
-import { useSetting } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
-import { DEFAULT_PRAYER, countdown, hasLocation, nextPrayer, prayerTimesFor, type PrayerSettings } from '../../lib/prayer'
+import { nextPrayer, prayerTimesFor } from '../../lib/prayer'
 import type { PrayerMark } from '../../types'
+import { useLocation } from '../profile/useLocation'
 import type { SquareProps } from '../types'
 import { isRamadan } from './fasting'
 import { useFastingTimes } from './hooks'
+import { inCountdown, prayerName } from './labels'
 import { PRAYERS, prayerLogId } from './prayerLog'
 import { DEFAULT_QURAN, type QuranPrefs } from './quran'
 import { useQuranLogs } from './store'
 
 /** Faith on the hub: the next prayer with a countdown, then today's Quran (or iftar in Ramadan). */
 export function FaithSquare({ go, now, size = 'small' }: SquareProps) {
-  const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
-  const located = hasLocation(prayer)
+  const { settings: prayer, located } = useLocation()
   const next = located ? nextPrayer(prayer, now) : null
   const ramadan = located && isRamadan(now)
 
@@ -26,16 +27,16 @@ export function FaithSquare({ go, now, size = 'small' }: SquareProps) {
     return (
       // Opens Settings at the Location card.
       <Square section="prayer" go={(_, p) => go('settings', p)} params={{ focus: 'location' }} size={size}>
-        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Set your location to see prayer times, even offline.</p>
-        <p className="mt-auto text-sm font-semibold text-violet-600 dark:text-violet-400">Set location</p>
+        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">{t('Set your location to see prayer times, even offline.')}</p>
+        <p className="mt-auto text-sm font-semibold text-violet-600 dark:text-violet-400">{t('Set location')}</p>
       </Square>
     )
   }
   return (
     <Square section="prayer" go={go} size={size}>
-      <p className="text-[22px] leading-tight font-bold md:text-2xl">{next.name}</p>
+      <p className="text-[22px] leading-tight font-bold md:text-2xl">{prayerName(next.key)}</p>
       <p className="text-sm text-slate-500 tabular-nums dark:text-slate-400">
-        {formatClock(next.time)} · <span className="font-semibold text-violet-600 dark:text-violet-400">in {countdown(next.time, now)}</span>
+        {formatClock(next.time)} · <span className="font-semibold text-violet-600 dark:text-violet-400">{inCountdown(next.time, now)}</span>
       </p>
       <PrayedDots today={todayKey(now)} />
       {size !== 'small' && (
@@ -51,7 +52,7 @@ export function FaithSquare({ go, now, size = 'small' }: SquareProps) {
                   p.key === next.key && next.time.getDate() === now.getDate() ? 'font-semibold text-violet-600 dark:text-violet-400' : 'text-slate-500 dark:text-slate-400',
                 )}
               >
-                <span>{p.name}</span>
+                <span>{prayerName(p.key)}</span>
                 <span>{formatClock(p.time)}</span>
               </li>
             ))}
@@ -75,7 +76,7 @@ function PrayedDots({ today }: { today: string }) {
   if (!marks) return null
   const done = PRAYERS.filter((p) => marks[p]).length
   return (
-    <p className="mt-1.5 flex items-center gap-1" aria-label={`${done} of 5 prayers marked today`}>
+    <p className="mt-1.5 flex items-center gap-1" aria-label={t('{done} of {total} prayers marked today', { done, total: 5 })}>
       {PRAYERS.map((p) => (
         <span key={p} className={cx('h-1.5 w-1.5 rounded-full', marks[p] ? DOT[marks[p]!] : 'bg-slate-200 dark:bg-slate-700')} />
       ))}
@@ -93,9 +94,9 @@ function Quran({ now }: { now: Date }) {
   return (
     <>
       <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-        <BookOpen size={12} className="shrink-0" /> Quran
-        <span className="ml-auto font-semibold text-slate-700 tabular-nums dark:text-slate-200">
-          {pages}/{goal}
+        <BookOpen size={12} className="shrink-0" /> {t('Quran')}
+        <span className="ms-auto font-semibold text-slate-700 tabular-nums dark:text-slate-200">
+          {formatNumber(pages)}/{formatNumber(goal)}
         </span>
       </p>
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -111,7 +112,7 @@ function Iftar({ now }: { now: Date }) {
   const fasting = times.phase === 'fasting'
   return (
     <p className="text-xs text-slate-500 dark:text-slate-400">
-      {fasting ? 'Iftar' : 'Suhoor ends'}{' '}
+      {fasting ? t('Iftar') : t('Suhoor ends')}{' '}
       <span className="font-semibold text-slate-700 tabular-nums dark:text-slate-200">
         {formatClock(fasting ? times.maghrib : times.phase === 'evening' ? times.tomorrowFajr : times.fajr)}
       </span>

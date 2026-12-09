@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns'
+import { msg } from '../../i18n'
 import { hijriMonth, toKey } from '../../lib/dates'
 import { privateId } from '../../lib/privateId'
 import type { Fast } from '../../types'
@@ -13,10 +14,11 @@ export const DEFAULT_FASTING: FastingPrefs = { owed: 0 }
 /** One fast per day; private (see lib/privateId.ts). */
 export const fastId = (date: string) => privateId(`f-${date}`)
 
+/** English, marked with msg(): show with t(). */
 export const FAST_LABELS: Record<Fast['kind'], string> = {
-  ramadan: 'Ramadan',
-  makeup: 'Make-up',
-  voluntary: 'Voluntary',
+  ramadan: msg('Ramadan'),
+  makeup: msg('Make-up'),
+  voluntary: msg('Voluntary'),
 }
 
 const dayFmt = (() => {
@@ -66,7 +68,7 @@ export function fastingPhase(
   today: { fajr: Date; maghrib: Date },
   tomorrowFajr: Date,
 ): { phase: FastPhase; next: Date; label: string } {
-  if (now < today.fajr) return { phase: 'suhoor', next: today.fajr, label: 'Suhoor ends' }
-  if (now < today.maghrib) return { phase: 'fasting', next: today.maghrib, label: 'Iftar' }
-  return { phase: 'evening', next: tomorrowFajr, label: 'Suhoor ends' }
+  if (now < today.fajr) return { phase: 'suhoor', next: today.fajr, label: msg('Suhoor ends') }
+  if (now < today.maghrib) return { phase: 'fasting', next: today.maghrib, label: msg('Iftar') }
+  return { phase: 'evening', next: tomorrowFajr, label: msg('Suhoor ends') }
 }

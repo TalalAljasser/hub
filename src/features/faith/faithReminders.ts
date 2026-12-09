@@ -1,4 +1,5 @@
-import { addDays, format, getDay } from 'date-fns'
+import { addDays, getDay } from 'date-fns'
+import { formatDateFns, t } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Reminder } from '../../lib/reminders'
 import { hijriLabel, nextHijriAnniversary, sunnahFasts, upcomingIslamicDates, type IslamicDate } from './calendar'
@@ -30,13 +31,19 @@ function at(key: string, time: string): number {
 function dateTitle(d: IslamicDate): string {
   switch (d.id) {
     case 'ramadan':
-      return 'Ramadan is expected to start tomorrow'
+      return t('Ramadan is expected to start tomorrow')
     case 'dhul-hijjah':
-      return 'The first ten days of Dhul Hijjah start tomorrow'
+      return t('The first ten days of Dhul Hijjah start tomorrow')
     case 'new-year':
-      return 'Islamic New Year tomorrow'
-    default:
-      return `${d.name} tomorrow`
+      return t('Islamic New Year tomorrow')
+    case 'ashura':
+      return t('Ashura tomorrow')
+    case 'eid-fitr':
+      return t('Eid al-Fitr tomorrow')
+    case 'arafah':
+      return t('Day of Arafah tomorrow')
+    case 'eid-adha':
+      return t('Eid al-Adha tomorrow')
   }
 }
 
@@ -52,8 +59,8 @@ export function calendarReminders(prefs: FaithReminderPrefs, now: Date, days: nu
       const eve = toKey(addDays(fromKey(f.date), -1))
       push({
         at: at(eve, prefs.evening),
-        title: 'Sunnah fast tomorrow',
-        body: `${f.label}. Set an alarm for suhoor.`,
+        title: t('Sunnah fast tomorrow'),
+        body: t('{label}. Set an alarm for suhoor.', { label: f.label }),
         url: '#/prayer?tab=calendar',
         tag: `sfast-${f.date}`,
       })
@@ -66,7 +73,7 @@ export function calendarReminders(prefs: FaithReminderPrefs, now: Date, days: nu
       push({
         at: at(eve, prefs.evening),
         title: dateTitle(d),
-        body: `${hijriLabel(d.hijri)}. ${d.note} The moon sighting where you live can move it by a day.`,
+        body: t('{date}. {note} The moon sighting where you live can move it by a day.', { date: hijriLabel(d.hijri), note: t(d.note) }),
         url: '#/prayer?tab=calendar',
         tag: `hday-${d.id}-${d.date}`,
       })
@@ -88,8 +95,8 @@ export function jumuahReminders(time: string, now: Date, days: number): Reminder
     if (when <= after) continue
     out.push({
       at: when,
-      title: 'Jumu’ah today',
-      body: 'Head to the mosque in good time. Don’t forget Surat al-Kahf.',
+      title: t('Jumu’ah today'),
+      body: t('Head to the mosque in good time. Don’t forget Surat al-Kahf.'),
       url: '#/prayer?tab=mosques',
       tag: `jumuah-${key}`,
     })
@@ -111,8 +118,10 @@ export function zakatReminders(zakatDate: string | undefined, morning: string, n
     if (when <= after || when >= horizon) continue
     out.push({
       at: when,
-      title: before ? 'Zakat due in a week' : 'Zakat is due today',
-      body: before ? `Your zakat year ends on ${format(fromKey(next), 'EEEE d MMMM')}. Check your numbers in Faith → Zakat.` : 'Work out what’s due in Faith → Zakat.',
+      title: before ? t('Zakat due in a week') : t('Zakat is due today'),
+      body: before
+        ? t('Your zakat year ends on {date}. Check your numbers in Faith → Zakat.', { date: formatDateFns(fromKey(next), 'EEEE d MMMM') })
+        : t('Work out what’s due in Faith → Zakat.'),
       url: '#/prayer?tab=zakat',
       tag: `zakat-${next}-${before}`,
     })

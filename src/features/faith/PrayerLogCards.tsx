@@ -1,13 +1,15 @@
-import { addDays, format } from 'date-fns'
+import { addDays } from 'date-fns'
 import { Check, ChevronLeft, ChevronRight, Clock, Flame, Pencil, RotateCcw, X, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, Card, Field, IconButton, Sheet, cx } from '../../components/ui'
-import { formatClock, fromKey, toKey } from '../../lib/dates'
+import { formatDateFns, formatNumber, t, tn } from '../../i18n'
+import { formatClock, formatDate, fromKey, toKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { usePref } from '../../lib/prefs'
 import type { PrayerTime } from '../../lib/prayer'
 import type { PrayerLog, PrayerMark, PrayerName } from '../../types'
+import { prayerName } from './labels'
 import {
   DEFAULT_QADA,
   MARKS,
@@ -22,8 +24,6 @@ import {
   type QadaPrefs,
 } from './prayerLog'
 import { makeOneUp, setPrayerMark } from './prayerStore'
-
-const nf = new Intl.NumberFormat()
 
 const MARK_STYLE: Record<PrayerMark, { icon: LucideIcon; on: string; dot: string }> = {
   ontime: { icon: Check, on: 'bg-emerald-500 text-white', dot: 'bg-emerald-500' },
@@ -45,7 +45,7 @@ export function MarkButtons({
   disabled?: boolean
 }) {
   return (
-    <div className="flex shrink-0 gap-1" role="group" aria-label={`${PRAYER_LABELS[prayer]}: ${value ? MARK_LABELS[value] : 'not marked'}`}>
+    <div className="flex shrink-0 gap-1" role="group" aria-label={t('{prayer}: {mark}', { prayer: t(PRAYER_LABELS[prayer]), mark: value ? t(MARK_LABELS[value]) : t('not marked') })}>
       {MARKS.map((m) => {
         const { icon: Icon, on } = MARK_STYLE[m]
         const active = value === m
@@ -55,8 +55,8 @@ export function MarkButtons({
             type="button"
             disabled={disabled}
             aria-pressed={active}
-            aria-label={`${PRAYER_LABELS[prayer]} ${MARK_LABELS[m].toLowerCase()}`}
-            title={disabled ? 'Not time yet' : MARK_LABELS[m]}
+            aria-label={t('{prayer} {mark}', { prayer: t(PRAYER_LABELS[prayer]), mark: t(MARK_LABELS[m]).toLowerCase() })}
+            title={disabled ? t('Not time yet') : t(MARK_LABELS[m])}
             onClick={() => {
               haptic(!active && m === 'ontime' ? 'success' : 'light')
               void setPrayerMark(date, prayer, active ? null : m)
@@ -78,9 +78,9 @@ export function MarkButtons({
 export function TodayPrayers({ times, logs, today, now, next }: { times: PrayerTime[] | null; logs: PrayerLog[]; today: string; now: Date; next: PrayerTime | null }) {
   const marks = logs.find((l) => l.date === today)?.marks ?? {}
   const done = PRAYERS.filter((p) => marks[p]).length
-  const rows = times ?? PRAYERS.map((p) => ({ key: p, name: PRAYER_LABELS[p], time: null as Date | null, isPrayer: true }))
+  const rows = times ?? PRAYERS.map((p) => ({ key: p, time: null as Date | null, isPrayer: true }))
   return (
-    <Card title="Today" action={<span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">{done} of 5 marked</span>}>
+    <Card title={t('Today')} action={<span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">{t('{done} of {total} marked', { done, total: 5 })}</span>}>
       <ul className="-mx-1">
         {rows.map((p) => {
           const time = p.time
@@ -95,8 +95,8 @@ export function TodayPrayers({ times, logs, today, now, next }: { times: PrayerT
                 !p.isPrayer && 'py-1 text-sm text-slate-400 dark:text-slate-500',
               )}
             >
-              <span className={cx('min-w-0 flex-1 truncate', isNext && 'font-semibold text-accent-700 dark:text-accent-300')}>{p.name}</span>
-              {time && <span className={cx('w-[4.5rem] shrink-0 text-right whitespace-nowrap tabular-nums', time < now && p.isPrayer && !isNext && 'text-slate-400 dark:text-slate-500')}>{formatClock(time)}</span>}
+              <span className={cx('min-w-0 flex-1 truncate', isNext && 'font-semibold text-accent-700 dark:text-accent-300')}>{prayerName(p.key)}</span>
+              {time && <span className={cx('w-[4.5rem] shrink-0 text-end whitespace-nowrap tabular-nums', time < now && p.isPrayer && !isNext && 'text-slate-400 dark:text-slate-500')}>{formatClock(time)}</span>}
               {prayer ? <MarkButtons prayer={prayer} date={today} value={marks[prayer]} disabled={!!time && time > now} /> : <span className="w-[140px]" aria-hidden />}
             </li>
           )
@@ -115,7 +115,7 @@ export function StreakBadge({ days, label }: { days: number; label: string }) {
         days > 0 ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
       )}
     >
-      <Flame size={12} /> {days} day{days === 1 ? '' : 's'}
+      <Flame size={12} /> {tn(days, '{n} day', '{n} days')}
     </span>
   )
 }
@@ -128,17 +128,17 @@ export function WeekCard({ logs, today }: { logs: PrayerLog[]; today: string }) 
   const days = daysOf(logs, end, 7)
   const counts = markCounts(days)
   const streak = onTimeStreak(logs, today)
-  const range = `${format(fromKey(days[0].date), 'd MMM')} – ${format(fromKey(end), 'd MMM')}`
+  const range = `${formatDateFns(fromKey(days[0].date), 'd MMM')} – ${formatDateFns(fromKey(end), 'd MMM')}`
 
   return (
-    <Card title={back === 0 ? 'Last 7 days' : range} action={<StreakBadge days={streak} label="Days in a row with all five on time" />}>
+    <Card title={back === 0 ? t('Last {n} days', { n: 7 }) : range} action={<StreakBadge days={streak} label={t('Days in a row with all five on time')} />}>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <IconButton label="Earlier week" onClick={() => setBack((b) => b + 1)}>
-          <ChevronLeft size={18} />
+        <IconButton label={t('Earlier week')} onClick={() => setBack((b) => b + 1)}>
+          <ChevronLeft size={18} className="rtl:-scale-x-100" />
         </IconButton>
-        <p className="text-xs text-slate-500 dark:text-slate-400">Tap a day to change it</p>
-        <IconButton label="Later week" disabled={back === 0} onClick={() => setBack((b) => Math.max(0, b - 1))} className="disabled:opacity-30">
-          <ChevronRight size={18} />
+        <p className="text-xs text-slate-500 dark:text-slate-400">{t('Tap a day to change it')}</p>
+        <IconButton label={t('Later week')} disabled={back === 0} onClick={() => setBack((b) => Math.max(0, b - 1))} className="disabled:opacity-30">
+          <ChevronRight size={18} className="rtl:-scale-x-100" />
         </IconButton>
       </div>
       <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] gap-1">
@@ -149,13 +149,13 @@ export function WeekCard({ logs, today }: { logs: PrayerLog[]; today: string }) 
             type="button"
             onClick={() => setOpen(d.date)}
             className={cx(
-              'flex flex-col items-center rounded-md py-0.5 text-[11px] leading-tight font-semibold uppercase',
+              'flex flex-col items-center rounded-md py-0.5 text-xs leading-tight font-semibold uppercase',
               d.date === today ? 'text-accent-600 dark:text-accent-400' : 'text-slate-400 dark:text-slate-500',
             )}
-            aria-label={`Change ${format(fromKey(d.date), 'EEEE d MMMM')}`}
+            aria-label={t('Change {date}', { date: formatDateFns(fromKey(d.date), 'EEEE d MMMM') })}
           >
-            {format(fromKey(d.date), 'EEEEE')}
-            <span className="font-medium tabular-nums">{format(fromKey(d.date), 'd')}</span>
+            {formatDateFns(fromKey(d.date), 'EEEEE')}
+            <span className="font-medium tabular-nums">{formatDate(fromKey(d.date), { day: 'numeric' })}</span>
           </button>
         ))}
         {PRAYERS.map((p) => (
@@ -165,7 +165,7 @@ export function WeekCard({ logs, today }: { logs: PrayerLog[]; today: string }) 
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
         {MARKS.map((m) => (
           <span key={m} className="inline-flex items-center gap-1.5">
-            <span className={cx('h-2.5 w-2.5 rounded-sm', MARK_STYLE[m].dot)} /> {MARK_LABELS[m]} <span className="tabular-nums">{counts[m]}</span>
+            <span className={cx('h-2.5 w-2.5 rounded-sm', MARK_STYLE[m].dot)} /> {t(MARK_LABELS[m])} <span className="tabular-nums">{formatNumber(counts[m])}</span>
           </span>
         ))}
       </div>
@@ -177,7 +177,7 @@ export function WeekCard({ logs, today }: { logs: PrayerLog[]; today: string }) 
 function Row({ prayer, days, onOpen }: { prayer: PrayerName; days: { date: string; marks: PrayerLog['marks'] }[]; onOpen: (d: string) => void }) {
   return (
     <>
-      <span className="self-center truncate text-xs text-slate-500 dark:text-slate-400">{PRAYER_LABELS[prayer]}</span>
+      <span className="self-center truncate text-xs text-slate-500 dark:text-slate-400">{t(PRAYER_LABELS[prayer])}</span>
       {days.map((d) => {
         const m = d.marks?.[prayer]
         return (
@@ -185,7 +185,7 @@ function Row({ prayer, days, onOpen }: { prayer: PrayerName; days: { date: strin
             key={d.date}
             type="button"
             onClick={() => onOpen(d.date)}
-            aria-label={`${PRAYER_LABELS[prayer]}, ${format(fromKey(d.date), 'EEEE')}: ${m ? MARK_LABELS[m] : 'not marked'}`}
+            aria-label={t('{prayer}, {day}: {mark}', { prayer: t(PRAYER_LABELS[prayer]), day: formatDateFns(fromKey(d.date), 'EEEE'), mark: m ? t(MARK_LABELS[m]) : t('not marked') })}
             className={cx('h-6 rounded-md transition hover:opacity-80', m ? MARK_STYLE[m].dot : 'bg-slate-100 dark:bg-slate-800')}
           />
         )
@@ -200,12 +200,12 @@ function DaySheet({ date, logs, onClose }: { date: string; logs: PrayerLog[]; on
     <Sheet
       open
       onClose={onClose}
-      title={format(fromKey(date), 'EEEE d MMMM')}
+      title={formatDateFns(fromKey(date), 'EEEE d MMMM')}
       footer={
         <>
-          <span className="text-xs text-slate-500 dark:text-slate-400">Tap again to clear</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">{t('Tap again to clear')}</span>
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t('Done')}
           </Button>
         </>
       }
@@ -213,8 +213,8 @@ function DaySheet({ date, logs, onClose }: { date: string; logs: PrayerLog[]; on
       <ul className="space-y-1">
         {PRAYERS.map((p) => (
           <li key={p} className="flex items-center gap-3 py-1">
-            <span className="min-w-0 flex-1 font-medium">{PRAYER_LABELS[p]}</span>
-            <span className="hidden text-xs text-slate-500 sm:inline dark:text-slate-400">{marks[p] ? MARK_LABELS[marks[p]!] : ''}</span>
+            <span className="min-w-0 flex-1 font-medium">{t(PRAYER_LABELS[p])}</span>
+            <span className="hidden text-xs text-slate-500 sm:inline dark:text-slate-400">{marks[p] ? t(MARK_LABELS[marks[p]!]) : ''}</span>
             <MarkButtons prayer={p} date={date} value={marks[p]} />
           </li>
         ))}
@@ -245,29 +245,29 @@ export function QadaCard({ logs }: { logs: PrayerLog[] }) {
 
   return (
     <Card
-      title="Qada"
+      title={t('Qada')}
       action={
-        <Button size="sm" variant="ghost" className="-mr-2" onClick={() => setEditing(true)}>
-          <Pencil size={13} /> From before
+        <Button size="sm" variant="ghost" className="-me-2" onClick={() => setEditing(true)}>
+          <Pencil size={13} /> {t('From before')}
         </Button>
       }
     >
       <div className="flex items-end justify-between gap-3">
         <div>
-          <p className="text-3xl font-bold tabular-nums">{nf.format(s.owed)}</p>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{s.owed === 1 ? 'prayer to make up' : 'prayers to make up'}</p>
+          <p className="text-3xl font-bold tabular-nums">{formatNumber(s.owed)}</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{tn(s.owed, 'prayer to make up', 'prayers to make up')}</p>
         </div>
         <Button variant="primary" disabled={busy || s.owed === 0} onClick={() => void madeOne()}>
-          <RotateCcw size={15} /> Made one up
+          <RotateCcw size={15} /> {t('Made one up')}
         </Button>
       </div>
       <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
         {s.owed === 0 && s.madeUp === 0
-          ? 'Nothing to make up. Prayers you mark as missed show up here, and you can add ones owed from before.'
+          ? t('Nothing to make up. Prayers you mark as missed show up here, and you can add ones owed from before.')
           : [
-              s.missed ? `${nf.format(s.missed)} missed in your log` : '',
-              s.backlog ? `${nf.format(s.backlog)} from before` : '',
-              s.madeUp ? `${nf.format(s.madeUp)} made up so far` : '',
+              s.missed ? t('{n} missed in your log', { n: s.missed }) : '',
+              s.backlog ? t('{n} from before', { n: s.backlog }) : '',
+              s.madeUp ? t('{n} made up so far', { n: s.madeUp }) : '',
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -293,12 +293,12 @@ function BacklogSheet({ value, onClose, onSave }: { value: number; onClose: () =
     <Sheet
       open
       onClose={onClose}
-      title="Owed from before"
+      title={t('Owed from before')}
       footer={
         <>
-          <span className="text-xs text-slate-500 dark:text-slate-400">{valid && n >= 5 ? `About ${nf.format(Math.round(n / 5))} days of prayers` : ''}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">{valid && n >= 5 ? tn(Math.round(n / 5), 'About {n} day of prayers', 'About {n} days of prayers') : ''}</span>
           <Button variant="primary" onClick={save} disabled={!valid}>
-            Save
+            {t('Save')}
           </Button>
         </>
       }
@@ -309,7 +309,7 @@ function BacklogSheet({ value, onClose, onSave }: { value: number; onClose: () =
           save()
         }}
       >
-        <Field label="Prayers to make up from before you started logging" hint="Count each prayer: a whole day missed is five. Your best estimate is fine.">
+        <Field label={t('Prayers to make up from before you started logging')} hint={t('Count each prayer: a whole day missed is five. Your best estimate is fine.')}>
           <input className="field" type="number" inputMode="numeric" min={0} value={text} onChange={(e) => setText(e.target.value)} placeholder="0" autoFocus />
         </Field>
       </form>

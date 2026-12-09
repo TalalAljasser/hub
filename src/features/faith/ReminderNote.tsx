@@ -1,4 +1,6 @@
 import { Toggle } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import { useSetting } from '../../lib/hooks'
 import { DEFAULT_PUSH, PUSH_CONFIGURED, type PushState } from '../../lib/push'
@@ -6,9 +8,9 @@ import { DEFAULT_PUSH, PUSH_CONFIGURED, type PushState } from '../../lib/push'
 /** A hint under reminder switches when notifications aren't on for this device. */
 export function ReminderNote() {
   const [push] = useSetting<PushState>('push', DEFAULT_PUSH)
-  if (!PUSH_CONFIGURED) return <p className="text-xs text-slate-500 dark:text-slate-400">Notifications aren’t set up in this copy of Hub.</p>
+  if (!PUSH_CONFIGURED) return <p className="text-xs text-slate-500 dark:text-slate-400">{t('Notifications aren’t set up in this copy of {app}.', { app: APP_NAME })}</p>
   if (push.on) return null
-  return <p className="text-xs text-slate-500 dark:text-slate-400">To get these as notifications here, turn on reminders in Settings → Notifications.</p>
+  return <p className="text-xs text-slate-500 dark:text-slate-400">{t('To get these as notifications here, turn on reminders in Settings → Notifications.')}</p>
 }
 
 /** A setting with a title, a short description and a switch. */

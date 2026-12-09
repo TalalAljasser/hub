@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { format } from 'date-fns'
 import { db, deleteOwn, getOwn, putOwn } from '../../db'
+import { formatDateFns, t } from '../../i18n'
 import { fromKey } from '../../lib/dates'
 import { getPref, setPref } from '../../lib/prefs'
 import type { PrayerLog, PrayerMark, PrayerName } from '../../types'
@@ -34,13 +34,13 @@ export async function makeOneUp(): Promise<{ text: string; undo: () => Promise<v
   if (next.kind === 'log') {
     await setPrayerMark(next.date, next.prayer, 'qada')
     return {
-      text: `${PRAYER_LABELS[next.prayer]} of ${format(fromKey(next.date), 'EEE d MMM')} made up`,
+      text: t('{prayer} of {date} made up', { prayer: t(PRAYER_LABELS[next.prayer]), date: formatDateFns(fromKey(next.date), 'EEE d MMM') }),
       undo: () => setPrayerMark(next.date, next.prayer, 'missed'),
     }
   }
   await setPref<QadaPrefs>(QADA_KEY, { backlog: prefs.backlog - 1, madeUp: prefs.madeUp + 1 })
   return {
-    text: 'One made up',
+    text: t('One made up'),
     undo: async () => {
       const p = await getPref<QadaPrefs>(QADA_KEY, DEFAULT_QADA)
       await setPref<QadaPrefs>(QADA_KEY, { backlog: p.backlog + 1, madeUp: Math.max(0, p.madeUp - 1) })

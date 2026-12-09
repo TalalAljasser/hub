@@ -1,5 +1,7 @@
 import { Moon } from 'lucide-react'
 import { Card, Field } from '../../components/ui'
+import { t } from '../../i18n'
+import { tx } from '../../i18n/react'
 import type { Go } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
 import { useProfile } from '../../lib/profile'
@@ -14,30 +16,32 @@ export function FaithRemindersCard({ go }: { go: Go }) {
   const [zakat, updateZakat] = usePref<ZakatPrefs>(ZAKAT_KEY, DEFAULT_ZAKAT)
   if (profile.faith !== 'islam') return null
   return (
-    <Card title="Faith reminders" icon={<Moon size={16} className="text-violet-500" />}>
+    <Card title={t('Faith reminders')} icon={<Moon size={16} className="text-violet-500" />}>
       <div className="space-y-3">
-        <ToggleLine title="Jumu’ah" desc="Fridays, a nudge to head to the mosque" checked={!!prefs.jumuah} onChange={(v) => void update({ jumuah: v ? '12:00' : '' })} />
+        <ToggleLine title={t('Jumu’ah')} desc={t('Fridays, a nudge to head to the mosque')} checked={!!prefs.jumuah} onChange={(v) => void update({ jumuah: v ? '12:00' : '' })} />
         {prefs.jumuah && (
-          <Field label="Jumu’ah reminder at">
+          <Field label={t('Jumu’ah reminder at')}>
             <input type="time" className="field" value={prefs.jumuah} onChange={(e) => e.target.value && void update({ jumuah: e.target.value })} />
           </Field>
         )}
-        <ToggleLine title="Sunnah fasts" desc="The evening before Mondays, Thursdays, the white days, Arafah and Ashura" checked={prefs.fasts} onChange={(v) => void update({ fasts: v })} />
-        <ToggleLine title="Islamic dates" desc="The evening before Ramadan, the Eids, Dhul Hijjah and the new year" checked={prefs.dates} onChange={(v) => void update({ dates: v })} />
+        <ToggleLine title={t('Sunnah fasts')} desc={t('The evening before Mondays, Thursdays, the white days, Arafah and Ashura')} checked={prefs.fasts} onChange={(v) => void update({ fasts: v })} />
+        <ToggleLine title={t('Islamic dates')} desc={t('The evening before Ramadan, the Eids, Dhul Hijjah and the new year')} checked={prefs.dates} onChange={(v) => void update({ dates: v })} />
         {(prefs.fasts || prefs.dates) && (
-          <Field label="Evening reminders at">
+          <Field label={t('Evening reminders at')}>
             <input type="time" className="field" value={prefs.evening} onChange={(e) => e.target.value && void update({ evening: e.target.value })} />
           </Field>
         )}
         {zakat.date ? (
-          <ToggleLine title="Zakat date" desc="A week before your zakat year ends, and on the day" checked={zakat.remind} onChange={(v) => void updateZakat({ remind: v })} />
+          <ToggleLine title={t('Zakat date')} desc={t('A week before your zakat year ends, and on the day')} checked={zakat.remind} onChange={(v) => void updateZakat({ remind: v })} />
         ) : (
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            For a yearly zakat reminder,{' '}
-            <button type="button" className="font-medium text-accent-600 dark:text-accent-400" onClick={() => go('prayer', { tab: 'zakat' })}>
-              set your zakat date
-            </button>
-            .
+            {tx('For a yearly zakat reminder, {link}.', {
+              link: (
+                <button type="button" className="font-medium text-accent-600 dark:text-accent-400" onClick={() => go('prayer', { tab: 'zakat' })}>
+                  {t('set your zakat date')}
+                </button>
+              ),
+            })}
           </p>
         )}
         <ReminderNote />

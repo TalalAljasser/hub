@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button, Field, Segmented, Sheet } from '../../components/ui'
+import { formatNumber, t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { QuranPrefs, TextSize } from './quran'
 import { RECITERS, TRANSLATIONS } from './quranApi'
@@ -26,12 +27,12 @@ export function ReaderSettings({
     <Sheet
       open
       onClose={onClose}
-      title="Reading"
+      title={t('Reading')}
       footer={
         <>
-          <span className="text-xs text-slate-500 dark:text-slate-400">Text and translations from alquran.cloud</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">{t('Text and translations from alquran.cloud')}</span>
           <Button variant="primary" onClick={onClose}>
-            Done
+            {t('Done')}
           </Button>
         </>
       }
@@ -45,37 +46,38 @@ export function ReaderSettings({
           }}
         >
           <div className="flex-1">
-            <Field label="Go to ayah">
-              <input className="field" type="number" inputMode="numeric" min={1} max={ayahs} placeholder={`1–${ayahs}`} value={jump} onChange={(e) => setJump(e.target.value)} />
+            <Field label={t('Go to ayah')}>
+              <input className="field" type="number" inputMode="numeric" min={1} max={ayahs} placeholder={`${formatNumber(1)}–${formatNumber(ayahs)}`} value={jump} onChange={(e) => setJump(e.target.value)} />
             </Field>
           </div>
           <Button type="submit" disabled={!valid}>
-            Go
+            {t('Go')}
           </Button>
         </form>
 
-        <Field label="Translation">
+        <Field label={t('Translation')}>
           <select className="field" value={prefs.translation} onChange={(e) => void update({ translation: e.target.value })}>
-            {TRANSLATIONS.map((t) => (
-              <option key={t.id || 'none'} value={t.id}>
-                {t.name}
+            {TRANSLATIONS.map((x) => (
+              <option key={x.id || 'none'} value={x.id}>
+                {/* The English translations go by their own names. */}
+                {x.id ? x.name : t(x.name)}
               </option>
             ))}
           </select>
         </Field>
 
-        <Field label="Reciter" hint="Recitations play ayah by ayah and need the internet.">
+        <Field label={t('Reciter')} hint={t('Recitations play ayah by ayah and need the internet.')}>
           <select className="field" value={prefs.reciter} onChange={(e) => void update({ reciter: e.target.value })}>
             {RECITERS.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.name}
+                {t(r.name)}
               </option>
             ))}
           </select>
         </Field>
 
         <div>
-          <p className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">Text size</p>
+          <p className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{t('Text size')}</p>
           <Segmented<TextSize>
             value={prefs.size}
             onChange={(size) => {
@@ -83,10 +85,10 @@ export function ReaderSettings({
               void update({ size })
             }}
             options={[
-              { value: 's', label: 'Small' },
-              { value: 'm', label: 'Medium' },
-              { value: 'l', label: 'Large' },
-              { value: 'xl', label: 'Larger' },
+              { value: 's', label: t('Small') },
+              { value: 'm', label: t('Medium') },
+              { value: 'l', label: t('Large') },
+              { value: 'xl', label: t('Larger') },
             ]}
           />
         </div>

@@ -1,3 +1,5 @@
+import { LANG, LOCALE, t, type Lang } from '../../i18n'
+
 /**
  * Nearby mosques from OpenStreetMap through the Overpass API (free, no key, allows web
  * pages to read it). Several public servers are tried in turn, as any one can be busy.
@@ -48,28 +50,29 @@ interface Element {
   tags?: Record<string, string>
 }
 
-function addressOf(t: Record<string, string>): string | undefined {
-  const street = [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ')
-  const parts = [street, t['addr:city'] || t['addr:suburb'], t['addr:postcode']].filter(Boolean)
+function addressOf(tags: Record<string, string>): string | undefined {
+  const street = [tags['addr:housenumber'], tags['addr:street']].filter(Boolean).join(' ')
+  const parts = [street, tags['addr:city'] || tags['addr:suburb'], tags['addr:postcode']].filter(Boolean)
   return parts.length ? parts.join(', ') : undefined
 }
 
 /**
  * Overpass JSON → mosques, nearest first. A building mapped twice (as a point and as
  * its outline) shows once. Throws when the answer isn't one (a busy server's error page).
+ * Names come in the app's language when the map has one (name:ar in Arabic, name:en in English).
  */
-export function parseOverpass(json: unknown, from: { lat: number; lng: number }): Mosque[] {
+export function parseOverpass(json: unknown, from: { lat: number; lng: number }, lang: Lang = LANG): Mosque[] {
   const els = (json as { elements?: unknown } | null)?.elements
-  if (!Array.isArray(els)) throw new Error('Unexpected answer from the map server.')
+  if (!Array.isArray(els)) throw new Error(t('Unexpected answer from the map server.'))
   const out: Mosque[] = []
   for (const e of els as Element[]) {
     const lat = e.lat ?? e.center?.lat
     const lng = e.lon ?? e.center?.lon
     if (typeof lat !== 'number' || typeof lng !== 'number') continue
-    const t = e.tags ?? {}
-    const name = (t['name:en'] || t.name || t['name:ar'] || t.official_name || '').trim()
-    const m: Mosque = { id: `${e.type ?? 'n'}${e.id ?? out.length}`, name: name || 'Mosque', lat, lng, distance: Math.round(distanceMeters(from, { lat, lng })) }
-    const address = addressOf(t)
+    const tags = e.tags ?? {}
+    const name = (lang === 'ar' ? tags['name:ar'] || tags.name || tags['name:en'] : tags['name:en'] || tags.name || tags['name:ar']) || tags.official_name || ''
+    const m: Mosque = { id: `${e.type ?? 'n'}${e.id ?? out.length}`, name: name.trim() || t('Mosque'), lat, lng, distance: Math.round(distanceMeters(from, { lat, lng })) }
+    const address = addressOf(tags)
     if (address) m.address = address
     const twin = out.find((o) => o.name === m.name && distanceMeters(o, m) < 80)
     if (twin) {
@@ -86,21 +89,27 @@ export function usesMiles(country: string): boolean {
   return ['GB', 'US', 'LR', 'MM'].includes(country.toUpperCase())
 }
 
+/** A length in the app's language: "1.2 km" (كم in Arabic), with exactly `digits` decimals. */
+function unit(n: number, name: 'meter' | 'kilometer' | 'mile' | 'yard', digits = 0): string {
+  return new Intl.NumberFormat(LOCALE, { style: 'unit', unit: name, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n)
+}
+
 /** "350 m", "1.2 km", "0.4 mi", "12 mi" */
 export function formatDistance(meters: number, miles: boolean): string {
   if (miles) {
     const mi = meters / 1609.344
-    if (mi < 0.1) return `${Math.max(10, Math.round(meters * 1.09361 / 10) * 10)} yd`
-    return `${mi < 10 ? mi.toFixed(1) : Math.round(mi)} mi`
+    if (mi < 0.1) return unit(Math.max(10, Math.round(meters * 1.09361 / 10) * 10), 'yard')
+    return mi < 10 ? unit(mi, 'mile', 1) : unit(Math.round(mi), 'mile')
   }
-  if (meters < 1000) return `${Math.max(10, Math.round(meters / 10) * 10)} m`
+  if (meters < 1000) return unit(Math.max(10, Math.round(meters / 10) * 10), 'meter')
   const km = meters / 1000
-  return `${km < 10 ? km.toFixed(1) : Math.round(km)} km`
+  return km < 10 ? unit(km, 'kilometer', 1) : unit(Math.round(km), 'kilometer')
 }
 
 /** "2 km" or "1 mi" for a search radius. */
 export function radiusLabel(r: number, miles: boolean): string {
-  return miles ? `${Math.round((r / 1609.344) * 2) / 2} mi` : `${r / 1000} km`
+  const n = miles ? Math.round((r / 1609.344) * 2) / 2 : r / 1000
+  return unit(n, miles ? 'mile' : 'kilometer', Number.isInteger(n) ? 0 : 1)
 }
 
 /** Apple Maps on Apple devices (opens the Maps app), Google Maps elsewhere. */
@@ -131,7 +140,7 @@ export async function findMosques(lat: number, lng: number, radius: number, fetc
       clearTimeout(timer)
     }
   }
-  throw new Error('The map servers are busy or out of reach. Try again in a minute.')
+  throw new Error(t('The map servers are busy or out of reach. Try again in a minute.'))
 }
 
 /** The last search, kept on this device so the list shows offline. */

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from '../../components/Toast'
-import { fetchAudio, surahMeta } from './quranApi'
+import { t } from '../../i18n'
+import { ayahRef, fetchAudio, surahName } from './quranApi'
 
 /** The one audio element, made on first use. */
 function element(ref: { current: HTMLAudioElement | null }): HTMLAudioElement {
@@ -65,13 +66,13 @@ export function useRecitation(surah: number, reciter: string, reciterName: strin
           urls.current = { key, list }
         }
         const url = list[n - 1]
-        if (!url) throw new Error('There’s no recitation for this ayah.')
+        if (!url) throw new Error(t('There’s no recitation for this ayah.'))
         a.onended = () => {
           if (n < count) next.current(n + 1)
           else stop()
         }
         a.onerror = () => {
-          toast('The recitation stopped: check your internet.', { tone: 'error' })
+          toast(t('The recitation stopped: check your internet.'), { tone: 'error' })
           stop()
         }
         a.src = url
@@ -79,12 +80,11 @@ export function useRecitation(surah: number, reciter: string, reciterName: strin
         setPaused(false)
         await a.play()
         if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
-          const meta = surahMeta(surah)
-          navigator.mediaSession.metadata = new MediaMetadata({ title: `${meta?.name ?? 'Surah'} ${surah}:${n}`, artist: reciterName, album: 'Quran' })
+          navigator.mediaSession.metadata = new MediaMetadata({ title: `${surahName(surah) || t('Surah')} ${ayahRef(surah, n)}`, artist: reciterName, album: t('Quran') })
         }
       } catch (e) {
         const blocked = e instanceof DOMException && e.name === 'NotAllowedError'
-        toast(blocked ? 'Tap play again to start the recitation.' : e instanceof Error && e.message ? e.message : 'Couldn’t play the recitation.', { tone: blocked ? 'default' : 'error' })
+        toast(blocked ? t('Tap play again to start the recitation.') : e instanceof Error && e.message ? e.message : t('Couldn’t play the recitation.'), { tone: blocked ? 'default' : 'error' })
         setPlaying(null)
       } finally {
         setLoading(false)
