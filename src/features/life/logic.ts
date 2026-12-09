@@ -1,6 +1,6 @@
 import { addDays, addMonths, addYears, differenceInCalendarDays } from 'date-fns'
 import { fromKey, toKey } from '../../lib/dates'
-import type { ChecklistItem, Cycle, Exam, Expiry, ExpiryKind, JournalEntry, Person, Subscription } from '../../types'
+import type { ChecklistItem, Cycle, Exam, Expiry, ExpiryKind, JournalEntry, Person, Subscription, Trip } from '../../types'
 
 /* ---------- Days and words ---------- */
 
@@ -151,7 +151,7 @@ export function nextRenewal(next: string, cycle: Cycle, today: string, day?: num
 
 /* ---------- Coming up (hub tile) ---------- */
 
-export type ComingKind = 'birthday' | 'expiry' | 'subscription' | 'exam'
+export type ComingKind = 'birthday' | 'expiry' | 'subscription' | 'exam' | 'trip'
 
 export interface ComingItem {
   kind: ComingKind
@@ -166,13 +166,14 @@ export interface ComingItem {
   subscription?: Pick<Subscription, 'amount' | 'currency' | 'cycle'>
 }
 
-/** Birthdays, expiries, active subscription renewals and exams in the next `within` days (today included), soonest first. */
+/** Birthdays, expiries, active subscription renewals, exams and trips in the next `within` days (today included), soonest first. */
 export function comingUp(
   data: {
     people?: Person[]
     expiries?: Expiry[]
     subscriptions?: Subscription[]
     exams?: Pick<Exam, 'id' | 'title' | 'date'>[]
+    trips?: Pick<Trip, 'id' | 'name' | 'destination' | 'start'>[]
   },
   today: string,
   within = 30,
@@ -207,6 +208,10 @@ export function comingUp(
   for (const x of data.exams ?? []) {
     const days = daysBetween(today, x.date)
     if (inRange(days)) out.push({ kind: 'exam', id: x.id, name: x.title, date: x.date, days })
+  }
+  for (const t of data.trips ?? []) {
+    const days = daysBetween(today, t.start)
+    if (inRange(days)) out.push({ kind: 'trip', id: t.id, name: t.name || t.destination, date: t.start, days })
   }
   return out.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name))
 }

@@ -6,6 +6,7 @@ import { cx } from '../../components/ui'
 import { fromKey, toKey, todayKey } from '../../lib/dates'
 import type { SquareProps } from '../types'
 import { MOODS, moodOf } from './kinds'
+import { useRecordWhoopDays } from './insightsData'
 import { comingUp, journalId, whenWords, type ComingItem } from './logic'
 import { saveJournal } from './store'
 
@@ -19,28 +20,33 @@ function note(item: ComingItem): string {
       return 'renews'
     case 'exam':
       return 'exam'
+    case 'trip':
+      return 'trip'
   }
 }
 
-/** Life: the next things coming up (birthdays, renewals, exams), then today's mood. */
+/** Life: the next things coming up (birthdays, renewals, exams, trips), then today's mood. */
 export function LifeSquare({ go, now }: SquareProps) {
   const today = todayKey(now)
+  // Whoop only gives the latest numbers; keep a day-by-day record for Insights.
+  useRecordWhoopDays()
   const items = useLiveQuery(async () => {
     const end = toKey(addDays(fromKey(today), 30))
-    const [people, expiries, subscriptions, exams] = await Promise.all([
+    const [people, expiries, subscriptions, exams, trips] = await Promise.all([
       db.people.toArray(),
       db.expiries.where('date').between(today, end, true, true).toArray(),
       db.subscriptions.toArray(),
       db.exams.where('date').between(today, end, true, true).toArray(),
+      db.trips.toArray(),
     ])
-    return comingUp({ people, expiries, subscriptions, exams }, today, 30)
+    return comingUp({ people, expiries, subscriptions, exams, trips }, today, 30)
   }, [today])
   const entry = useLiveQuery(() => db.journal.get(journalId(today)).then((e) => e ?? null), [today])
   const mood = moodOf(entry?.mood)
   const first = items?.[0]
 
   return (
-    <Square section="life" go={go} params={first?.kind === 'birthday' ? { tab: 'people' } : first ? { tab: 'renewals' } : undefined}>
+    <Square section="life" go={go} params={first?.kind === 'birthday' ? { tab: 'people' } : first?.kind === 'trip' ? { tab: 'trips', trip: first.id } : first ? { tab: 'renewals' } : undefined}>
       {!items ? null : items.length === 0 ? (
         <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Nothing coming up in the next 30 days.</p>
       ) : (

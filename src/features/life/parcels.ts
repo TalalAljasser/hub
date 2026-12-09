@@ -1,0 +1,184 @@
+import { GB } from 'chrono-node/en'
+import { format } from 'date-fns'
+import type { Parcel } from '../../types'
+
+/**
+ * Parcels: which carrier a tracking number belongs to (from its format), the carrier's
+ * tracking page, and spotting delivery emails in your inbox. Pure, so it's tested.
+ */
+
+export type CarrierId = 'royalmail' | 'dpd' | 'evri' | 'ups' | 'dhl' | 'fedex' | 'amazon' | 'other'
+
+export const CARRIER_NAMES: Record<CarrierId, string> = {
+  royalmail: 'Royal Mail',
+  dpd: 'DPD',
+  evri: 'Evri',
+  ups: 'UPS',
+  dhl: 'DHL',
+  fedex: 'FedEx',
+  amazon: 'Amazon',
+  other: 'Other',
+}
+
+export const CARRIER_ORDER: CarrierId[] = ['royalmail', 'evri', 'dpd', 'amazon', 'ups', 'dhl', 'fedex', 'other']
+
+export const STATUS_LABELS: Record<Parcel['status'], string> = {
+  ordered: 'Ordered',
+  shipped: 'On its way',
+  out: 'Out for delivery',
+  delivered: 'Delivered',
+}
+
+export const STATUS_ORDER: Parcel['status'][] = ['ordered', 'shipped', 'out', 'delivered']
+
+/** Upper case, no spaces or dashes. */
+export function cleanTracking(s: string): string {
+  return s.toUpperCase().replace(/[\s-]/g, '')
+}
+
+/**
+ * The carrier a tracking number most likely belongs to, from its shape. Numbers that
+ * several carriers use (e.g. 12 digits) go to the likeliest one; you can change it.
+ */
+export function detectCarrier(raw: string): CarrierId | null {
+  const n = cleanTracking(raw)
+  if (!n) return null
+  if (/^1Z[0-9A-Z]{16}$/.test(n)) return 'ups'
+  if (/^TBA\d{9,13}$/.test(n) || /^(?:AMZ|QLA)[0-9A-Z]{9,14}$/.test(n)) return 'amazon'
+  // Royal Mail's tracked services: two letters, nine digits, GB (international post too).
+  if (/^[A-Z]{2}\d{9}GB$/.test(n)) return 'royalmail'
+  if (/^(?:JJD|JVGL|GM)\d{10,24}$/.test(n) || /^JD\d{16,20}$/.test(n)) return 'dhl'
+  // Evri: 16 characters, usually starting with H or T.
+  if (/^[HT][0-9A-Z]{15}$/.test(n) && /\d{6}/.test(n)) return 'evri'
+  if (/^\d+$/.test(n)) {
+    if (n.length === 14) return 'dpd'
+    if (n.length === 10) return 'dhl'
+    if (n.length === 12 || n.length === 15 || n.length === 20 || n.length === 22) return 'fedex'
+    if (n.length === 16) return 'evri'
+  }
+  if (/^[A-Z]{2}\d{9}[A-Z]{2}$/.test(n)) return 'royalmail'
+  return null
+}
+
+/** The carrier's own tracking page for a number (UK sites where there's a choice). */
+export function trackingUrl(carrier: CarrierId | string | undefined, raw: string): string | undefined {
+  const n = encodeURIComponent(cleanTracking(raw))
+  if (!n) return undefined
+  switch (carrier) {
+    case 'royalmail':
+      return `https://www.royalmail.com/track-your-item#/tracking-results/${n}`
+    case 'dpd':
+      return `https://track.dpd.co.uk/search?reference=${n}`
+    case 'evri':
+      return `https://www.evri.com/track/parcel/${n}/details`
+    case 'ups':
+      return `https://www.ups.com/track?tracknum=${n}`
+    case 'dhl':
+      return `https://www.dhl.com/gb-en/home/tracking.html?tracking-id=${n}&submit=1`
+    case 'fedex':
+      return `https://www.fedex.com/fedextrack/?trknbr=${n}`
+    case 'amazon':
+      return `https://track.amazon.co.uk/tracking/${n}`
+    default:
+      // Unknown carrier: a free site that tracks most of them.
+      return `https://t.17track.net/en#nums=${n}`
+  }
+}
+
+/* ---------- Finding parcels in emails ---------- */
+
+export interface MailLike {
+  id: string
+  subject: string
+  snippet: string
+  from: { name: string; email: string }
+  /** ISO time */
+  date: string
+}
+
+export interface ParcelCandidate {
+  emailId: string
+  name: string
+  carrier?: CarrierId
+  tracking?: string
+  status: Parcel['status']
+  /** yyyy-MM-dd */
+  expected?: string
+}
+
+const STRONG = /\b(dispatched|shipped|has shipped|on (?:its|the) way|out for delivery|been delivered|was delivered|delivered today|is delivered|in transit|tracking (?:number|code|link)|track (?:your|my) (?:parcel|order|package|delivery)|parcel|courier|arriving|arrives|estimated delivery|delivery (?:date|window|update)|your delivery|ready for collection|order (?:confirmed|confirmation)|thanks for your order|thank you for your order)\b/i
+const MARKETING = /\b(\d+% off|sale|deals?|discount|offer|newsletter|free delivery on|voucher|win\b)/i
+
+const SENDER_CARRIERS: [RegExp, CarrierId][] = [
+  [/royal ?mail|parcelforce/i, 'royalmail'],
+  [/\bdpd\b/i, 'dpd'],
+  [/evri|hermes/i, 'evri'],
+  [/\bups\b/i, 'ups'],
+  [/\bdhl\b/i, 'dhl'],
+  [/fedex/i, 'fedex'],
+  [/amazon/i, 'amazon'],
+]
+
+/** Tracking numbers in some text: tokens a carrier recognises (plain digits only next to "track…"). */
+export function findTrackingNumbers(text: string): string[] {
+  const out: string[] = []
+  const tracky = /track|consignment|parcel (?:number|no)|reference/i.test(text)
+  for (const m of text.toUpperCase().matchAll(/\b[0-9A-Z]{10,24}\b/g)) {
+    const t = m[0]
+    if (!/\d{5}/.test(t)) continue
+    const carrier = detectCarrier(t)
+    if (!carrier) continue
+    if (/^\d+$/.test(t) && !tracky) continue
+    if (!out.includes(t)) out.push(t)
+  }
+  return out
+}
+
+/** Status from the words used: delivered, out for delivery, on its way or just ordered. */
+export function statusFromText(text: string): Parcel['status'] {
+  const t = text.toLowerCase()
+  if (/out for delivery|arriving today|with the driver|driver is on/.test(t)) return 'out'
+  if (/\b(has been|was|been|is now|parcel|package|order) delivered\b|\bdelivered (today|to|at|safely)\b|^delivered\b/.test(t) && !/will be delivered|to be delivered|being delivered|once delivered/.test(t)) return 'delivered'
+  if (/dispatched|shipped|on (its|the) way|in transit|posted|handed (it )?to|collected by|tracking/.test(t)) return 'shipped'
+  if (/order (confirmed|confirmation|received)|thanks for your order|thank you for your order|we('ve| have) got your order/.test(t)) return 'ordered'
+  return 'shipped'
+}
+
+/** A friendly name: who it's from ("ASOS"), taken from the subject or the sender. */
+export function parcelName(m: Pick<MailLike, 'subject' | 'from'>): string {
+  const subject = m.subject.replace(/^(re|fwd?|fw):\s*/i, '').trim()
+  const from = /\b(?:parcel|order|package|delivery|item) from ([A-Z0-9][\w&'.+ -]{1,30}?)(?=\s+(?:is|has|was|will|are)\b|[,.!:|(–-]|$)/i.exec(subject)
+  if (from) return from[1].trim()
+  const sender = m.from.name.replace(/\b(no-?reply|noreply|do not reply|notifications?|orders?|team|customer service|delivery|shipping|updates?)\b/gi, '').replace(/[<>"]/g, '').trim()
+  const domain = m.from.email.split('@')[1]?.split('.').slice(-3)[0] ?? ''
+  const who = sender || (domain ? domain.charAt(0).toUpperCase() + domain.slice(1) : '')
+  const short = subject.length > 48 ? `${subject.slice(0, 46).trim()}…` : subject
+  return who ? (short && !short.toLowerCase().includes(who.toLowerCase()) ? `${who}: ${short}` : short || who) : short || 'Parcel'
+}
+
+/** "Arriving Tuesday", "arrives by 12 December", "estimated delivery: tomorrow" → a date. */
+export function expectedFromText(text: string, sent: Date): string | undefined {
+  const m = /(?:arriv\w*|expected|estimated delivery|delivery (?:date|by|on)|due|get it|delivered)\s*(?:on|by|:)?\s*([^.!|\n]{3,40})/i.exec(text)
+  if (!m) return undefined
+  const d = GB.parseDate(m[1], sent, { forwardDate: true })
+  if (!d || isNaN(d.getTime())) return undefined
+  const days = (d.getTime() - sent.getTime()) / 86_400_000
+  return days > -1 && days < 60 ? format(d, 'yyyy-MM-dd') : undefined
+}
+
+/** A parcel to offer from a shipping or delivery email; null if it isn't one. */
+export function parcelFromEmail(m: MailLike): ParcelCandidate | null {
+  const text = `${m.subject} · ${m.snippet}`
+  const tracking = findTrackingNumbers(text)[0]
+  if (!tracking && (!STRONG.test(text) || (MARKETING.test(m.subject) && !/dispatched|shipped|delivered|out for delivery/i.test(m.subject)))) return null
+  const carrier = (tracking ? detectCarrier(tracking) : null) ?? SENDER_CARRIERS.find(([re]) => re.test(`${m.from.name} ${m.from.email}`))?.[1]
+  const sent = new Date(m.date)
+  return {
+    emailId: m.id,
+    name: parcelName(m),
+    carrier: carrier ?? undefined,
+    tracking,
+    status: statusFromText(text),
+    expected: isNaN(sent.getTime()) ? undefined : expectedFromText(text, sent),
+  }
+}

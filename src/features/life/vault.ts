@@ -1,0 +1,212 @@
+import { useSyncExternalStore } from 'react'
+import { db, newId } from '../../db'
+import type { VaultItem } from '../../types'
+import { createVault, open, openText, seal, sealText, unlockVault, type Sealed, type VaultHeader } from './vaultCrypto'
+
+/**
+ * The vault while Hub is open: the key lives only in this module's memory (never stored,
+ * never synced) and is dropped after a few minutes without use, when Hub goes into the
+ * background, or on Lock. Items are stored encrypted, titles included.
+ */
+
+export const VAULT_PREF = 'vault'
+export const LOCK_AFTER_MS = 5 * 60_000
+export const MAX_FILE_BYTES = 2 * 1024 * 1024
+
+let key: CryptoKey | null = null
+let timer: ReturnType<typeof setTimeout> | undefined
+let hold = false
+const listeners = new Set<() => void>()
+
+function emit() {
+  for (const l of listeners) l()
+}
+
+export function lockVault(): void {
+  clearTimeout(timer)
+  if (!key) return
+  key = null
+  emit()
+}
+
+/** Keeps the vault open a few more minutes (call on any use). */
+export function touchVault(): void {
+  if (!key) return
+  clearTimeout(timer)
+  timer = setTimeout(lockVault, LOCK_AFTER_MS)
+}
+
+/** While choosing a file the page can briefly look hidden; don't lock for that. */
+export function holdOpen(on: boolean): void {
+  hold = on
+  if (on) setTimeout(() => (hold = false), 120_000)
+}
+
+function setKey(k: CryptoKey) {
+  key = k
+  touchVault()
+  emit()
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && !hold) lockVault()
+  })
+  window.addEventListener('pagehide', () => lockVault())
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => void listeners.delete(l)
+}
+const snapshot = () => key
+
+/** The key while unlocked; null when locked. */
+export function useVaultKey(): CryptoKey | null {
+  return useSyncExternalStore(subscribe, snapshot)
+}
+
+/* ---------- Header (salt + check value, synced) ---------- */
+
+export async function getHeader(): Promise<VaultHeader | null> {
+  const v = (await db.prefs.get(VAULT_PREF))?.value as Partial<VaultHeader> | undefined
+  return v?.salt && v.check && v.iterations ? (v as VaultHeader) : null
+}
+
+export async function setUpVault(passphrase: string): Promise<void> {
+  if (await getHeader()) throw new Error('There’s already a vault. Unlock it instead.')
+  const { header, key: k } = await createVault(passphrase)
+  await db.prefs.put({ id: VAULT_PREF, value: header })
+  setKey(k)
+}
+
+/** True if the passphrase opened it. */
+export async function unlock(passphrase: string): Promise<boolean> {
+  const header = await getHeader()
+  if (!header) return false
+  const k = await unlockVault(passphrase, header)
+  if (k) setKey(k)
+  return !!k
+}
+
+/* ---------- Items ---------- */
+
+const pack = (s: Sealed) => `${s.iv}.${s.data}`
+const unpack = (s: string): Sealed => {
+  const [iv, data] = s.split('.')
+  return { iv, data }
+}
+
+export interface OpenedTitle {
+  id: string
+  title: string
+}
+
+export async function readTitle(k: CryptoKey, item: VaultItem): Promise<string> {
+  try {
+    return await openText(k, unpack(item.title), `title:${item.id}`)
+  } catch {
+    return 'Can’t be opened'
+  }
+}
+
+export async function readData(k: CryptoKey, item: VaultItem): Promise<Uint8Array<ArrayBuffer>> {
+  return open(k, { data: item.data, iv: item.iv }, `data:${item.id}`)
+}
+
+export async function readNote(k: CryptoKey, item: VaultItem): Promise<string> {
+  return new TextDecoder().decode(await readData(k, item))
+}
+
+async function sealItem(k: CryptoKey, id: string, title: string, bytes: Uint8Array<ArrayBuffer>) {
+  const [t, d] = await Promise.all([sealText(k, title, `title:${id}`), seal(k, bytes, `data:${id}`)])
+  return { title: pack(t), data: d.data, iv: d.iv }
+}
+
+export async function saveNote(k: CryptoKey, id: string | null, title: string, text: string): Promise<string> {
+  touchVault()
+  const now = Date.now()
+  const itemId = id ?? newId()
+  const bytes = new TextEncoder().encode(text)
+  const sealed = await sealItem(k, itemId, title.trim() || 'Note', bytes)
+  const cur = id ? await db.vault.get(id) : undefined
+  await db.vault.put({ ...cur, id: itemId, kind: 'note', mime: 'text/plain', size: bytes.length, ...sealed, createdAt: cur?.createdAt ?? now, updatedAt: now })
+  return itemId
+}
+
+/** Photos are shrunk (longest side 2000px, JPEG) to keep them small; anything else must be under 2 MB. */
+export async function prepareFile(file: File): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; name: string }> {
+  let blob: Blob = file
+  let name = file.name || 'File'
+  const compressible = /^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)
+  if (compressible) {
+    try {
+      const bitmap = await createImageBitmap(file)
+      const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      bitmap.close()
+      const jpeg = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.82))
+      if (jpeg && (jpeg.size < file.size || file.size > MAX_FILE_BYTES || !/jpeg/i.test(file.type))) {
+        blob = jpeg
+        name = name.replace(/\.(png|webp|heic|heif|jpe?g)$/i, '') + '.jpg'
+      }
+    } catch {
+      /* keep the original if it can't be drawn */
+    }
+  }
+  if (blob.size > MAX_FILE_BYTES) throw new Error(`That’s ${(blob.size / 1024 / 1024).toFixed(1)} MB. Files can be up to 2 MB.`)
+  return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type || file.type || 'application/octet-stream', name }
+}
+
+export async function addFile(k: CryptoKey, file: File): Promise<string> {
+  const { bytes, mime, name } = await prepareFile(file)
+  touchVault()
+  const id = newId()
+  const now = Date.now()
+  const sealed = await sealItem(k, id, name, bytes)
+  await db.vault.add({ id, kind: 'file', mime, size: bytes.length, ...sealed, createdAt: now, updatedAt: now })
+  return id
+}
+
+export async function renameItem(k: CryptoKey, item: VaultItem, title: string): Promise<void> {
+  touchVault()
+  const t = await sealText(k, title.trim() || 'Untitled', `title:${item.id}`)
+  await db.vault.update(item.id, { title: pack(t), updatedAt: Date.now() })
+}
+
+/**
+ * A new passphrase: everything is opened with the old key and sealed again with the new
+ * one, then saved in one go (so it's all or nothing).
+ */
+export async function changePassphrase(oldKey: CryptoKey, passphrase: string): Promise<void> {
+  const items = await db.vault.toArray()
+  const { header, key: k } = await createVault(passphrase)
+  const resealed: VaultItem[] = []
+  for (const item of items) {
+    const [title, data] = await Promise.all([openText(oldKey, unpack(item.title), `title:${item.id}`), readData(oldKey, item)])
+    resealed.push({ ...item, ...(await sealItem(k, item.id, title, data)), updatedAt: Date.now() })
+  }
+  await db.transaction('rw', db.vault, db.prefs, async () => {
+    await db.vault.bulkPut(resealed)
+    await db.prefs.put({ id: VAULT_PREF, value: header })
+  })
+  setKey(k)
+}
+
+/** Forgot the passphrase: removes every vault item and the vault itself. Can't be undone. */
+export async function eraseVault(): Promise<void> {
+  lockVault()
+  await db.transaction('rw', db.vault, db.prefs, async () => {
+    await db.vault.clear()
+    await db.prefs.delete(VAULT_PREF)
+  })
+}
+
+export function sizeWords(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}

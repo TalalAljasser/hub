@@ -4,3 +4,5 @@
  */
 import './school/leaveReminders'
 import './health/sleepReminders'
+import './life/reminders'
+import './world/reminders'

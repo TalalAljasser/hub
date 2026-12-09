@@ -9,6 +9,7 @@ import { EmailCard } from '../features/mail/settings'
 import { AiCard } from '../features/ai/settings'
 import { GoogleCalendarCard } from '../features/calendar/settings'
 import { SchoolHealthSettings } from '../features/health/settings'
+import { LifeAlertsCard } from '../features/life/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { AboutCard } from '../features/profile/About'
 import { useFeatures } from '../features/profile/hooks'
@@ -127,6 +128,7 @@ export function SettingsPage({
 
         <Group title="More" id="more">
           <SchoolHealthSettings />
+          <LifeAlertsCard />
           {/* Feature settings: add one line per feature here, e.g. <BriefSettingsCard />. */}
         </Group>
 

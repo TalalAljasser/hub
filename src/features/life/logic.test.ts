@@ -175,6 +175,15 @@ describe('comingUp', () => {
     const items = comingUp({ people }, '2026-12-25')
     expect(items.map((i) => i.name)).toEqual(['Sara'])
   })
+
+  it('includes trips starting soon, by name or destination', () => {
+    const trips = [
+      { id: 't1', name: '', destination: 'Lisbon', start: '2026-12-20' },
+      { id: 't2', name: 'Ski week', destination: 'Annecy', start: '2027-02-10' },
+      { id: 't3', name: '', destination: 'Paris', start: '2026-11-01' },
+    ]
+    expect(comingUp({ trips }, '2026-12-10')).toEqual([{ kind: 'trip', id: 't1', name: 'Lisbon', date: '2026-12-20', days: 10 }])
+  })
 })
 
 describe('journal', () => {
