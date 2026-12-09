@@ -32,7 +32,7 @@ id = "2d4fde2bc3244d1f8080c55d835d23c6"
 [[d1_databases]]
 binding = "DB"
 database_name = "hub"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "867d858c-4f58-4f99-8b71-134e6cc8f056"
 migrations_dir = "migrations"
 
 [vars]
