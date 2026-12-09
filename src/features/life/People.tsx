@@ -1,27 +1,19 @@
 import { format } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Cake, Gift, Search, Trash2, UserPlus, Users } from 'lucide-react'
+import { Cake, Gift, Phone, Search, Trash2, UserPlus, Users } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db } from '../../db'
+import { removeWithUndo } from '../../components/Toast'
 import { Button, Empty, Field, PageHeader, Sheet, cx } from '../../components/ui'
-import { SOFT } from '../../lib/colors'
 import { fromKey } from '../../lib/dates'
-import { COLORS, type Person } from '../../types'
+import type { Person } from '../../types'
+import { avatarTone, initials } from './avatar'
+import { GetInTouch } from './GetInTouch'
 import { birthdayKey, birthdayWords, daysInMonth, nextBirthday, parseBirthday, upcomingBirthdays, type NextBirthday } from './logic'
-import { deletePerson, savePerson } from './store'
+import { CADENCES, cadenceWords, dueWords, touchState } from './nudges'
+import { savePerson } from './store'
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => format(new Date(2024, i, 1), 'MMMM'))
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?'
-}
-
-function avatarTone(name: string): string {
-  let h = 0
-  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0
-  return SOFT[COLORS[h % COLORS.length]]
-}
 
 export function PeopleTab({ today }: { today: string }) {
   const people = useLiveQuery(() => db.people.toArray(), [])
@@ -64,7 +56,7 @@ export function PeopleTab({ today }: { today: string }) {
       {people.length === 0 ? (
         <div className="card">
           <Empty icon={<Users size={40} />} title="No one here yet">
-            Add family and friends with their birthdays, and Hub will remind you the morning of and 3 days before.
+            Add family and friends with their birthdays, and Hub will remind you the morning of and 3 days before. Set how often you’d like to talk, and Hub nudges you when it’s been a while.
           </Empty>
         </div>
       ) : (
@@ -82,6 +74,8 @@ export function PeopleTab({ today }: { today: string }) {
               />
             </div>
           )}
+
+          {!q && <GetInTouch people={people} today={today} onOpen={setEditing} />}
 
           {upcoming.length > 0 && (
             <section className="card p-2 md:p-3">
@@ -183,6 +177,11 @@ function PersonSheet({ person, today, onClose }: { person: Person | null; today:
   const [year, setYear] = useState(person?.birthYear ? String(person.birthYear) : '')
   const [gifts, setGifts] = useState(person?.giftIdeas ?? '')
   const [notes, setNotes] = useState(person?.notes ?? '')
+  const [phone, setPhone] = useState(person?.phone ?? '')
+  const [every, setEvery] = useState(person?.contactEvery ?? 0)
+  const [last, setLast] = useState(person?.lastContact ?? '')
+  const cadences = every && !CADENCES.some((c) => c.days === every) ? [...CADENCES, { days: every, label: cadenceWords(every) }] : CADENCES
+  const touch = every ? touchState({ contactEvery: every, lastContact: last || undefined }, today) : null
 
   const thisYear = Number(today.slice(0, 4))
   const yearNum = year.trim() ? Number(year) : undefined
@@ -203,6 +202,9 @@ function PersonSheet({ person, today, onClose }: { person: Person | null; today:
       birthYear: month && dayValue ? yearNum : undefined,
       giftIdeas: gifts,
       notes,
+      phone,
+      contactEvery: every || undefined,
+      lastContact: every ? last || undefined : person?.lastContact,
     })
     onClose()
   }
@@ -218,10 +220,8 @@ function PersonSheet({ person, today, onClose }: { person: Person | null; today:
             <Button
               variant="danger"
               onClick={async () => {
-                if (confirm(`Delete ${person.name}? This can’t be undone.`)) {
-                  await deletePerson(person.id)
-                  onClose()
-                }
+                await removeWithUndo('people', person.id, `Deleted ${person.name}`)
+                onClose()
               }}
             >
               <Trash2 size={16} /> Delete
@@ -289,6 +289,45 @@ function PersonSheet({ person, today, onClose }: { person: Person | null; today:
                       month === 2 && dayValue === 29 ? ' · celebrated on 28 Feb in non-leap years' : ''
                     }`
                   : 'Optional. Year too, if you want their age.'}
+          </span>
+        </div>
+
+        <Field label="Phone">
+          <div className="relative">
+            <Phone size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+            <input className="field pl-9" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Optional, for one-tap call and WhatsApp" autoComplete="off" />
+          </div>
+        </Field>
+
+        <div>
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Keep in touch</span>
+          <div className="grid grid-cols-[1fr_auto] gap-2">
+            <select
+              className="field"
+              value={every}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                setEvery(v)
+                // Starting a rhythm: assume you've just been in touch unless you say otherwise.
+                if (v && !every && !last) setLast(today)
+              }}
+              aria-label="How often to get in touch"
+            >
+              <option value={0}>No reminders</option>
+              {cadences.map((c) => (
+                <option key={c.days} value={c.days}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            {every > 0 && (
+              <input className="field w-40" type="date" value={last} max={today} onChange={(e) => setLast(e.target.value)} aria-label="Last time you were in touch" />
+            )}
+          </div>
+          <span className="mt-1 block text-xs text-slate-400 dark:text-slate-500">
+            {every && touch
+              ? `The date is when you last talked. ${touch.overdue >= 0 ? 'Due now.' : `Next nudge ${dueWords(touch.overdue).toLowerCase()}.`}`
+              : 'Hub nudges you when it’s time to call or message, e.g. Mum every week.'}
           </span>
         </div>
 

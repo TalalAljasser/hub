@@ -3,13 +3,14 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRight, FileClock, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db } from '../../db'
+import { removeWithUndo } from '../../components/Toast'
 import { Button, Card, Empty, Field, PageHeader, Sheet, cx } from '../../components/ui'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Go } from '../../lib/hooks'
 import type { Expiry, ExpiryKind, Subscription } from '../../types'
 import { CYCLE_SHORT, EXPIRY_KINDS, EXPIRY_KIND_ORDER, formatMoney } from './kinds'
 import { daysBetween, expiryStatus, expiryWords, nextRenewal, whenWords, type ExpiryStatus } from './logic'
-import { deleteExpiry, saveExpiry } from './store'
+import { saveExpiry } from './store'
 
 const NO_SUBS: Subscription[] = []
 
@@ -196,10 +197,8 @@ function ExpirySheet({ expiry, onClose }: { expiry: Expiry | null; onClose: () =
             <Button
               variant="danger"
               onClick={async () => {
-                if (confirm(`Delete “${expiry.name}”? This can’t be undone.`)) {
-                  await deleteExpiry(expiry.id)
-                  onClose()
-                }
+                await removeWithUndo('expiries', expiry.id, `Deleted “${expiry.name}”`)
+                onClose()
               }}
             >
               <Trash2 size={16} /> Delete
