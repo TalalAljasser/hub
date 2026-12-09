@@ -1,6 +1,6 @@
 /**
  * Whether this account can use the Hub server (reminders, email, AI, Siri, calendar
- * links, Whoop, Apple Pay). For now the server only lets its owner register a device:
+ * links, Whoop, Apple Pay). The server only lets in its owner and the people they allow:
  * POST /devices answers 401 "Sign in to sync on this device first." for anyone else,
  * even though they are signed in. These helpers turn that into one calm state.
  */
@@ -19,7 +19,7 @@ export const OWNER_ONLY_MESSAGE = 'Reminders, email and AI aren’t available on
 
 /** The rest of the explanation, for the card in Settings. */
 export const OWNER_ONLY_DETAIL =
-  'They run on the Hub server, which is only open to the person who set it up for now. Everything else in Hub works fully on your devices and syncs between them.'
+  'They run on the Hub server, which is only open to the people its owner has let in. Everything else in Hub works fully on your devices and syncs between them.'
 
 /** What needs the server, in plain words (for the explanation's list). */
 export const SERVER_FEATURES = [
@@ -55,6 +55,18 @@ export function worthKeeping(access: ServerAccess): boolean {
   return KEEP[access] !== undefined
 }
 
+/** The server's answer when it won't register a device for this account. */
+const OWNER_ONLY_REFUSAL = /sign in to sync on this device first/i
+
+/**
+ * True when the server no longer knows this device (its own sign-in failed), so the app
+ * should forget it and register again. Not for 401s passed on from Whoop, Google and the
+ * rest: those mean that one connection needs signing in again.
+ */
+export function isForgottenDevice(status: number, message: string): boolean {
+  return status === 401 && /^(unknown device|not signed in)\.?$/i.test(message.trim())
+}
+
 /**
  * What a failed server call says about access. 'stale-device': the server forgot this
  * device (it's re-registered on the next call), so try once more.
@@ -62,9 +74,10 @@ export function worthKeeping(access: ServerAccess): boolean {
 export function classifyServerError(e: unknown): ServerAccess | 'stale-device' {
   const status = typeof e === 'object' && e && 'status' in e ? Number((e as { status: unknown }).status) : 0
   const message = e instanceof Error ? e.message : String(e ?? '')
-  if (status === 401 && /unknown device|not signed in/i.test(message)) return 'stale-device'
-  // Registering this device was refused although the sign-in is fresh: not the owner.
-  if (status === 401 || status === 403) return 'owner-only'
+  if (isForgottenDevice(status, message)) return 'stale-device'
+  // Registering this device was refused although the sign-in is fresh: not let in. Other
+  // 401s and 403s come from Whoop, Google, the bank and so on, and say nothing about access.
+  if (status === 401 && OWNER_ONLY_REFUSAL.test(message)) return 'owner-only'
   if (/sign in to sync first/i.test(message)) return 'signed-out'
   if (/reach|connection|offline|network/i.test(message)) return 'offline'
   if (/isn’t set up in this version|aren’t set up in this version/i.test(message)) return 'not-configured'

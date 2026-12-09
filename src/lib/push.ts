@@ -8,6 +8,7 @@ import { getProfile } from './profile'
 import { REMINDER_DAYS, buildPrayerSchedule, buildSchedule, fingerprint, type Reminder, type ScheduleData } from './reminders'
 import { extraReminders, reminderSources } from './reminderSources'
 import { knownServerAccess } from '../features/profile/serverAccess'
+import { isForgottenDevice } from '../features/profile/serverAccessLogic'
 import '../features/reminderSources'
 
 /**
@@ -110,7 +111,9 @@ async function deviceApi<T>(st: PushState, path: string, method = 'GET', body?: 
   try {
     return await api<T>(path.replace(':id', st.deviceId!), `Device ${st.deviceId}.${st.deviceKey}`, method, body)
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+    // Only when the server itself has forgotten this device: a 401 passed on from Whoop or Google
+    // means that connection needs signing in again, and mustn't switch reminders off.
+    if (e instanceof ApiError && isForgottenDevice(e.status, e.message)) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
     throw e
   }
 }
@@ -282,10 +285,11 @@ export async function serverText(path: string): Promise<string> {
   } catch {
     throw new PushError('Couldn’t reach the Hub server. Check your connection.')
   }
-  if (res.status === 401) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string }
-    throw new PushError(data.error ?? `Hub server error (${res.status})`)
+    const message = data.error ?? `Hub server error (${res.status})`
+    if (isForgottenDevice(res.status, message)) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+    throw new ApiError(res.status, message)
   }
   return res.text()
 }

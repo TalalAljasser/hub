@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OWNER_ONLY_MESSAGE, cachedAccess, classifyServerError, isOwnerOnlyError, serverErrorMessage, worthKeeping } from './serverAccessLogic'
+import { OWNER_ONLY_MESSAGE, cachedAccess, classifyServerError, isForgottenDevice, isOwnerOnlyError, serverErrorMessage, worthKeeping } from './serverAccessLogic'
 
 /** Like push.ts's ApiError: an Error with the HTTP status. */
 function apiError(status: number, message: string) {
@@ -9,7 +9,13 @@ function apiError(status: number, message: string) {
 describe('classifyServerError', () => {
   it('spots a refused registration (not the owner)', () => {
     expect(classifyServerError(apiError(401, 'Sign in to sync on this device first.'))).toBe('owner-only')
-    expect(classifyServerError(apiError(403, 'Forbidden'))).toBe('owner-only')
+    expect(classifyServerError(apiError(403, 'Forbidden'))).toBe('unknown')
+    // 401s passed on from other services say nothing about access to the server.
+    expect(classifyServerError(apiError(401, 'Whoop token rejected'))).toBe('unknown')
+    expect(classifyServerError(apiError(401, 'Gmail sign-in failed (400 invalid_grant)'))).toBe('unknown')
+    expect(isForgottenDevice(401, 'Whoop token rejected')).toBe(false)
+    expect(isForgottenDevice(401, 'Unknown device')).toBe(true)
+    expect(isForgottenDevice(500, 'Unknown device')).toBe(false)
   })
 
   it('retries when the server forgot this device', () => {
