@@ -616,7 +616,7 @@ function ExerciseCard({
 
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" onClick={addSet}>
-          <Plus size={14} /> {t('Set')}
+          <Plus size={14} /> {t('Add set')}
         </Button>
         {lastSet ? (
           <Button size="sm" onClick={() => onChange((e) => ({ ...e, sets: [...e.sets, { ...lastSet }] }))}>

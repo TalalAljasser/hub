@@ -59,7 +59,7 @@ export const SCHOOL_AR: Catalogue = {
   '{h}h': '{h} س',
   '{h}h {m}m': '{h} س {m} د',
   min: { zero: 'دقيقة', one: 'دقيقة', two: 'دقيقتان', few: 'دقائق', many: 'دقيقة', other: 'دقيقة' },
-  '{n} days ago': { zero: 'اليوم', one: 'قبل يوم', two: 'قبل يومين', few: 'قبل {n} أيام', many: 'قبل {n} يومًا', other: 'قبل {n} يوم' },
+  '{n} days ago': { zero: 'اليوم', one: 'منذ يوم', two: 'منذ يومين', few: 'منذ {n} أيام', many: 'منذ {n} يومًا', other: 'منذ {n} يوم' },
   '{n} weeks ago': { zero: 'هذا الأسبوع', one: 'قبل أسبوع', two: 'قبل أسبوعين', few: 'قبل {n} أسابيع', many: 'قبل {n} أسبوعًا', other: 'قبل {n} أسبوع' },
   '{n} months ago': { zero: 'هذا الشهر', one: 'قبل شهر', two: 'قبل شهرين', few: 'قبل {n} أشهر', many: 'قبل {n} شهرًا', other: 'قبل {n} شهر' },
   '{n} years ago': { zero: 'هذه السنة', one: 'قبل سنة', two: 'قبل سنتين', few: 'قبل {n} سنوات', many: 'قبل {n} سنة', other: 'قبل {n} سنة' },
