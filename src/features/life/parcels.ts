@@ -1,5 +1,6 @@
 import { GB } from 'chrono-node/en'
 import { format } from 'date-fns'
+import { msg, t } from '../../i18n'
 import type { Parcel } from '../../types'
 
 /**
@@ -22,6 +23,7 @@ export type CarrierId =
   | 'usps'
   | 'other'
 
+/** Carriers' own names, which stay as they are in every language; 'Other' is marked with msg() (see carrierLabel). */
 export const CARRIER_NAMES: Record<CarrierId, string> = {
   amazon: 'Amazon',
   aramex: 'Aramex',
@@ -35,17 +37,23 @@ export const CARRIER_NAMES: Record<CarrierId, string> = {
   smsa: 'SMSA Express',
   ups: 'UPS',
   usps: 'USPS',
-  other: 'Other',
+  other: msg('Other'),
+}
+
+/** A carrier's name to show: its own name, or "Other" in the app's language. */
+export function carrierLabel(id: CarrierId): string {
+  return id === 'other' ? t(CARRIER_NAMES.other) : CARRIER_NAMES[id]
 }
 
 /** A to Z, with Other last. */
 export const CARRIER_ORDER: CarrierId[] = ['amazon', 'aramex', 'auspost', 'canadapost', 'dhl', 'dpd', 'evri', 'fedex', 'royalmail', 'smsa', 'ups', 'usps', 'other']
 
+/** Marked with msg(): show them with t(). */
 export const STATUS_LABELS: Record<Parcel['status'], string> = {
-  ordered: 'Ordered',
-  shipped: 'On its way',
-  out: 'Out for delivery',
-  delivered: 'Delivered',
+  ordered: msg('Ordered'),
+  shipped: msg('On its way'),
+  out: msg('Out for delivery'),
+  delivered: msg('Delivered'),
 }
 
 export const STATUS_ORDER: Parcel['status'][] = ['ordered', 'shipped', 'out', 'delivered']
@@ -215,7 +223,7 @@ export function parcelName(m: Pick<MailLike, 'subject' | 'from'>): string {
   const domain = m.from.email.split('@')[1]?.split('.').slice(-3)[0] ?? ''
   const who = sender || (domain ? domain.charAt(0).toUpperCase() + domain.slice(1) : '')
   const short = subject.length > 48 ? `${subject.slice(0, 46).trim()}…` : subject
-  return who ? (short && !short.toLowerCase().includes(who.toLowerCase()) ? `${who}: ${short}` : short || who) : short || 'Parcel'
+  return who ? (short && !short.toLowerCase().includes(who.toLowerCase()) ? `${who}: ${short}` : short || who) : short || t('Parcel')
 }
 
 /** "Arriving Tuesday", "arrives by 12 December", "estimated delivery: tomorrow" → a date. */

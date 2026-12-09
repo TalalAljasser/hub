@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { db, newId } from '../../db'
+import { formatNumber, t } from '../../i18n'
 import { deletePref, readPref, writePref } from '../../lib/prefs'
 import type { VaultItem } from '../../types'
 import { createVault, keyOpens, open, openText, seal, sealText, unlockVault, type Sealed, type VaultHeader } from './vaultCrypto'
@@ -75,7 +76,7 @@ export async function getHeader(): Promise<VaultHeader | null> {
 }
 
 export async function setUpVault(passphrase: string): Promise<void> {
-  if (await getHeader()) throw new Error('There’s already a vault. Unlock it instead.')
+  if (await getHeader()) throw new Error(t('There’s already a vault. Unlock it instead.'))
   const { header, key: k } = await createVault(passphrase)
   await writePref(VAULT_PREF, header)
   setKey(k)
@@ -93,7 +94,7 @@ export async function unlock(passphrase: string): Promise<boolean> {
 /** The vault was changed on another device (a new passphrase, or erased) while it was open here. */
 export class VaultChangedError extends Error {
   constructor() {
-    super('The vault was changed on another device, perhaps a new passphrase. Unlock it again.')
+    super(t('The vault was changed on another device, perhaps a new passphrase. Unlock it again.'))
   }
 }
 
@@ -126,7 +127,7 @@ export async function readTitle(k: CryptoKey, item: VaultItem): Promise<string> 
   try {
     return await openText(k, unpack(item.title), `title:${item.id}`)
   } catch {
-    return 'Can’t be opened'
+    return t('Can’t be opened')
   }
 }
 
@@ -149,7 +150,7 @@ export async function saveNote(k: CryptoKey, id: string | null, title: string, t
   const now = Date.now()
   const itemId = id ?? newId()
   const bytes = new TextEncoder().encode(text)
-  const sealed = await sealItem(k, itemId, title.trim() || 'Note', bytes)
+  const sealed = await sealItem(k, itemId, title.trim() || t('Note'), bytes)
   const cur = id ? await db.vault.get(id) : undefined
   await db.vault.put({ ...cur, id: itemId, kind: 'note', mime: 'text/plain', size: bytes.length, ...sealed, createdAt: cur?.createdAt ?? now, updatedAt: now })
   return itemId
@@ -158,7 +159,7 @@ export async function saveNote(k: CryptoKey, id: string | null, title: string, t
 /** Photos are shrunk (longest side 2000px, JPEG) to keep them small; anything else must be under 2 MB. */
 export async function prepareFile(file: File): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; name: string }> {
   let blob: Blob = file
-  let name = file.name || 'File'
+  let name = file.name || t('File')
   const compressible = /^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type)
   if (compressible) {
     try {
@@ -178,7 +179,7 @@ export async function prepareFile(file: File): Promise<{ bytes: Uint8Array<Array
       /* keep the original if it can't be drawn */
     }
   }
-  if (blob.size > MAX_FILE_BYTES) throw new Error(`That’s ${(blob.size / 1024 / 1024).toFixed(1)} MB. Files can be up to 2 MB.`)
+  if (blob.size > MAX_FILE_BYTES) throw new Error(t('That’s {size} MB. Files can be up to 2 MB.', { size: formatNumber(blob.size / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }))
   return { bytes: new Uint8Array(await blob.arrayBuffer()), mime: blob.type || file.type || 'application/octet-stream', name }
 }
 
@@ -196,8 +197,8 @@ export async function addFile(k: CryptoKey, file: File): Promise<string> {
 export async function renameItem(k: CryptoKey, item: VaultItem, title: string): Promise<void> {
   touchVault()
   await checkKey(k)
-  const t = await sealText(k, title.trim() || 'Untitled', `title:${item.id}`)
-  await db.vault.update(item.id, { title: pack(t), updatedAt: Date.now() })
+  const sealed = await sealText(k, title.trim() || t('Untitled'), `title:${item.id}`)
+  await db.vault.update(item.id, { title: pack(sealed), updatedAt: Date.now() })
 }
 
 /**
@@ -220,7 +221,7 @@ export async function changePassphrase(oldKey: CryptoKey, passphrase: string): P
     await db.vault.each((i) => void now.set(i.id, i.updatedAt))
     const salt = (await getHeader())?.salt
     if (salt !== before.salt || !sameItems(items, now)) {
-      throw new Error('Something in the vault changed on another device while this was running. Nothing was changed: try again.')
+      throw new Error(t('Something in the vault changed on another device while this was running. Nothing was changed: try again.'))
     }
     await db.vault.bulkPut(resealed)
     await writePref(VAULT_PREF, header)
@@ -256,7 +257,7 @@ export function viewType(mime: string | undefined): string {
 }
 
 export function sizeWords(bytes: number): string {
-  if (bytes < 1024) return `${bytes} bytes`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  if (bytes < 1024) return t('{n} bytes', { n: formatNumber(bytes, { useGrouping: false }) })
+  if (bytes < 1024 * 1024) return t('{n} KB', { n: formatNumber(Math.round(bytes / 1024), { useGrouping: false }) })
+  return t('{n} MB', { n: formatNumber(bytes / 1024 / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
 }

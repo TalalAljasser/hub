@@ -1,6 +1,7 @@
 import { BellRing } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Card, Toggle } from '../../components/ui'
+import { t } from '../../i18n'
 import { useLocation } from '../profile/useLocation'
 import { DEFAULT_ALERTS, useLifeAlerts } from './alerts'
 
@@ -23,7 +24,7 @@ function Row({ title, desc, control }: { title: string; desc?: ReactNode; contro
 function TimeToggle({ label, value, fallback, onChange }: { label: string; value: string; fallback: string; onChange: (v: string) => void }) {
   return (
     <div className="flex items-center gap-2">
-      {value && <input type="time" aria-label={`${label} time`} value={value} onChange={(e) => e.target.value && onChange(e.target.value)} className={input} />}
+      {value && <input type="time" aria-label={t('{name} time', { name: label })} value={value} onChange={(e) => e.target.value && onChange(e.target.value)} className={input} />}
       <Toggle label={label} checked={!!value} onChange={(on) => onChange(on ? fallback : '')} />
     </div>
   )
@@ -35,28 +36,32 @@ export function LifeAlertsCard() {
   const { located, loaded } = useLocation()
 
   return (
-    <Card title="Life alerts" icon={<BellRing size={16} className="text-sky-500" />}>
-      <p className="mb-1 text-sm text-slate-500 dark:text-slate-400">Same on all your devices.</p>
+    <Card title={t('Life alerts')} icon={<BellRing size={16} className="text-sky-500" />}>
+      <p className="mb-1 text-sm text-slate-500 dark:text-slate-400">{t('Same on all your devices.')}</p>
       <div className="divide-y divide-slate-100 dark:divide-slate-800">
         <Row
-          title="Rain alert"
+          title={t('Rain alert')}
           desc={
             !a.rain ? (
-              'Off'
+              t('Off')
             ) : located || !loaded ? (
-              'On days rain is likely, with when it starts.'
+              t('On days rain is likely, with when it starts.')
             ) : (
-              <span className="text-amber-700 dark:text-amber-300">Needs your location. Set it in Settings → You → Location.</span>
+              <span className="text-amber-700 dark:text-amber-300">{t('Needs your location. Set it in Settings → You → Location.')}</span>
             )
           }
-          control={<TimeToggle label="Rain alert" value={a.rain} fallback={DEFAULT_ALERTS.rain} onChange={(rain) => void setA({ rain })} />}
+          control={<TimeToggle label={t('Rain alert')} value={a.rain} fallback={DEFAULT_ALERTS.rain} onChange={(rain) => void setA({ rain })} />}
         />
         <Row
-          title="Get in touch"
-          desc={a.nudges ? 'When it’s time to catch up with someone (set how often on each person).' : 'Off'}
-          control={<TimeToggle label="Get in touch nudges" value={a.nudges} fallback={DEFAULT_ALERTS.nudges} onChange={(nudges) => void setA({ nudges })} />}
+          title={t('Get in touch')}
+          desc={a.nudges ? t('When it’s time to catch up with someone (set how often on each person).') : t('Off')}
+          control={<TimeToggle label={t('Get in touch nudges')} value={a.nudges} fallback={DEFAULT_ALERTS.nudges} onChange={(nudges) => void setA({ nudges })} />}
         />
-        <Row title="Trips" desc="Pack the evening before, check in a day ahead, and before each flight." control={<Toggle label="Trip reminders" checked={a.trips} onChange={(trips) => void setA({ trips })} />} />
+        <Row
+          title={t('Trips')}
+          desc={t('Pack the evening before, check in a day ahead, and before each flight.')}
+          control={<Toggle label={t('Trip reminders')} checked={a.trips} onChange={(trips) => void setA({ trips })} />}
+        />
       </div>
     </Card>
   )

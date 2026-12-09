@@ -2,13 +2,14 @@ import { Download, ExternalLink, Share2, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, Field, Sheet } from '../../components/ui'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { VaultItem } from '../../types'
 import { VaultChangedError, readData, readNote, renameItem, saveNote, sizeWords, touchVault, viewType } from './vault'
 
 /** Renames in the background; says so if the vault changed on another device meanwhile. */
 function rename(vaultKey: CryptoKey, item: VaultItem, name: string) {
-  renameItem(vaultKey, item, name).catch((e: unknown) => toast(e instanceof VaultChangedError ? e.message : 'Couldn’t rename it.', { tone: 'error' }))
+  renameItem(vaultKey, item, name).catch((e: unknown) => toast(e instanceof VaultChangedError ? e.message : t('Couldn’t rename it.'), { tone: 'error' }))
 }
 
 /** No spell check (which can send the text off the device), autocorrect or suggestions. */
@@ -25,8 +26,8 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
     if (!item) return
     let live = true
     readNote(vaultKey, item)
-      .then((t) => live && setText(t))
-      .catch(() => live && setError('This note can’t be opened with the current passphrase.'))
+      .then((note) => live && setText(note))
+      .catch(() => live && setError(t('This note can’t be opened with the current passphrase.')))
     return () => {
       live = false
     }
@@ -40,7 +41,7 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
       haptic('success')
       onClose()
     } catch (e) {
-      toast(e instanceof VaultChangedError ? e.message : 'Couldn’t save the note.', { tone: 'error' })
+      toast(e instanceof VaultChangedError ? e.message : t('Couldn’t save the note.'), { tone: 'error' })
       setBusy(false)
     }
   }
@@ -49,39 +50,39 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
     <Sheet
       open
       onClose={onClose}
-      title={item ? 'Note' : 'New note'}
+      title={item ? t('Note') : t('New note')}
       footer={
         <>
           {item ? (
             <Button
               variant="danger"
               onClick={async () => {
-                await removeWithUndo('vault', item.id, 'Deleted from the vault')
+                await removeWithUndo('vault', item.id, t('Deleted from the vault'))
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" disabled={text === null || busy || (!title.trim() && !text?.trim())} onClick={() => void save()}>
-            {busy ? 'Encrypting…' : 'Save'}
+            {busy ? t('Encrypting…') : t('Save')}
           </Button>
         </>
       }
     >
       <div className="space-y-4" onKeyDown={touchVault}>
-        <Field label="Title">
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Passport details" autoFocus={!item} {...PRIVATE_INPUT} />
+        <Field label={t('Title')}>
+          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Passport details')} autoFocus={!item} {...PRIVATE_INPUT} />
         </Field>
         {error ? (
           <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
         ) : text === null ? (
-          <p className="text-sm text-slate-400">Opening…</p>
+          <p className="text-sm text-slate-400">{t('Opening…')}</p>
         ) : (
-          <Field label="Note">
-            <textarea className="field min-h-48 resize-y font-mono text-sm" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Only you can read this." {...PRIVATE_INPUT} />
+          <Field label={t('Note')}>
+            <textarea className="field min-h-48 resize-y font-mono text-sm" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Only you can read this.')} {...PRIVATE_INPUT} />
           </Field>
         )}
       </div>
@@ -108,7 +109,7 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
         url = URL.createObjectURL(blob)
         setFile({ url, blob })
       })
-      .catch(() => live && setError('This file can’t be opened with the current passphrase.'))
+      .catch(() => live && setError(t('This file can’t be opened with the current passphrase.')))
     return () => {
       live = false
       if (url) URL.revokeObjectURL(url)
@@ -133,22 +134,22 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
         if (name.trim() && name !== title) rename(vaultKey, item, name)
         onClose()
       }}
-      title={isImage ? 'Photo' : 'File'}
+      title={isImage ? t('Photo') : t('File')}
       footer={
         <>
           <Button
             variant="danger"
             onClick={async () => {
-              await removeWithUndo('vault', item.id, 'Deleted from the vault')
+              await removeWithUndo('vault', item.id, t('Deleted from the vault'))
               onClose()
             }}
           >
-            <Trash2 size={16} /> Delete
+            <Trash2 size={16} /> {t('Delete')}
           </Button>
           <div className="flex gap-2">
             {canShare && (
               <Button onClick={() => void share()}>
-                <Share2 size={15} /> Share
+                <Share2 size={15} /> {t('Share')}
               </Button>
             )}
             {file && (
@@ -158,28 +159,28 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
                 onClick={() => haptic()}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-accent-700"
               >
-                <Download size={15} /> Download
+                <Download size={15} /> {t('Download')}
               </a>
             )}
           </div>
         </>
       }
     >
-      <Field label="Name">
+      <Field label={t('Name')}>
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() && name !== title && rename(vaultKey, item, name)} />
       </Field>
-      <p className="mt-1 mb-3 text-xs text-slate-400">{sizeWords(item.size)} · stays encrypted; only this view is opened</p>
+      <p className="mt-1 mb-3 text-xs text-slate-400">{t('{size} · stays encrypted; only this view is opened', { size: sizeWords(item.size) })}</p>
       {error ? (
         <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
       ) : !file ? (
-        <p className="text-sm text-slate-400">Opening…</p>
+        <p className="text-sm text-slate-400">{t('Opening…')}</p>
       ) : isImage ? (
         <img src={file.url} alt={title} className="max-h-[60dvh] w-full rounded-xl bg-slate-100 object-contain dark:bg-slate-800" />
       ) : (
         <div className="flex flex-col items-start gap-3">
           {type === 'application/pdf' && <iframe src={file.url} title={title} className="hidden h-[60dvh] w-full rounded-xl border border-slate-200 md:block dark:border-slate-700" />}
           <Button onClick={() => window.open(file.url, '_blank', 'noopener')}>
-            <ExternalLink size={15} /> Open
+            <ExternalLink size={15} className="rtl:-scale-x-100" /> {t('Open')}
           </Button>
         </div>
       )}

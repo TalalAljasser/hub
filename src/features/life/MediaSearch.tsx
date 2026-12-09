@@ -2,6 +2,7 @@ import { Check, Plus, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Sheet, cx } from '../../components/ui'
 import { toast } from '../../components/Toast'
+import { formatNumber, t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { MediaItem, MediaKind } from '../../types'
 import { MEDIA_KINDS, MEDIA_ORDER, alreadyHave, searchMedia, type MediaResult } from './media'
@@ -20,15 +21,15 @@ export function MediaSearch({ items, initialKind, onClose }: { items: MediaItem[
   useEffect(() => {
     if (q.length < 2 || !searchable) return
     const ctrl = new AbortController()
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       searchMedia(kind, q, ctrl.signal)
         .then((list) => setResults({ key: `${kind}|${q}`, list, error: '' }))
         .catch((e: unknown) => {
-          if (!ctrl.signal.aborted) setResults({ key: `${kind}|${q}`, list: [], error: e instanceof Error ? e.message : 'Couldn’t search.' })
+          if (!ctrl.signal.aborted) setResults({ key: `${kind}|${q}`, list: [], error: e instanceof Error ? e.message : t('Couldn’t search.') })
         })
     }, 350)
     return () => {
-      clearTimeout(t)
+      clearTimeout(timer)
       ctrl.abort()
     }
   }, [kind, q, searchable])
@@ -36,15 +37,15 @@ export function MediaSearch({ items, initialKind, onClose }: { items: MediaItem[
   async function add(r: MediaResult | { kind: MediaKind; title: string }) {
     await addMedia(r)
     haptic('success')
-    toast(`Added ${r.title}`, { tone: 'success' })
+    toast(t('Added {name}', { name: r.title }), { tone: 'success' })
   }
 
   const fresh = results.key === key
   const info = MEDIA_KINDS[kind]
 
   return (
-    <Sheet open onClose={onClose} title="Add to your list">
-      <div className="mb-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Kind">
+    <Sheet open onClose={onClose} title={t('Add to your list')}>
+      <div className="mb-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('Kind')}>
         {MEDIA_ORDER.map((k) => (
           <button
             key={k}
@@ -57,7 +58,7 @@ export function MediaSearch({ items, initialKind, onClose }: { items: MediaItem[
               kind === k ? 'bg-accent-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700',
             )}
           >
-            {MEDIA_KINDS[k].label}
+            {t(MEDIA_KINDS[k].label)}
           </button>
         ))}
       </div>
@@ -68,14 +69,14 @@ export function MediaSearch({ items, initialKind, onClose }: { items: MediaItem[
           if (!searchable && q) void add({ kind, title: q }).then(() => setQuery(''))
         }}
       >
-        <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+        <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
-          className="field pl-9"
+          className="field ps-9"
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={searchable ? `Search ${info.plural.toLowerCase()}` : `${info.label} name`}
-          aria-label="Title"
+          placeholder={searchable ? t(info.search) : t(info.named)}
+          aria-label={t('Title')}
           autoFocus
           autoComplete="off"
         />
@@ -84,11 +85,11 @@ export function MediaSearch({ items, initialKind, onClose }: { items: MediaItem[
       {searchable && q.length >= 2 && (
         <div className="mt-3">
           {!fresh ? (
-            <p className="text-sm text-slate-400">Searching…</p>
+            <p className="text-sm text-slate-400">{t('Searching…')}</p>
           ) : results.error ? (
             <p className="text-sm text-rose-600 dark:text-rose-400">{results.error}</p>
           ) : !results.list.length ? (
-            <p className="text-sm text-slate-400">Nothing found for “{q}”.</p>
+            <p className="text-sm text-slate-400">{t('Nothing found for “{query}”.', { query: q })}</p>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {results.list.map((r) => {
@@ -98,16 +99,16 @@ export function MediaSearch({ items, initialKind, onClose }: { items: MediaItem[
                     <Poster src={r.poster} kind={r.kind} title={r.title} className="w-11 shrink-0 rounded-md" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{r.title}</span>
-                      <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{[r.creator, r.year].filter(Boolean).join(' · ')}</span>
+                      <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{[r.creator, r.year ? formatNumber(r.year, { useGrouping: false }) : ''].filter(Boolean).join(' · ')}</span>
                     </span>
                     <Button size="sm" variant={have ? 'ghost' : 'subtle'} disabled={have} onClick={() => void add(r)}>
                       {have ? (
                         <>
-                          <Check size={14} /> On your list
+                          <Check size={14} /> {t('On your list')}
                         </>
                       ) : (
                         <>
-                          <Plus size={14} /> Add
+                          <Plus size={14} /> {t('Add')}
                         </>
                       )}
                     </Button>
@@ -122,11 +123,11 @@ export function MediaSearch({ items, initialKind, onClose }: { items: MediaItem[
       {q && (
         <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
           <Button size="sm" variant={searchable ? 'ghost' : 'primary'} onClick={() => void add({ kind, title: q }).then(() => setQuery(''))}>
-            <Plus size={14} /> Add “{q}”{searchable ? ' without a cover' : ''}
+            <Plus size={14} /> {searchable ? t('Add “{name}” without a cover', { name: q }) : t('Add “{name}”', { name: q })}
           </Button>
         </div>
       )}
-      {!q && <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">{searchable ? 'Covers come from Wikipedia, TVmaze, Apple Podcasts and Open Library.' : 'Type the name and add it.'}</p>}
+      {!q && <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">{searchable ? t('Covers come from Wikipedia, TVmaze, Apple Podcasts and Open Library.') : t('Type the name and add it.')}</p>}
     </Sheet>
   )
 }

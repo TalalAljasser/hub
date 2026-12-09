@@ -1,3 +1,4 @@
+import { msg, t } from '../../i18n'
 import type { MediaItem, MediaKind } from '../../types'
 
 /**
@@ -15,18 +16,23 @@ export interface MediaResult {
   externalId: string
 }
 
-export const MEDIA_KINDS: Record<MediaKind, { label: string; plural: string; want: string; doing: string; done: string; searchable: boolean }> = {
-  movie: { label: 'Film', plural: 'Films', want: 'Want to watch', doing: 'Watching', done: 'Watched', searchable: true },
-  tv: { label: 'TV', plural: 'TV', want: 'Want to watch', doing: 'Watching', done: 'Watched', searchable: true },
-  book: { label: 'Book', plural: 'Books', want: 'Want to read', doing: 'Reading', done: 'Read', searchable: true },
-  podcast: { label: 'Podcast', plural: 'Podcasts', want: 'Want to listen', doing: 'Listening', done: 'Listened', searchable: true },
-  game: { label: 'Game', plural: 'Games', want: 'Want to play', doing: 'Playing', done: 'Played', searchable: false },
+/**
+ * The words for each kind, English marked with msg(): show them with t(). `search` is the
+ * search box's placeholder, `named` the box's placeholder when the kind can't be searched.
+ */
+export const MEDIA_KINDS: Record<MediaKind, { label: string; plural: string; want: string; doing: string; done: string; search: string; named: string; searchable: boolean }> = {
+  movie: { label: msg('Film'), plural: msg('Films'), want: msg('Want to watch'), doing: msg('Watching'), done: msg('Watched'), search: msg('Search films'), named: msg('Film name'), searchable: true },
+  tv: { label: msg('TV'), plural: msg('TV'), want: msg('Want to watch'), doing: msg('Watching'), done: msg('Watched'), search: msg('Search tv'), named: msg('TV name'), searchable: true },
+  book: { label: msg('Book'), plural: msg('Books'), want: msg('Want to read'), doing: msg('Reading'), done: msg('Read'), search: msg('Search books'), named: msg('Book name'), searchable: true },
+  podcast: { label: msg('Podcast'), plural: msg('Podcasts'), want: msg('Want to listen'), doing: msg('Listening'), done: msg('Listened'), search: msg('Search podcasts'), named: msg('Podcast name'), searchable: true },
+  game: { label: msg('Game'), plural: msg('Games'), want: msg('Want to play'), doing: msg('Playing'), done: msg('Played'), search: msg('Search games'), named: msg('Game name'), searchable: false },
 }
 
 export const MEDIA_ORDER: MediaKind[] = ['movie', 'tv', 'book', 'podcast', 'game']
 
+/** "Want to read", "Watching", "Played": in the app's language. */
 export function statusLabel(kind: MediaKind, status: MediaItem['status']): string {
-  return MEDIA_KINDS[kind][status]
+  return t(MEDIA_KINDS[kind][status])
 }
 
 const yearOf = (s: string | undefined | null) => {
@@ -140,15 +146,15 @@ export function parseOpenLibrary(raw: unknown): MediaResult[] {
 /* ---------- Searching ---------- */
 
 async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You’re offline. You can still add it by name.')
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error(t('You’re offline. You can still add it by name.'))
   let res: Response
   try {
     res = await fetch(url, { signal })
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e
-    throw new Error('Couldn’t search right now. You can still add it by name.')
+    throw new Error(t('Couldn’t search right now. You can still add it by name.'))
   }
-  if (!res.ok) throw new Error(`Search didn’t work (${res.status}). You can still add it by name.`)
+  if (!res.ok) throw new Error(t('Search didn’t work ({status}). You can still add it by name.', { status: String(res.status) }))
   return res.json()
 }
 

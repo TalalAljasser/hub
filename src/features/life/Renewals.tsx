@@ -1,10 +1,12 @@
-import { addYears, format } from 'date-fns'
+import { addYears } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowRight, FileClock, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db } from '../../db'
 import { removeWithUndo } from '../../components/Toast'
 import { Button, Card, Empty, Field, PageHeader, Sheet, cx } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { formatDateFns, t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Go } from '../../lib/hooks'
 import type { Expiry, ExpiryKind, Subscription } from '../../types'
@@ -30,12 +32,12 @@ const STATUS_ICON: Record<ExpiryStatus, string> = {
 const REMIND_OPTIONS = [0, 7, 14, 30, 60, 90, 180]
 
 function remindLabel(n: number): string {
-  if (n === 0) return 'On the day'
-  if (n % 30 === 0 && n >= 60) return `${n / 30} months before`
-  return `${n} day${n === 1 ? '' : 's'} before`
+  if (n === 0) return t('On the day')
+  if (n % 30 === 0 && n >= 60) return tn(n / 30, '{n} month before', '{n} months before')
+  return tn(n, '{n} day before', '{n} days before')
 }
 
-const fullDate = (key: string) => format(fromKey(key), 'd MMM yyyy')
+const fullDate = (key: string) => formatDateFns(fromKey(key), 'd MMM yyyy')
 
 export function RenewalsTab({ today, go }: { today: string; go: Go }) {
   const expiries = useLiveQuery(() => db.expiries.orderBy('date').toArray(), [])
@@ -67,10 +69,10 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
   const soon = rows.filter((r) => r.status === 'soon').length
   const summary =
     rows.length === 0
-      ? 'IDs, passport, licence, insurance and more'
+      ? t('IDs, passport, licence, insurance and more')
       : expired + soon === 0
-        ? 'Everything’s up to date ✓'
-        : [expired && `${expired} expired`, soon && `${soon} due soon`].filter(Boolean).join(' · ')
+        ? t('Everything’s up to date ✓')
+        : [expired && tn(expired, '{n} expired', '{n} expired'), soon && tn(soon, '{n} due soon', '{n} due soon')].filter(Boolean).join(' · ')
 
   return (
     <div className="space-y-4">
@@ -78,15 +80,15 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
         subtitle={summary}
         action={
           <Button variant="primary" size="sm" onClick={() => setEditing('new')}>
-            <Plus size={15} /> Add
+            <Plus size={15} /> {t('Add')}
           </Button>
         }
       />
 
       {rows.length === 0 ? (
         <div className="card">
-          <Empty icon={<FileClock size={40} />} title="Nothing tracked yet">
-            Add your ID, passport, driving licence or car insurance, and Hub will remind you before they run out.
+          <Empty icon={<FileClock size={40} />} title={t('Nothing tracked yet')}>
+            {t('Add your ID, passport, driving licence or car insurance, and {app} will remind you before they run out.', { app: APP_NAME })}
           </Empty>
         </div>
       ) : (
@@ -94,12 +96,13 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {rows.map(({ e, days, status }) => {
               const info = EXPIRY_KINDS[e.kind] ?? EXPIRY_KINDS.other
+              const kindLabel = t(info.label)
               return (
                 <li key={e.id}>
                   <button
                     type="button"
                     onClick={() => setEditing(e)}
-                    className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                    className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-start transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
                   >
                     <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', STATUS_ICON[status])}>
                       <info.icon size={19} />
@@ -108,10 +111,10 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
                       <span className="block truncate font-medium">{e.name}</span>
                       <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
                         {fullDate(e.date)}
-                        {e.name !== info.label && ` · ${info.label}`}
+                        {e.name !== info.label && e.name !== kindLabel && ` · ${kindLabel}`}
                       </span>
                     </span>
-                    <span className={cx('shrink-0 text-right text-sm', STATUS_TEXT[status])}>{expiryWords(days)}</span>
+                    <span className={cx('shrink-0 text-end text-sm', STATUS_TEXT[status])}>{expiryWords(days)}</span>
                   </button>
                 </li>
               )
@@ -121,16 +124,16 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
       )}
 
       <Card
-        title="Subscriptions"
+        title={t('Subscriptions')}
         icon={<RefreshCw size={15} className="text-slate-400" />}
         action={
           <Button size="sm" variant="ghost" onClick={() => go('money', { tab: 'subscriptions' })}>
-            Manage in Money <ArrowRight size={14} />
+            {t('Manage in Money')} <ArrowRight size={14} className="rtl:-scale-x-100" />
           </Button>
         }
       >
         {renewals.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">No active subscriptions. Add them in Money to see renewals here.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t('No active subscriptions. Add them in Money to see renewals here.')}</p>
         ) : (
           <ul className="-mx-2 divide-y divide-slate-100 dark:divide-slate-800">
             {renewals.map(({ s, date, days }) => (
@@ -139,14 +142,14 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
                   <span className="block truncate font-medium">{s.name}</span>
                   <span className="block text-xs text-slate-500 tabular-nums dark:text-slate-400">
                     {formatMoney(s.amount, s.currency)}
-                    {CYCLE_SHORT[s.cycle] ?? ''}
+                    {CYCLE_SHORT[s.cycle] ? t(CYCLE_SHORT[s.cycle]) : ''}
                   </span>
                 </span>
-                <span className="shrink-0 text-right">
+                <span className="shrink-0 text-end">
                   <span className={cx('block text-sm', days <= 3 ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-300')}>
                     {whenWords(days)}
                   </span>
-                  <span className="block text-xs text-slate-400 dark:text-slate-500">{format(fromKey(date), 'EEE d MMM')}</span>
+                  <span className="block text-xs text-slate-400 dark:text-slate-500">{formatDateFns(fromKey(date), 'EEE d MMM')}</span>
                 </span>
               </li>
             ))}
@@ -163,7 +166,7 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
 
 function ExpirySheet({ expiry, onClose }: { expiry: Expiry | null; onClose: () => void }) {
   const [kind, setKind] = useState<ExpiryKind>(expiry?.kind ?? 'id')
-  const [name, setName] = useState(expiry?.name ?? EXPIRY_KINDS.id.label)
+  const [name, setName] = useState(expiry?.name ?? t(EXPIRY_KINDS.id.label))
   const [date, setDate] = useState(expiry?.date ?? '')
   const [remindDays, setRemindDays] = useState(expiry?.remindDays ?? 30)
   const [notes, setNotes] = useState(expiry?.notes ?? '')
@@ -172,7 +175,7 @@ function ExpirySheet({ expiry, onClose }: { expiry: Expiry | null; onClose: () =
 
   function pickKind(k: ExpiryKind) {
     // Keep a name the user typed; otherwise follow the kind.
-    if (!name.trim() || name === EXPIRY_KINDS[kind].label) setName(EXPIRY_KINDS[k].label)
+    if (!name.trim() || name === t(EXPIRY_KINDS[kind].label)) setName(t(EXPIRY_KINDS[k].label))
     setKind(k)
   }
 
@@ -191,24 +194,24 @@ function ExpirySheet({ expiry, onClose }: { expiry: Expiry | null; onClose: () =
     <Sheet
       open
       onClose={onClose}
-      title={expiry ? 'Edit' : 'Add something that expires'}
+      title={expiry ? t('Edit') : t('Add something that expires')}
       footer={
         <>
           {expiry ? (
             <Button
               variant="danger"
               onClick={async () => {
-                await removeWithUndo('expiries', expiry.id, `Deleted “${expiry.name}”`)
+                await removeWithUndo('expiries', expiry.id, t('Deleted “{name}”', { name: expiry.name }))
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" onClick={() => void save()} disabled={!canSave}>
-            {expiry ? 'Save' : 'Add'}
+            {expiry ? t('Save') : t('Add')}
           </Button>
         </>
       }
@@ -221,8 +224,8 @@ function ExpirySheet({ expiry, onClose }: { expiry: Expiry | null; onClose: () =
         }}
       >
         <div>
-          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Kind</span>
-          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Kind">
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Kind')}</span>
+          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label={t('Kind')}>
             {EXPIRY_KIND_ORDER.map((k) => {
               const info = EXPIRY_KINDS[k]
               const on = kind === k
@@ -241,32 +244,32 @@ function ExpirySheet({ expiry, onClose }: { expiry: Expiry | null; onClose: () =
                   )}
                 >
                   <info.icon size={18} />
-                  {info.label}
+                  {t(info.label)}
                 </button>
               )
             })}
           </div>
         </div>
 
-        <Field label="Name">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Passport" />
+        <Field label={t('Name')}>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Passport')} />
         </Field>
 
         <div>
-          <Field label="Expires on">
+          <Field label={t('Expires on')}>
             <input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-slate-400 dark:text-slate-500">{date ? (expiry ? 'Renewed? Add' : 'Add') : 'From today'}:</span>
+            <span className="text-xs text-slate-400 dark:text-slate-500">{date ? (expiry ? t('Renewed? Add:') : t('Add:')) : t('From today:')}</span>
             {[1, 5, 10].map((n) => (
               <Button key={n} size="sm" onClick={() => pushYears(n)}>
-                +{n} year{n > 1 ? 's' : ''}
+                {tn(n, '+{n} year', '+{n} years')}
               </Button>
             ))}
           </div>
         </div>
 
-        <Field label="Remind me" hint="You’ll also get a reminder on the day it expires.">
+        <Field label={t('Remind me')} hint={t('You’ll also get a reminder on the day it expires.')}>
           <select className="field" value={remindDays} onChange={(e) => setRemindDays(Number(e.target.value))}>
             {options.map((n) => (
               <option key={n} value={n}>
@@ -276,13 +279,13 @@ function ExpirySheet({ expiry, onClose }: { expiry: Expiry | null; onClose: () =
           </select>
         </Field>
 
-        <Field label="Notes">
+        <Field label={t('Notes')}>
           <textarea
             className="field min-h-20 resize-y"
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Where to renew, documents needed…"
+            placeholder={t('Where to renew, documents needed…')}
           />
         </Field>
       </form>

@@ -2,6 +2,7 @@ import { MapPin, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Field, Sheet } from '../../components/ui'
 import { removeWithUndo } from '../../components/Toast'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { Trip } from '../../types'
 import { searchPlaces, type Place } from './places'
@@ -32,13 +33,13 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
   useEffect(() => {
     if (!typing || q.length < 2 || !navigator.onLine) return
     const ctrl = new AbortController()
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       searchPlaces(q, ctrl.signal)
         .then((list) => setPlaces({ q, list }))
         .catch(() => setPlaces({ q, list: [] }))
     }, 350)
     return () => {
-      clearTimeout(t)
+      clearTimeout(timer)
       ctrl.abort()
     }
   }, [q, typing])
@@ -68,25 +69,25 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
     <Sheet
       open
       onClose={onClose}
-      title={trip ? 'Edit trip' : 'New trip'}
+      title={trip ? t('Edit trip') : t('New trip')}
       footer={
         <>
           {trip ? (
             <Button
               variant="danger"
               onClick={async () => {
-                await removeWithUndo('trips', trip.id, `Deleted the trip to ${trip.destination || trip.name}`)
+                await removeWithUndo('trips', trip.id, t('Deleted the trip to {place}', { place: trip.destination || trip.name }))
                 onDeleted?.()
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" disabled={!canSave} onClick={() => void save()}>
-            {trip ? 'Save' : 'Add trip'}
+            {trip ? t('Save') : t('Add trip')}
           </Button>
         </>
       }
@@ -99,7 +100,7 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
         }}
       >
         <div className="relative">
-          <Field label="Where to">
+          <Field label={t('Where to')}>
             <input
               className="field"
               value={destination}
@@ -108,7 +109,7 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
                 setTyping(true)
               }}
               onBlur={() => setTimeout(() => setTyping(false), 150)}
-              placeholder="City, e.g. Lisbon"
+              placeholder={t('City, e.g. Lisbon')}
               autoFocus={!trip}
               autoComplete="off"
             />
@@ -121,7 +122,7 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
                     type="button"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => pick(p)}
-                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-700/60"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-700/60"
                   >
                     <MapPin size={14} className="shrink-0 text-slate-400" />
                     <span className="min-w-0 flex-1 truncate">
@@ -136,7 +137,7 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Leaving">
+          <Field label={t('Leaving')}>
             <input
               className="field"
               type="date"
@@ -147,22 +148,22 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
               }}
             />
           </Field>
-          <Field label="Back">
+          <Field label={t('Back')}>
             <input className="field" type="date" value={end} min={start} onChange={(e) => setEnd(e.target.value)} />
           </Field>
         </div>
 
         <Field
-          label="Time zone there"
+          label={t('Time zone there')}
           hint={
             !tzOk
-              ? 'Pick a time zone from the list, e.g. Europe/Lisbon.'
+              ? t('Pick a time zone from the list, e.g. {zone}.', { zone: 'Europe/Lisbon' })
               : timezone
-                ? `${timeIn(timezone, now)} there now · ${zoneDiffWords(zoneDiff(timezone, home, now))}`
-                : 'Filled in when you pick a place above. Leave empty if it’s the same as home.'
+                ? t('{time} there now · {diff}', { time: timeIn(timezone, now), diff: zoneDiffWords(zoneDiff(timezone, home, now)) })
+                : t('Filled in when you pick a place above. Leave empty if it’s the same as home.')
           }
         >
-          <input className="field" list="trip-zones" value={timezone} onChange={(e) => setTimezone(e.target.value.trim())} placeholder="e.g. Asia/Dubai" autoComplete="off" />
+          <input className="field" list="trip-zones" value={timezone} onChange={(e) => setTimezone(e.target.value.trim())} placeholder={t('e.g. {example}', { example: 'Asia/Dubai' })} autoComplete="off" />
           <datalist id="trip-zones">
             {zones.map((z) => (
               <option key={z} value={z} />
@@ -170,8 +171,8 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
           </datalist>
         </Field>
 
-        <Field label="Name (optional)">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Alex’s wedding" />
+        <Field label={t('Name (optional)')}>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Alex’s wedding')} />
         </Field>
       </form>
     </Sheet>

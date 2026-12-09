@@ -1,4 +1,5 @@
 import { db, newId } from '../../db'
+import { t } from '../../i18n'
 import type { Flight, Trip, TripStop } from '../../types'
 import { nextOrder } from './logic'
 import { createChecklist } from './store'
@@ -47,7 +48,7 @@ export async function linkPackingList(id: string, listId: string | undefined): P
 
 /** A new packing list (Life → Lists) filled with `items`, linked to the trip. */
 export async function makePackingList(trip: Trip, items: string[]): Promise<string> {
-  const list = await createChecklist(`Packing · ${trip.destination || trip.name}`, 'packing')
+  const list = await createChecklist(t('Packing · {place}', { place: trip.destination || trip.name }), 'packing')
   const now = Date.now()
   const existing = await db.checklistItems.where('listId').equals(list.id).toArray()
   let order = nextOrder(existing)
