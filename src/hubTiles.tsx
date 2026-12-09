@@ -13,6 +13,7 @@ import { useSectionState } from './features/profile/hooks'
 import { SchoolSquare } from './features/school/tiles'
 import type { SquareProps, SquareSize } from './features/types'
 import { msg, t } from './i18n'
+import { reportCrash } from './lib/crash'
 import { haptic } from './lib/haptics'
 import { useSetting } from './lib/hooks'
 import { SECTION_BY_ROUTE, type Section } from './sections'
@@ -103,6 +104,7 @@ export class TileBoundary extends Component<{ children: ReactNode }, { failed: b
   }
   componentDidCatch(e: unknown) {
     console.warn('Hub square failed:', e)
+    reportCrash(e)
   }
   render() {
     return this.state.failed ? null : this.props.children

@@ -32,6 +32,7 @@ import {
   type Device,
   type Reminder,
 } from './devices'
+import { crashReport } from './crash'
 import { ackHealthDays, deleteHealthLink, getHealthDays, healthLinkStatus, healthPost, newHealthLink } from './health'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
 import { gcalRoute } from './gcal'
@@ -153,6 +154,9 @@ async function route(req: Request, env: Env): Promise<Response> {
     await dropSignIn(env, parseJson(await readBody(req)).code)
     return json({ ok: true })
   }
+
+  // Crash reports, from people who turned them on: to the Worker logs (crash.ts).
+  if (m === 'POST' && pathname === '/crash') return crashReport(req, env)
 
   // The app reports why turning reminders on failed (no personal data), to the Worker logs.
   if (m === 'POST' && pathname === '/report') {

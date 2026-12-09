@@ -126,7 +126,7 @@ export interface Ticket {
 }
 
 /** One more in a window, unless it already has `limit`: true when allowed. */
-async function bump(env: Env, key: string, slot: number, limit: number): Promise<boolean> {
+export async function bump(env: Env, key: string, slot: number, limit: number): Promise<boolean> {
   const row = await env.DB.prepare('INSERT INTO rate (key, slot, n) VALUES (?1, ?2, 1) ON CONFLICT (key, slot) DO UPDATE SET n = n + 1 WHERE n < ?3 RETURNING n')
     .bind(key, slot, limit)
     .first()

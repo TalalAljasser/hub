@@ -29,7 +29,7 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'notifications', title: msg('Notifications'), desc: msg('Reminders and alerts, all in one place'), icon: Bell, tone: 'bg-rose-600' },
   { id: 'sync', title: msg('Sync & account'), desc: msg('Keep {app} the same on all your devices'), icon: Cloud, tone: 'bg-sky-600' },
   { id: 'connections', title: msg('Connections'), desc: msg('Email, calendars, Siri, music and more'), icon: Plug, tone: 'bg-emerald-600' },
-  { id: 'privacy', title: msg('Privacy & data'), desc: msg('App lock, backups and erasing'), icon: ShieldCheck, tone: 'bg-slate-600' },
+  { id: 'privacy', title: msg('Privacy & data'), desc: msg('App lock, backups, crash reports and erasing'), icon: ShieldCheck, tone: 'bg-slate-600' },
   { id: 'about', title: msg('About'), desc: msg('Install, what’s new, help and feedback'), icon: Info, tone: 'bg-slate-500' },
 ]
 
@@ -70,6 +70,7 @@ const FOCUS_PAGE = new Map<string, SettingsPageId>([
   ['privacy', 'privacy'],
   ['lock', 'privacy'],
   ['data', 'privacy'],
+  ['crash', 'privacy'],
   ['about', 'about'],
   ['install', 'about'],
 ])

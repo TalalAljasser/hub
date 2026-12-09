@@ -1,11 +1,12 @@
 import { Bell, ChevronRight, Cloud, CloudOff, Download, ExternalLink, HardDrive, Lock, Palette, RefreshCw, ScanFace, Share, Trash2, Upload } from 'lucide-react'
 import { useObservable } from 'dexie-react-hooks'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { APP_NAME } from '../config'
+import { APP_NAME, PRIVACY_URL } from '../config'
 import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup } from '../db'
 import { Button, Card, Field, Sheet, Toggle, cx } from '../components/ui'
 import { LOCALE, formatNumber, msg, t, tn } from '../i18n'
 import { tx } from '../i18n/react'
+import { crashReportsAvailable } from '../lib/crash'
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { FaithRemindersCard } from '../features/faith/settings'
@@ -18,6 +19,7 @@ import { LifeAlertsCard } from '../features/life/settings'
 import { FeelCard } from '../features/hub/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { AboutCard } from '../features/profile/About'
+import { CrashReportsCard } from '../features/profile/CrashReportsCard'
 import { useFeatures } from '../features/profile/hooks'
 import { LanguageCard } from '../features/profile/LanguageCard'
 import { LocationCard } from '../features/profile/LocationCard'
@@ -297,9 +299,14 @@ function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: Se
           <Spot id="data">
             <DataCard />
           </Spot>
+          {crashReportsAvailable() && (
+            <Spot id="crash">
+              <CrashReportsCard />
+            </Spot>
+          )}
           <a
             className="inline-flex items-center gap-1.5 self-start px-1 text-sm font-medium text-accent-700 underline-offset-2 hover:underline dark:text-accent-400"
-            href={`${import.meta.env.BASE_URL}privacy.html`}
+            href={PRIVACY_URL}
             target="_blank"
             rel="noreferrer"
           >

@@ -2,6 +2,7 @@ import { AlertTriangle } from 'lucide-react'
 import { Component, type ReactNode } from 'react'
 import { APP_NAME } from '../config'
 import { t } from '../i18n'
+import { reportCrash } from '../lib/crash'
 import { Button } from './ui'
 
 /**
@@ -18,6 +19,7 @@ export class ErrorBoundary extends Component<
   }
   componentDidCatch(e: unknown) {
     console.error('Hub caught a crash:', e)
+    reportCrash(e)
   }
   render() {
     return this.state.error ? this.props.fallback(this.state.error, () => this.setState({ error: null })) : this.props.children
