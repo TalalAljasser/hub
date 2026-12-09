@@ -2,7 +2,7 @@ import { format } from 'date-fns'
 import { BarChart3, Loader2, Sparkles, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button, IconButton, Sheet, cx } from '../../components/ui'
-import { AI_CONFIGURED, aiText, dataBlock } from '../../lib/ai'
+import { AI_CONFIGURED, aiText } from '../../lib/ai'
 import { fromKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useOnline, useSetting } from '../../lib/hooks'
@@ -10,7 +10,7 @@ import type { MoneyPrefs } from '../../lib/prefs'
 import { monthBounds, monthLabel, monthOf, shiftMonth, summarize } from './calc'
 import { formatMoney } from './format'
 import { useExpensesBetween, useMonthExpenses, useSubscriptions } from './hooks'
-import { REPORT_SYSTEM, monthReport, reportForAi, type MonthReport } from './report'
+import { monthReport, reportForAi, type MonthReport } from './report'
 import { Approx } from './second'
 import { TONE_TEXT } from './tones'
 import { Bar, CategoryIcon, MonthSwitcher } from './ui'
@@ -207,7 +207,7 @@ function Commentary({ report, cur }: { report: MonthReport; cur: string }) {
     setBusy(true)
     setError('')
     try {
-      const text = await aiText({ system: REPORT_SYSTEM, prompt: `Here is the month’s report:\n${dataBlock('report', reportForAi(report, cur))}`, maxTokens: 1200 })
+      const text = await aiText({ feature: 'money-report', data: { report: reportForAi(report, cur) } })
       await setNotes({ [report.month]: { text: text.trim(), at: Date.now() } })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t get that just now.')

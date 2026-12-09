@@ -21,13 +21,13 @@ import {
   signInToken,
   startSignIn,
   stored,
-  useServer,
+  setUpServer,
   type TestDevice,
 } from '../test/harness'
 import { CLAIM_TTL, testerIds, userKey } from './users'
 import type { Env } from './util'
 
-useServer()
+setUpServer()
 
 /* ---------- Who gets in ---------- */
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FRIEND, GMAIL_SCOPES, OWNER, STRANGER, call, claimAs, comeBack, h, makeEnv, register, startSignIn, useServer } from '../test/harness'
+import { FRIEND, GMAIL_SCOPES, OWNER, STRANGER, call, claimAs, comeBack, h, makeEnv, register, startSignIn, setUpServer } from '../test/harness'
 
-useServer()
+setUpServer()
 
 const STARTS = [
   { provider: 'gmail', path: '/mail/google/start' },

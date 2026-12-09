@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react'
-import { AI_CONFIGURED } from '../../lib/ai'
+import { t } from '../../i18n'
+import { AI_CONFIGURED, AiError, friendlyAiError } from '../../lib/ai'
 import { useOnline } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
 import { PUSH_URL, PushError } from '../../lib/push'
-import { OWNER_ONLY_MESSAGE, isOwnerOnlyError, noteServerError, useServerAccess } from '../profile/serverAccess'
 
 /**
  * Whether Claude can be asked right now: the build has the Hub server, the device is
- * online, and the server has a Claude key. Checked once and remembered for a while, so
- * the hub, Email and the sheets don't each ask the server.
+ * online, the server has a Claude key and AI isn't paused. Checked once and remembered
+ * for a while, so the hub, Email and the sheets don't each ask the server.
  */
 
-/** 'owner-only': the Hub server isn't open to this account yet (features/profile/serverAccess.ts). */
-export type AiState = 'checking' | 'ready' | 'offline' | 'unavailable' | 'no-key' | 'unreachable' | 'owner-only'
+/** 'paused': the server's off switch, or this month's AI budget is spent. */
+export type AiState = 'checking' | 'ready' | 'offline' | 'unavailable' | 'no-key' | 'unreachable' | 'paused'
 
 const TTL = 10 * 60_000
 let cached: { state: AiState; at: number } | null = null
@@ -23,8 +23,8 @@ async function fetchState(): Promise<AiState> {
   const timer = setTimeout(() => ctrl.abort(), 8000)
   try {
     const res = await fetch(`${PUSH_URL}/status`, { signal: ctrl.signal })
-    const data = (await res.json()) as { ai?: boolean }
-    return data.ai ? 'ready' : 'no-key'
+    const data = (await res.json()) as { ai?: boolean; aiPaused?: boolean }
+    return !data.ai ? 'no-key' : data.aiPaused ? 'paused' : 'ready'
   } catch {
     return navigator.onLine ? 'unreachable' : 'offline'
   } finally {
@@ -52,7 +52,6 @@ export function checkAi(force = false): Promise<AiState> {
 /** The AI state for a component; re-checks when the device comes back online. */
 export function useAiState(active = true): AiState {
   const online = useOnline()
-  const access = useServerAccess()
   const [state, setState] = useState<AiState>(() => (!AI_CONFIGURED ? 'unavailable' : cached && Date.now() - cached.at < TTL ? cached.state : 'checking'))
   useEffect(() => {
     if (!active) return
@@ -63,30 +62,36 @@ export function useAiState(active = true): AiState {
     }
   }, [active, online])
   if (AI_CONFIGURED && !online) return 'offline'
-  if (AI_CONFIGURED && access === 'owner-only') return 'owner-only'
   return state
 }
 
 /** What to say when Claude can't be asked. */
-export const AI_STATE_TEXT: Record<Exclude<AiState, 'ready' | 'checking'>, string> = {
-  offline: 'You’re offline. This needs the internet.',
-  unavailable: 'AI features need the Hub server, which isn’t set up in this version.',
-  'no-key': 'AI features turn on once a Claude API key is added to the Hub server.',
-  unreachable: 'Couldn’t reach the Hub server. Try again in a moment.',
-  'owner-only': OWNER_ONLY_MESSAGE,
+export function aiStateText(state: Exclude<AiState, 'ready' | 'checking'>): string {
+  switch (state) {
+    case 'offline':
+      return t('You’re offline. This needs the internet.')
+    case 'unavailable':
+      return t('AI features need the Hub server, which isn’t set up in this version.')
+    case 'no-key':
+      return t('AI isn’t available on the Hub server right now.')
+    case 'unreachable':
+      return t('Couldn’t reach the Hub server. Try again in a moment.')
+    case 'paused':
+      return t('AI is paused for now. Try again later.')
+  }
 }
 
 /** A friendly message for anything an AI call throws. */
 export function aiErrorText(e: unknown): string {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) return AI_STATE_TEXT.offline
-  // Not open to this account: remembered, so every AI entry point shows the calm note.
-  noteServerError(e)
-  if (isOwnerOnlyError(e)) return OWNER_ONLY_MESSAGE
-  if (e instanceof PushError || e instanceof Error) {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return aiStateText('offline')
+  const err = friendlyAiError(e)
+  // Paused or out of budget: every AI entry point says so until the next check.
+  if (err instanceof AiError && (err.code === 'ai_paused' || err.code === 'ai_budget')) cached = { state: 'paused', at: Date.now() - TTL + 30 * 60_000 }
+  if (err instanceof PushError || err instanceof Error) {
     // The shared server helper talks about the "reminder server"; here it's the Hub server.
-    return e.message.replace('the reminder server', 'the Hub server') || 'Something went wrong. Try again.'
+    return err.message.replace('the reminder server', 'the Hub server') || t('Something went wrong. Try again.')
   }
-  return 'Something went wrong. Try again.'
+  return t('Something went wrong. Try again.')
 }
 
 /* ---------- Settings for the AI features (synced) ---------- */
@@ -96,9 +101,13 @@ export interface AiPrefs {
   brief: boolean
   /** Sorting the inbox, one-line summaries and deadlines in Email */
   mail: boolean
+  /** The morning brief as a notification too, at `briefTime` */
+  briefPush?: boolean
+  /** 'HH:mm' */
+  briefTime?: string
 }
 
-export const DEFAULT_AI_PREFS: AiPrefs = { brief: true, mail: true }
+export const DEFAULT_AI_PREFS: AiPrefs = { brief: true, mail: true, briefPush: false, briefTime: '07:30' }
 
 export function useAiPrefs() {
   return usePref<AiPrefs>('ai', DEFAULT_AI_PREFS)

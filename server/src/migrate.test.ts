@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { FRIEND, OWNER, call, fakeBrowser, h, makeEnv, post, received, register, rows, stored, useServer } from '../test/harness'
+import { FRIEND, OWNER, call, fakeBrowser, h, makeEnv, post, received, register, rows, stored, setUpServer } from '../test/harness'
 import { sendDue } from './index'
 import { migrate, resetMigration } from './migrate'
 import { userKey } from './users'
 import { MINUTE, sha256hex } from './util'
 
-useServer()
+setUpServer()
 
 const soon = () => (Math.floor(Date.now() / MINUTE) + 10) * MINUTE
 

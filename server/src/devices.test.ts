@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { FRIEND, OWNER, STRANGER, call, h, received, register, rows, subscribe, useServer } from '../test/harness'
+import { FRIEND, OWNER, STRANGER, call, h, received, register, rows, subscribe, setUpServer } from '../test/harness'
 import worker, { sendDue } from './index'
 import { DUE_SQL, MAX_DEVICES, dueReminders, replaceReminders, tidy } from './devices'
 import { DAY, MINUTE } from './util'
 
-useServer()
+setUpServer()
 
 const minuteFromNow = (n: number) => (Math.floor(Date.now() / MINUTE) + n) * MINUTE
 

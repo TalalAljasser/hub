@@ -3,7 +3,7 @@
  * remote), an in-memory KV, and stand-ins for everything it calls (Dexie Cloud, push
  * services, Google, Whoop, Enable Banking, Claude).
  *
- * Call useServer() at the top of a test file; `h` then holds the server's env and what it did.
+ * Call setUpServer() at the top of a test file; `h` then holds the server's env and what it did.
  */
 import { createECDH, randomBytes } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -277,7 +277,7 @@ export async function rows<T = Record<string, unknown>>(sql: string, ...params: 
 }
 
 /** Sets up the server for the tests in this file. */
-export function useServer(): void {
+export function setUpServer(): void {
   let dispose: () => Promise<void> = async () => {}
 
   beforeAll(async () => {

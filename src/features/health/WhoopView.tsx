@@ -1,9 +1,11 @@
 import { Activity, Flame, HeartPulse, Link2, Moon, RefreshCw, ServerOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button, Card, IconButton, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { dayKeyOf, formatClock, relativeDay, todayKey } from '../../lib/dates'
 import { useNow, useOnline } from '../../lib/hooks'
 import { connectWhoop, disconnectWhoop, useWhoop, type WhoopSummary } from '../../lib/whoop'
+import { useProviderAvailable } from '../profile/providers'
 import { BAND_RING, BAND_TEXT, durationMinutes, formatHours, formatMinutes, formatStrain, recoveryBand } from './recovery'
 import { Ring } from './Ring'
 
@@ -21,6 +23,7 @@ export function WhoopView() {
 
 function WhoopData() {
   const { data, loading, error, available, refresh } = useWhoop()
+  const open = useProviderAvailable('whoop')
   const online = useOnline()
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -67,6 +70,14 @@ function WhoopData() {
   }
 
   const err = actionError || error
+
+  if (!open && !data.connected) {
+    return (
+      <Notice icon={<HeartPulse size={20} />} title={t('Whoop is coming soon')}>
+        {t('Connecting Whoop isn’t open to everyone yet. Everything else in Health works as normal.')}
+      </Notice>
+    )
+  }
 
   if (!data.configured) {
     return (

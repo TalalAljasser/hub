@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { OWNER, STRANGER, call, h, makeEnv, received, register, rows, subscribe, useServer, type TestDevice } from '../test/harness'
+import { OWNER, STRANGER, call, h, makeEnv, received, register, rows, subscribe, setUpServer, type TestDevice } from '../test/harness'
 import { sendBriefs } from './brief'
 import { HOUR, MINUTE } from './util'
 
-useServer()
+setUpServer()
 
 const ANSWER = { lines: ['Essay due at 5.', 'Gym at 7.'], actions: [{ label: 'Plan my day', action: 'plan_day', task: null }] }
 const at = () => (Math.floor(Date.now() / MINUTE) + 30) * MINUTE

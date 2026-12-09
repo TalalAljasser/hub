@@ -47,18 +47,6 @@ export interface ReviewDraft {
   focus: string[]
 }
 
-export const REVIEW_SCHEMA = {
-  type: 'object',
-  properties: {
-    summary: { type: 'string', description: '2 to 3 sentences on the week' },
-    wins: { type: 'array', items: { type: 'string' } },
-    patterns: { type: 'array', items: { type: 'string' } },
-    focus: { type: 'array', items: { type: 'string' }, description: 'Exactly 3 focus points for next week' },
-  },
-  required: ['summary', 'wins', 'patterns', 'focus'],
-  additionalProperties: false,
-} as const
-
 const lines = (v: unknown, max: number): string[] =>
   (Array.isArray(v) ? v : [])
     .filter((s): s is string => typeof s === 'string')

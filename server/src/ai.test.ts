@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FRIEND, OWNER, STRANGER, call, h, makeEnv, register, rows, useServer, type TestDevice } from '../test/harness'
+import { FRIEND, OWNER, STRANGER, call, h, makeEnv, register, rows, setUpServer, type TestDevice } from '../test/harness'
 import { costOf, dailyLimit, monthOf, worstCase } from './limits'
 import { FEATURES, dataBlock } from './prompts'
 import type { Env } from './util'
 
-useServer()
+setUpServer()
 
 const run = (d: TestDevice, body: Record<string, unknown>) => call<Record<string, unknown>>('POST', '/ai/run', { auth: d.auth, body: { v: 2, lang: 'en', locale: 'en-GB', ...body } })
 const triage = (d: TestDevice) => run(d, { feature: 'triage', data: { emails: 'm1: Shop <deals@shop.example> — 50% off' } })

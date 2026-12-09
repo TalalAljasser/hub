@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OWNER_ONLY_MESSAGE, cachedAccess, classifyServerError, isForgottenDevice, isOwnerOnlyError, serverErrorMessage, worthKeeping } from './serverAccessLogic'
+import { cachedAccess, classifyServerError, isForgottenDevice, serverErrorMessage, worthKeeping } from './serverAccessLogic'
 
 /** Like push.ts's ApiError: an Error with the HTTP status. */
 function apiError(status: number, message: string) {
@@ -7,8 +7,8 @@ function apiError(status: number, message: string) {
 }
 
 describe('classifyServerError', () => {
-  it('spots a refused registration (not the owner)', () => {
-    expect(classifyServerError(apiError(401, 'Sign in to sync on this device first.'))).toBe('owner-only')
+  it('reads a refused registration as a sync sign-in to renew (nobody is shut out)', () => {
+    expect(classifyServerError(apiError(401, 'Sign in to sync on this device first.'))).toBe('signed-out')
     expect(classifyServerError(apiError(403, 'Forbidden'))).toBe('unknown')
     // 401s passed on from other services say nothing about access to the server.
     expect(classifyServerError(apiError(401, 'Whoop token rejected'))).toBe('unknown')
@@ -33,9 +33,8 @@ describe('classifyServerError', () => {
 })
 
 describe('serverErrorMessage', () => {
-  it('swaps the raw refusal for the calm message', () => {
-    expect(isOwnerOnlyError(apiError(401, 'Sign in to sync on this device first.'))).toBe(true)
-    expect(serverErrorMessage(apiError(401, 'Sign in to sync on this device first.'))).toBe(OWNER_ONLY_MESSAGE)
+  it('shows the error’s own message', () => {
+    expect(serverErrorMessage(apiError(401, 'Sign in to sync on this device first.'))).toBe('Sign in to sync on this device first.')
     expect(serverErrorMessage(new Error('Whoop is busy'))).toBe('Whoop is busy')
     expect(serverErrorMessage('nope', 'Fallback')).toBe('Fallback')
   })
@@ -44,13 +43,14 @@ describe('serverErrorMessage', () => {
 describe('cachedAccess', () => {
   const now = 1_000_000_000
   it('keeps results for the same account for a while', () => {
-    expect(cachedAccess({ user: 'a', access: 'owner-only', at: now - 60_000 }, 'a', now)).toBe('owner-only')
     expect(cachedAccess({ user: 'a', access: 'ok', at: now - 11 * 3_600_000 }, 'a', now)).toBe('ok')
   })
 
   it('forgets other accounts, old results and passing states', () => {
     expect(cachedAccess({ user: 'a', access: 'ok', at: now }, 'b', now)).toBeNull()
-    expect(cachedAccess({ user: 'a', access: 'owner-only', at: now - 7 * 3_600_000 }, 'a', now)).toBeNull()
+    expect(cachedAccess({ user: 'a', access: 'ok', at: now - 13 * 3_600_000 }, 'a', now)).toBeNull()
+    // A "not open to this account" saved by an older version is no longer trusted.
+    expect(cachedAccess({ user: 'a', access: 'owner-only', at: now - 60_000 }, 'a', now)).toBeNull()
     expect(cachedAccess({ user: 'a', access: 'offline', at: now }, 'a', now)).toBeNull()
     expect(cachedAccess(null, 'a', now)).toBeNull()
     expect(worthKeeping('offline')).toBe(false)

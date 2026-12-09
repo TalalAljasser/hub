@@ -31,8 +31,9 @@ export async function aiRoute(req: Request, env: Env, device: string, which: 'ru
     coded = body.v === 2
     return which === 'run' ? await aiRun(env, body, device) : await aiDraft(env, body, device)
   } catch (e) {
-    if (!coded || !(e instanceof HttpError)) throw e
-    return json({ error: e.code ?? 'ai_failed', message: e.message }, e.status)
+    // Coded errors (allowance, pause, size…) answer with the code for the app to word; others as usual.
+    if (!coded || !(e instanceof HttpError) || !e.code) throw e
+    return json({ error: e.code, message: e.message }, e.status)
   }
 }
 

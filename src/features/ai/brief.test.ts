@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { briefFor, inMorning, parseBrief, type StoredBrief } from './brief'
+import { briefFor, inMorning, nextBriefAt, parseBrief, type StoredBrief } from './brief'
 import { allowedLinks } from './links'
 
 const allowed = allowedLinks({ faith: 'none', student: false, whoop: false })
@@ -72,5 +72,21 @@ describe('briefFor', () => {
     expect(briefFor(stored, '2026-12-10')).toBeNull()
     expect(briefFor({ ...stored, lines: [] }, '2026-12-09')).toBeNull()
     expect(briefFor(undefined, '2026-12-09')).toBeNull()
+  })
+})
+
+describe('nextBriefAt', () => {
+  it('is today at the chosen time, or tomorrow once that’s passed', () => {
+    expect(nextBriefAt(new Date(2026, 11, 9, 6, 0), '07:30', false)).toEqual(new Date(2026, 11, 9, 7, 30))
+    expect(nextBriefAt(new Date(2026, 11, 9, 7, 29), '07:30', false)).toEqual(new Date(2026, 11, 10, 7, 30))
+    expect(nextBriefAt(new Date(2026, 11, 9, 9, 0), '07:30', false)).toEqual(new Date(2026, 11, 10, 7, 30))
+  })
+
+  it('waits for tomorrow when today’s brief is already written', () => {
+    expect(nextBriefAt(new Date(2026, 11, 9, 6, 0), '07:30', true)).toEqual(new Date(2026, 11, 10, 7, 30))
+  })
+
+  it('falls back to 07:30 for a bad time', () => {
+    expect(nextBriefAt(new Date(2026, 11, 9, 6, 0), 'soon', false)).toEqual(new Date(2026, 11, 9, 7, 30))
   })
 })

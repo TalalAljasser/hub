@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { FRIEND, GMAIL_SCOPES, OWNER, STRANGER, call, claimAs, comeBack, h, makeEnv, newLink, post, register, rows, signInToken, startSignIn, subscribe, useServer } from '../test/harness'
+import { FRIEND, GMAIL_SCOPES, OWNER, STRANGER, call, claimAs, comeBack, h, makeEnv, newLink, post, register, rows, signInToken, startSignIn, subscribe, setUpServer } from '../test/harness'
 import { userKey } from './users'
 import { MINUTE } from './util'
 
-useServer()
+setUpServer()
 
 const deleteAccount = (sub: string, auth = `Bearer ${signInToken(sub)}`) => call<{ ok: boolean; sync: string }>('POST', '/account/delete', { auth })
 

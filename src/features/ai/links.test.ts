@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { allowedLinks, cleanLinks, isLinkId, linkCatalogue, openLink } from './links'
+import { allowedLinks, cleanLinks, isLinkId, linksForAi, openLink } from './links'
 
 describe('links', () => {
   it('only offers sections this person uses', () => {
@@ -33,6 +33,9 @@ describe('links', () => {
   })
 
   it('describes them for Claude', () => {
-    expect(linkCatalogue(['tasks', 'budget'])).toBe('tasks: the to-do list\nbudget: monthly budgets')
+    expect(linksForAi(['tasks', 'budget'])).toEqual([
+      { id: 'tasks', what: 'the to-do list' },
+      { id: 'budget', what: 'monthly budgets' },
+    ])
   })
 })

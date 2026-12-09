@@ -7,6 +7,7 @@ import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { FaithRemindersCard } from '../features/faith/settings'
 import { EmailCard } from '../features/mail/settings'
+import { DeleteAccountCard } from '../features/account/DeleteAccountCard'
 import { AiCard } from '../features/ai/settings'
 import { GoogleCalendarCard } from '../features/calendar/settings'
 import { SchoolHealthSettings } from '../features/health/settings'
@@ -227,14 +228,9 @@ function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: Se
               <ServerUnavailableCard />
             </Spot>
           )}
-          {/*
-            Delete account: another change adds <DeleteAccountCard /> from src/features/account/
-            here, as the last card on this page:
-              <Spot id="delete-account">
-                <DeleteAccountCard />
-              </Spot>
-            ('delete-account' is already in FOCUS_PAGE in settingsPages.ts, so ?focus=delete-account lands here.)
-          */}
+          <Spot id="delete-account">
+            <DeleteAccountCard />
+          </Spot>
         </Cards>
       )
 
