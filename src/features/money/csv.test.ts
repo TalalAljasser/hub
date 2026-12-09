@@ -144,7 +144,8 @@ describe('Revolut', () => {
     const b = readRevolut(parseCsv(REVOLUT), { includeInternal: false, categories: CATS, fallbackCurrency: 'SAR' }).rows
     expect(a.map((x) => x.id)).toEqual(b.map((x) => x.id))
     expect(new Set(a.map((x) => x.id)).size).toBe(a.length)
-    expect(a[0].id).toMatch(/^imp-[a-z0-9]+$/)
+    // Private (lib/privateId.ts), so two people importing the same coffee don't clash.
+    expect(a[0].id).toMatch(/^#imp-[a-z0-9]+$/)
     expect(importId('2026-11-03', 18, ' Starbucks ', 'sar')).toBe(importId('2026-11-03', 18, 'starbucks', 'SAR'))
     expect(importId('2026-11-03', 18, 'Starbucks', 'SAR', 1)).not.toBe(importId('2026-11-03', 18, 'Starbucks', 'SAR'))
   })

@@ -2,7 +2,7 @@ import { addDays, format } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ChevronLeft, ChevronRight, History, NotebookPen, Search } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { db } from '../../db'
+import { db, getOwn } from '../../db'
 import { Button, Card, Empty, IconButton, cx } from '../../components/ui'
 import { fromKey, relativeDay, toKey } from '../../lib/dates'
 import type { JournalEntry } from '../../types'
@@ -142,7 +142,7 @@ function EntryRow({ entry, label, active, onOpen }: { entry: JournalEntry; label
 
 function JournalDay({ date, today, onDate }: { date: string; today: string; onDate: (d: string) => void }) {
   // Tagged with its date so a stale result from the previous day is never shown.
-  const res = useLiveQuery(() => db.journal.get(journalId(date)).then((entry) => ({ date, entry: entry ?? null })), [date])
+  const res = useLiveQuery(() => getOwn(db.journal, journalId(date)).then((entry) => ({ date, entry: entry ?? null })), [date])
   const isToday = date === today
   const shift = (n: number) => onDate(toKey(addDays(fromKey(date), n)))
 

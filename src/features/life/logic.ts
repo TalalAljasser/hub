@@ -1,5 +1,6 @@
 import { addDays, addMonths, addYears, differenceInCalendarDays } from 'date-fns'
 import { fromKey, toKey } from '../../lib/dates'
+import { privateId } from '../../lib/privateId'
 import type { ChecklistItem, Cycle, Exam, Expiry, ExpiryKind, JournalEntry, Person, Subscription, Trip } from '../../types'
 
 /* ---------- Days and words ---------- */
@@ -218,7 +219,8 @@ export function comingUp(
 
 /* ---------- Journal ---------- */
 
-export const journalId = (date: string) => `j-${date}`
+/** One entry per day; private (see lib/privateId.ts), so everyone who syncs has their own. */
+export const journalId = (date: string) => privateId(`j-${date}`)
 
 /** Entries from the same day of the month in earlier months and years, newest first. */
 export function onThisDay<E extends Pick<JournalEntry, 'date'>>(entries: E[], today: string): E[] {

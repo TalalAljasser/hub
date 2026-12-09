@@ -49,6 +49,6 @@ describe('reviewWeek', () => {
     expect(reviewWeek(new Date('2026-12-14T09:00:00'))).toBe('2026-12-07')
     expect(reviewWeek(new Date('2026-12-14T13:00:00'))).toBeNull()
     expect(reviewWeek(new Date('2026-12-09T09:00:00'))).toBeNull()
-    expect(reviewId('2026-12-07')).toBe('rv-2026-12-07')
+    expect(reviewId('2026-12-07')).toBe('#rv-2026-12-07')
   })
 })

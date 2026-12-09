@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns'
 import { fromKey, toKey } from '../../lib/dates'
+import { privateId } from '../../lib/privateId'
 import type { HealthDay } from '../../types'
 
 /**
@@ -24,7 +25,8 @@ export interface PendingDay {
 export const FIELDS = ['steps', 'activeKcal', 'weightKg', 'restingHr', 'sleepHours'] as const
 export type HealthField = (typeof FIELDS)[number]
 
-export const healthDayId = (date: string) => `hd-${date}`
+/** One row per day; private (see lib/privateId.ts). */
+export const healthDayId = (date: string) => privateId(`hd-${date}`)
 
 /** The day a pending entry belongs to: its own date, or the local day it arrived. */
 export function dayOf(p: Pick<PendingDay, 'date' | 'at'>): string {

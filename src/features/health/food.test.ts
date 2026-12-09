@@ -59,7 +59,7 @@ describe('meals', () => {
 })
 
 describe('Apple Health days', () => {
-  const day = (date: string, over: Partial<HealthDay> = {}): HealthDay => ({ id: `hd-${date}`, date, source: 'apple', updatedAt: 0, ...over })
+  const day = (date: string, over: Partial<HealthDay> = {}): HealthDay => ({ id: `#hd-${date}`, date, source: 'apple', updatedAt: 0, ...over })
 
   it('files an entry under its date, or the day it arrived', () => {
     expect(dayOf({ date: '2026-12-01', at: 0 })).toBe('2026-12-01')
@@ -68,7 +68,7 @@ describe('Apple Health days', () => {
   })
 
   it('merges new numbers over saved ones, keeping the rest', () => {
-    const existing = new Map([['hd-2026-12-08', day('2026-12-08', { steps: 4000, weightKg: 70.2 })]])
+    const existing = new Map([['#hd-2026-12-08', day('2026-12-08', { steps: 4000, weightKg: 70.2 })]])
     const merged = mergeHealthDays(
       [
         { id: 'b', date: '2026-12-08', steps: 9000, at: 2 },
@@ -79,8 +79,8 @@ describe('Apple Health days', () => {
       99,
     )
     expect(merged).toEqual([
-      { id: 'hd-2026-12-08', date: '2026-12-08', steps: 9000, weightKg: 70.2, restingHr: 55, source: 'apple', updatedAt: 99 },
-      { id: 'hd-2026-12-09', date: '2026-12-09', sleepHours: 7.5, source: 'apple', updatedAt: 99 },
+      { id: '#hd-2026-12-08', date: '2026-12-08', steps: 9000, weightKg: 70.2, restingHr: 55, source: 'apple', updatedAt: 99 },
+      { id: '#hd-2026-12-09', date: '2026-12-09', sleepHours: 7.5, source: 'apple', updatedAt: 99 },
     ])
   })
 

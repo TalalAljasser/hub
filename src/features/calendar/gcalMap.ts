@@ -1,5 +1,6 @@
 import { isValid } from 'date-fns'
 import { toKey, toTime } from '../../lib/dates'
+import { privateId } from '../../lib/privateId'
 import { googleCalendarIdFromUrl, hash, type Feed } from '../../lib/feeds'
 import type { CalEvent, ColorName, Repeat } from '../../types'
 import { GOOGLE_EVENT_HEX, hexToColor } from './colors'
@@ -76,7 +77,8 @@ export function calendarIdOf(ev: Pick<CalEvent, 'feedId'>): string | null {
 }
 
 export function gcalEventId(calendarId: string, googleId: string): string {
-  return `gcal-${hash(`${calendarId}|${googleId}`)}`
+  // Private: anyone showing the same shared calendar (UK holidays…) would make the same id.
+  return privateId(`gcal-${hash(`${calendarId}|${googleId}`)}`)
 }
 
 /** Google's event → a Hub event (null if its times don't make sense). */

@@ -1,5 +1,6 @@
-import Dexie, { type EntityTable } from 'dexie'
+import Dexie, { type EntityTable, type Table } from 'dexie'
 import dexieCloud from 'dexie-cloud-addon'
+import { OLD_ID_PREFIXES, hasOldId, mergeCopies, oldId, privateId, toPrivateRows, withoutSync } from './lib/privateId'
 import type {
   Assessment,
   Countdown,
@@ -304,7 +305,7 @@ export async function exportBackup(): Promise<Backup> {
 }
 
 /** The vault's header (salt and check value) in the prefs table; see features/life/vault.ts. */
-const VAULT_HEADER_ID = 'vault'
+const VAULT_HEADER_ID = privateId('vault')
 
 /**
  * Vault items only open with the vault they were sealed in. If this device's vault isn't
@@ -321,6 +322,8 @@ export function vaultClash(current: unknown, backup: unknown): boolean {
 /**
  * Puts a backup's rows back (adding to what's here; nothing is cleared). Returns how many
  * vault items were left out because they belong to a different vault (see vaultClash).
+ * Backups from before private ids have the old ids made from names and dates: those rows come
+ * back under their private ids, in place of this device's copy of the same row.
  */
 export async function importBackup(data: unknown): Promise<{ vaultSkipped: number }> {
   const b = data as Partial<Backup>
@@ -328,15 +331,19 @@ export async function importBackup(data: unknown): Promise<{ vaultSkipped: numbe
     throw new Error('This file is not a Hub backup.')
   }
   const tables: Record<string, unknown[]> = { tasks: b.tasks, lists: b.lists ?? [], events: b.events ?? [], ideas: b.ideas ?? [], ...b.tables }
-  const isHeader = (r: unknown) => !!r && typeof r === 'object' && (r as { id?: unknown }).id === VAULT_HEADER_ID
+  const isHeader = (r: unknown) => !!r && typeof r === 'object' && privateId(String((r as { id?: unknown }).id)) === VAULT_HEADER_ID
   return db.transaction('rw', [...DATA_TABLES.map((t) => db.table(t)), db.kv], async () => {
     const backupHeader = Array.isArray(tables.prefs) ? (tables.prefs.find(isHeader) as { value?: unknown } | undefined)?.value : undefined
-    const skip = vaultClash((await db.prefs.get(VAULT_HEADER_ID))?.value, backupHeader)
+    const skip = vaultClash((await getOwn(db.prefs, VAULT_HEADER_ID))?.value, backupHeader)
     for (const t of DATA_TABLES) {
       let rows = tables[t]
       if (!Array.isArray(rows) || (skip && t === 'vault')) continue
       if (skip && t === 'prefs') rows = rows.filter((r) => !isHeader(r))
-      await db.table(t).bulkPut(stripSync(rows as object[]))
+      const put = toPrivateRows(t, stripSync(rows as object[]))
+      await db.table(t).bulkPut(put)
+      // The restored row replaces this device's copy under its old id too.
+      const old = put.map((r) => (r as { id?: unknown }).id).filter((id): id is string => typeof id === 'string' && id.startsWith('#') && hasOldId(t, oldId(id)))
+      if (old.length) await db.table(t).bulkDelete(old.map(oldId))
     }
     await db.kv.bulkPut((b.settings ?? []).filter((r) => !isPrivateKey(r.key)))
     return { vaultSkipped: skip && Array.isArray(tables.vault) ? tables.vault.length : 0 }
@@ -357,8 +364,124 @@ export async function eraseEverything(): Promise<void> {
 
 /** Drop sync bookkeeping so restored items belong to whoever is signed in now. */
 function stripSync<T extends object>(rows: T[] | undefined): T[] {
-  return (rows ?? []).map((r) => {
-    const { owner: _o, realmId: _r, $ts: _t, ...rest } = r as T & { owner?: unknown; realmId?: unknown; $ts?: unknown }
-    return rest as T
+  return (rows ?? []).map(withoutSync)
+}
+
+/* ---------- Private ids (see lib/privateId.ts) ---------- */
+
+type Keyed = { id: string }
+
+/**
+ * A row by its private id, or (until moveToPrivateIds has moved it) by its old id. Either
+ * way it comes back with its private id, so saving it saves the private row.
+ */
+export async function getOwn<T extends Keyed, TInsert>(table: Table<T, string, TInsert>, id: string): Promise<T | undefined> {
+  const mine = await table.get(privateId(id))
+  if (mine) return mine
+  const old = await table.get(oldId(id))
+  return old ? { ...old, id: privateId(id) } : undefined
+}
+
+/** getOwn for several ids at once (same order; undefined where there's no row). */
+export async function getOwnMany<T extends Keyed, TInsert>(table: Table<T, string, TInsert>, ids: string[]): Promise<(T | undefined)[]> {
+  const mine = await table.bulkGet(ids.map(privateId))
+  const old = await table.bulkGet(ids.map(oldId))
+  return ids.map((id, i) => mine[i] ?? (old[i] ? { ...old[i], id: privateId(id) } : undefined))
+}
+
+/**
+ * Saves rows under their private ids; a copy still under the old id goes, so there's only one.
+ * The row saved was read with getOwn, so it already holds the old copy when that was the only
+ * one; when both were there (an old copy synced in just now), the old one is merged in.
+ */
+export async function putOwn<T extends Keyed, TInsert>(table: Table<T, string, TInsert>, rows: T | T[]): Promise<void> {
+  const list = (Array.isArray(rows) ? rows : [rows]).map((r) => ({ ...r, id: privateId(r.id) }))
+  if (!list.length) return
+  await db.transaction('rw', table, async () => {
+    const old = list.map((r) => oldId(r.id))
+    const [olds, mine] = await Promise.all([table.bulkGet(old), table.bulkGet(list.map((r) => r.id))])
+    await table.bulkPut(list.map((r, i) => (olds[i] && mine[i] ? mergeCopies(olds[i], r) : r)) as unknown as TInsert[])
+    const gone = old.filter((_, i) => olds[i])
+    if (gone.length) await table.bulkDelete(gone)
   })
+}
+
+/** Deletes a row under its private id and its old one. */
+export async function deleteOwn<T extends Keyed, TInsert>(table: Table<T, string, TInsert>, id: string): Promise<void> {
+  await table.bulkDelete([privateId(id), oldId(id)])
+}
+
+/**
+ * Moves rows still under their old ids (names and dates, from before private ids) to private ids;
+ * where the private row is there already, the two are merged (newer wins, see mergeCopies).
+ * Copy, then delete the old row, one table at a time. Safe to run again and again, and on
+ * several devices at once: they all make the same private row from the same old one, and an
+ * old row that turns up later (from a device still on 0.9) is merged the next time this runs.
+ * Returns how many rows moved.
+ */
+export async function moveToPrivateIds(): Promise<number> {
+  let moved = 0
+  for (const [name, prefix] of Object.entries(OLD_ID_PREFIXES)) {
+    const table = db.table<Keyed & Record<string, unknown>, string>(name)
+    // Keys only, and no write transaction unless there's something to move: this runs after every sync.
+    const oldKeys = async () => (await table.where('id').startsWith(prefix).primaryKeys()).filter((k) => hasOldId(name, k))
+    if (!(await oldKeys()).length) continue
+    moved += await db.transaction('rw', table, async () => {
+      const rows = (await table.bulkGet(await oldKeys())).filter((r): r is Keyed & Record<string, unknown> => !!r)
+      if (!rows.length) return 0
+      const ids = rows.map((r) => privateId(r.id))
+      const there = await table.bulkGet(ids)
+      await table.bulkPut(rows.map((r, i) => (there[i] ? mergeCopies(r, there[i]) : withoutSync({ ...r, id: ids[i] }))))
+      await table.bulkDelete(rows.map((r) => r.id))
+      return rows.length
+    })
+  }
+  return moved
+}
+
+let moving: Promise<void> | null = null
+let moveAgain = false
+
+/** Runs moveToPrivateIds, one run at a time (a call while one is running runs once more after it). */
+function requestMove(): void {
+  if (moving) {
+    moveAgain = true
+    return
+  }
+  moving = moveToPrivateIds()
+    .then((n) => {
+      if (n) console.info(`Moved ${n} rows to private ids.`)
+    })
+    .catch((e: unknown) => console.warn('Moving to private ids:', e))
+    .finally(() => {
+      moving = null
+      if (moveAgain) {
+        moveAgain = false
+        requestMove()
+      }
+    })
+}
+
+/** Whether this device is signed in to sync (read from Dexie Cloud's own table; true if unsure). */
+async function signedIn(): Promise<boolean> {
+  try {
+    const logins = (await db.table('$logins').toArray()) as { isLoggedIn?: boolean }[]
+    return logins.some((l) => l.isLoggedIn)
+  } catch {
+    return true
+  }
+}
+
+/**
+ * Call once at start. Signed out (or no sync), this device's rows are all there is, so they
+ * move straight away (and go up under their private ids if it signs in later). Signed in,
+ * they move after each sync: first another device's moved (and maybe since changed) rows
+ * arrive and get merged with, rather than an older copy from here being sent up over them.
+ * Until then getOwn finds rows by their old ids.
+ */
+export async function startPrivateIds(): Promise<void> {
+  if (!SYNC_URL) return requestMove()
+  db.cloud.events.syncComplete.subscribe(() => requestMove())
+  await db.open()
+  if (!(await signedIn())) requestMove()
 }

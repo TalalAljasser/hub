@@ -1,10 +1,11 @@
 import { addDays, format, getDay } from 'date-fns'
 import { fromKey, toKey } from '../../lib/dates'
+import { privateId } from '../../lib/privateId'
 import type { Review } from '../../types'
 
 /**
  * The weekly review: which week (Monday to Sunday) to review, and Claude's answer as
- * what's saved in db.reviews (one per week, id 'rv-' + Monday).
+ * what's saved in db.reviews (one per week, id '#rv-' + Monday).
  */
 
 /** Monday of the week `d` falls in. */
@@ -20,7 +21,8 @@ export function weekToReview(now: Date): string {
   return day === 5 || day === 6 || day === 0 ? thisWeek : toKey(addDays(fromKey(thisWeek), -7))
 }
 
-export const reviewId = (monday: string) => `rv-${monday}`
+/** One review per week; private (see lib/privateId.ts). */
+export const reviewId = (monday: string) => privateId(`rv-${monday}`)
 
 export function weekDays(monday: string): string[] {
   return Array.from({ length: 7 }, (_, i) => toKey(addDays(fromKey(monday), i)))

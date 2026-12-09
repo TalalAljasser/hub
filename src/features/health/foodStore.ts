@@ -1,5 +1,5 @@
 import { removeWithUndo, toast } from '../../components/Toast'
-import { db, newId } from '../../db'
+import { db, deleteOwn, getOwn, newId, putOwn } from '../../db'
 import { haptic } from '../../lib/haptics'
 import { usePref } from '../../lib/prefs'
 import type { Meal } from '../../types'
@@ -13,12 +13,12 @@ export function useNutritionPrefs() {
 export async function addWater(date: string, ml: number): Promise<number> {
   const id = waterId(date)
   const total = await db.transaction('rw', db.water, async () => {
-    const cur = await db.water.get(id)
+    const cur = await getOwn(db.water, id)
     const next = Math.max(0, Math.min(20_000, (cur?.ml ?? 0) + ml))
     if (next === 0) {
-      if (cur) await db.water.delete(id)
+      if (cur) await deleteOwn(db.water, id)
     } else {
-      await db.water.put({ id, date, ml: next, updatedAt: Date.now() })
+      await putOwn(db.water, { id, date, ml: next, updatedAt: Date.now() })
     }
     return next
   })

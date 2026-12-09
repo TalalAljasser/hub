@@ -3,12 +3,12 @@ import type { PrayerLog } from '../../types'
 import { dayStatus, daysOf, markCounts, missedPrayers, nextMakeUp, onTimeStreak, qadaStatus, withMark } from './prayerLog'
 
 const all = (mark: 'ontime' | 'late' | 'missed' | 'qada') => ({ fajr: mark, dhuhr: mark, asr: mark, maghrib: mark, isha: mark })
-const log = (date: string, marks: PrayerLog['marks']): PrayerLog => ({ id: `p-${date}`, date, marks, updatedAt: 0 })
+const log = (date: string, marks: PrayerLog['marks']): PrayerLog => ({ id: `#p-${date}`, date, marks, updatedAt: 0 })
 
 describe('withMark', () => {
   it('sets and clears one prayer without touching the others', () => {
     const a = withMark(undefined, '2026-12-09', 'fajr', 'ontime', 1)
-    expect(a).toEqual({ id: 'p-2026-12-09', date: '2026-12-09', marks: { fajr: 'ontime' }, updatedAt: 1 })
+    expect(a).toEqual({ id: '#p-2026-12-09', date: '2026-12-09', marks: { fajr: 'ontime' }, updatedAt: 1 })
     const b = withMark(a, '2026-12-09', 'asr', 'late', 2)
     expect(b.marks).toEqual({ fajr: 'ontime', asr: 'late' })
     expect(withMark(b, '2026-12-09', 'fajr', null, 3).marks).toEqual({ asr: 'late' })

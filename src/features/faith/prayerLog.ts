@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns'
 import { fromKey, toKey } from '../../lib/dates'
+import { privateId } from '../../lib/privateId'
 import type { PrayerLog, PrayerMark, PrayerName } from '../../types'
 
 /** The five daily prayers, in order. */
@@ -22,7 +23,8 @@ export const MARK_LABELS: Record<PrayerMark, string> = {
   qada: 'Made up',
 }
 
-export const prayerLogId = (date: string) => `p-${date}`
+/** One log per day; private (see lib/privateId.ts). */
+export const prayerLogId = (date: string) => privateId(`p-${date}`)
 
 /** Prayers owed from before you started logging, and how many of those you've made up (synced). */
 export interface QadaPrefs {

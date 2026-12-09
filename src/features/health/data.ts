@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { db } from '../../db'
+import { db, getOwn } from '../../db'
 import { useSetting } from '../../lib/hooks'
 import { HISTORY_KEY } from '../../lib/whoop'
 import type { Habit, HabitLog, HealthDay, Meal, Workout, WorkoutTemplate } from '../../types'
@@ -43,7 +43,7 @@ export function useMealsOn(date: string): Meal[] {
 
 /** Water drunk on a day, ml (undefined while loading). */
 export function useWaterOn(date: string): number | undefined {
-  return useLiveQuery(() => db.water.get(waterId(date)).then((w) => w?.ml ?? 0), [date])
+  return useLiveQuery(() => getOwn(db.water, waterId(date)).then((w) => w?.ml ?? 0), [date])
 }
 
 /** Apple Health days from `from` (yyyy-MM-dd) on. */

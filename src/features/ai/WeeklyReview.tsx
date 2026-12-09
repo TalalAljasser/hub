@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { ChevronLeft, ChevronRight, NotebookPen, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { db } from '../../db'
+import { db, deleteOwn, getOwn, putOwn } from '../../db'
+import { oldId } from '../../lib/privateId'
 import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, IconButton, Sheet, cx } from '../../components/ui'
 import { aiJson, dataBlock } from '../../lib/ai'
@@ -81,7 +82,7 @@ export function WeeklyReviewSheet({ open, onClose }: { open: boolean; onClose: (
 
 function WeekPanel({ week, state }: { week: string; state: AiState }) {
   const id = reviewId(week)
-  const saved = useLiveQuery(() => db.reviews.get(id).then((r) => r ?? null), [id])
+  const saved = useLiveQuery(() => getOwn(db.reviews, id).then((r) => r ?? null), [id])
   const [data, setData] = useState<WeekData | null>(null)
   const [draft, setDraft] = useState<ReviewDraft | null>(null)
   const [notesEdit, setNotesEdit] = useState<string | null>(null)
@@ -118,16 +119,16 @@ function WeekPanel({ week, state }: { week: string; state: AiState }) {
 
   async function save() {
     setBusy('save')
-    const before = await db.reviews.get(id)
+    const before = await getOwn(db.reviews, id)
     const now = Date.now()
     const body = draft ? toStored(draft) : { text: before?.text ?? '', wins: before?.wins, next: before?.next }
     const row: Review = { id, week, ...body, createdAt: before?.createdAt ?? now, updatedAt: now }
     if (notes.trim()) row.notes = notes.trim()
     for (const k of ['wins', 'next'] as const) if (!row[k]) delete row[k]
     try {
-      await db.reviews.put(row)
+      await putOwn(db.reviews, row)
       haptic('success')
-      toast('Review saved.', { tone: 'success', undo: () => (before ? db.reviews.put(before).then(() => undefined) : db.reviews.delete(id)) })
+      toast('Review saved.', { tone: 'success', undo: () => (before ? putOwn(db.reviews, before) : deleteOwn(db.reviews, id)) })
       setDraft(null)
       setNotesEdit(null)
     } catch (e) {
@@ -140,7 +141,12 @@ function WeekPanel({ week, state }: { week: string; state: AiState }) {
   async function saveNotes() {
     if (notesEdit === null || !saved || draft) return
     if (notesEdit.trim() === (saved.notes ?? '')) return
-    await db.reviews.update(id, { notes: notesEdit.trim() || undefined, updatedAt: Date.now() })
+    const cur = await getOwn(db.reviews, id)
+    if (!cur) return
+    const row: Review = { ...cur, updatedAt: Date.now() }
+    if (notesEdit.trim()) row.notes = notesEdit.trim()
+    else delete row.notes
+    await putOwn(db.reviews, row)
   }
 
   const shown = draft ?? (saved && saved.text ? fromStored(saved) : null)
@@ -189,7 +195,7 @@ function WeekPanel({ week, state }: { week: string; state: AiState }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           {saved && !draft && (
-            <IconButton label="Delete this review" onClick={() => void removeWithUndo('reviews', id, 'Review deleted.')}>
+            <IconButton label="Delete this review" onClick={() => void removeWithUndo('reviews', [id, oldId(id)], 'Review deleted.')}>
               <Trash2 size={17} />
             </IconButton>
           )}

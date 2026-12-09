@@ -1,4 +1,4 @@
-import { db } from '../../db'
+import { db, getOwnMany, putOwn } from '../../db'
 import { getPref, setPref, usePref } from '../../lib/prefs'
 import { serverApi } from '../../lib/push'
 import type { HealthDay } from '../../types'
@@ -64,10 +64,10 @@ export function pullHealthDays(): Promise<number> {
       const pending = await serverApi<PendingDay[]>('/health-days')
       if (!pending.length) return 0
       const ids = [...new Set(pending.map((p) => healthDayId(dayOf(p))))]
-      const saved = await db.healthDays.bulkGet(ids)
+      const saved = await getOwnMany(db.healthDays, ids)
       const existing = new Map(saved.filter((d): d is HealthDay => !!d).map((d) => [d.id, d]))
       const rows = mergeHealthDays(pending, existing, Date.now())
-      await db.healthDays.bulkPut(rows)
+      await putOwn(db.healthDays, rows)
       await serverApi('/health-days/ack', 'POST', { ids: pending.map((p) => p.id) })
       await setPref<AppleHealthPrefs>(PREF, { lastAt: Date.now(), lastDays: rows.length })
       return rows.length

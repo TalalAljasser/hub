@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { db, newId } from '../../db'
+import { deletePref, readPref, writePref } from '../../lib/prefs'
 import type { VaultItem } from '../../types'
 import { createVault, keyOpens, open, openText, seal, sealText, unlockVault, type Sealed, type VaultHeader } from './vaultCrypto'
 
@@ -69,14 +70,14 @@ export function useVaultKey(): CryptoKey | null {
 /* ---------- Header (salt + check value, synced) ---------- */
 
 export async function getHeader(): Promise<VaultHeader | null> {
-  const v = (await db.prefs.get(VAULT_PREF))?.value as Partial<VaultHeader> | undefined
+  const v = await readPref<Partial<VaultHeader>>(VAULT_PREF)
   return v?.salt && v.check && v.iterations ? (v as VaultHeader) : null
 }
 
 export async function setUpVault(passphrase: string): Promise<void> {
   if (await getHeader()) throw new Error('There’s already a vault. Unlock it instead.')
   const { header, key: k } = await createVault(passphrase)
-  await db.prefs.put({ id: VAULT_PREF, value: header })
+  await writePref(VAULT_PREF, header)
   setKey(k)
 }
 
@@ -222,7 +223,7 @@ export async function changePassphrase(oldKey: CryptoKey, passphrase: string): P
       throw new Error('Something in the vault changed on another device while this was running. Nothing was changed: try again.')
     }
     await db.vault.bulkPut(resealed)
-    await db.prefs.put({ id: VAULT_PREF, value: header })
+    await writePref(VAULT_PREF, header)
   })
   setKey(k)
 }
@@ -237,7 +238,7 @@ export async function eraseVault(): Promise<void> {
   lockVault()
   await db.transaction('rw', db.vault, db.prefs, async () => {
     await db.vault.clear()
-    await db.prefs.delete(VAULT_PREF)
+    await deletePref(VAULT_PREF)
   })
 }
 

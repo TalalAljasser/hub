@@ -1,3 +1,4 @@
+import { privateId } from '../../lib/privateId'
 import type { Expense } from '../../types'
 import { guessCategory } from './categories'
 import { isCurrencyCode, round } from './format'
@@ -185,14 +186,15 @@ export function stableHash(str: string): string {
 }
 
 /**
- * 'imp-' + a hash of date|amount|description|currency, so importing the same
+ * '#imp-' + a hash of date|amount|description|currency, so importing the same
  * statement again finds the rows it already has. `n` tells apart identical
  * transactions on the same day (two coffees at the same price).
  */
 export function importId(date: string, amount: number, description: string, currency: string, n = 0): string {
   const base = `${date}|${amount.toFixed(3)}|${description.trim().replace(/\s+/g, ' ').toLowerCase()}|${currency.toUpperCase()}`
   const s = n > 0 ? `${base}|${n}` : base
-  return `imp-${hash(s, 0)}${hash(s, 1)}`
+  // Private (lib/privateId.ts): anyone importing the same coffee on the same day would make the same id.
+  return privateId(`imp-${hash(s, 0)}${hash(s, 1)}`)
 }
 
 type Draft = Omit<ImportRow, 'id'>

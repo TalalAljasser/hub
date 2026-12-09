@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { FileText, ImageIcon, KeyRound, Lock, LockOpen, Paperclip, Plus, ShieldAlert, StickyNote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../../db'
+import { readPref } from '../../lib/prefs'
 import { toast } from '../../components/Toast'
 import { Button, Card, Empty, Field, PageHeader, Sheet, cx } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
@@ -12,7 +13,7 @@ import { VaultFileSheet, VaultNoteSheet } from './VaultSheets'
 
 /** Life → Vault: encrypted notes and files behind a passphrase only you know. */
 export function VaultTab() {
-  const header = useLiveQuery(() => db.prefs.get(VAULT_PREF).then((r) => (r?.value as { salt?: string } | undefined)?.salt ?? null), [])
+  const header = useLiveQuery(() => readPref<{ salt?: string }>(VAULT_PREF).then((v) => v?.salt ?? null), [])
   const count = useLiveQuery(() => db.vault.count(), [])
   const key = useVaultKey()
 

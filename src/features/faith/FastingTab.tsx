@@ -11,7 +11,6 @@ import type { Fast } from '../../types'
 import {
   DEFAULT_FASTING,
   FAST_LABELS,
-  fastId,
   hijriDay,
   isRamadan,
   makeupRemaining,
@@ -248,7 +247,7 @@ function FastRow({ fast, now }: { fast: Fast; now: Date }) {
       <Chip className={KIND_STYLE[fast.kind]}>{FAST_LABELS[fast.kind]}</Chip>
       <IconButton
         label={`Remove the fast on ${label}`}
-        onClick={() => void removeWithUndo('fasts', fastId(fast.date), `Removed the fast on ${format(date, 'd MMM')}`)}
+        onClick={() => void removeWithUndo('fasts', fast.id, `Removed the fast on ${format(date, 'd MMM')}`)}
       >
         <Trash2 size={15} />
       </IconButton>
