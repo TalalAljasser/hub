@@ -9,11 +9,11 @@ import { ROUTINE_LOOK, RoutinesSquare } from './features/hub/RoutinesSheet'
 import { LifeSquare } from './features/life/tiles'
 import { MailSquare } from './features/mail/tiles'
 import { MoneySquare } from './features/money/tiles'
+import { useEnabledSections } from './features/profile/hooks'
 import { SchoolSquare } from './features/school/tiles'
 import type { SquareProps, SquareSize } from './features/types'
 import { haptic } from './lib/haptics'
 import { useSetting } from './lib/hooks'
-import { useProfile, type Profile } from './lib/profile'
 import { SECTION_BY_ROUTE, type Section } from './sections'
 
 /** A square on the hub grid: a section's, or one of the hub's own (Countdowns, Routines). */
@@ -23,22 +23,22 @@ export interface HubSquare {
   icon: LucideIcon
   tone: string
   Component: ComponentType<SquareProps>
-  /** Only offered when this is true for the person (e.g. Faith when faith features are on). */
-  when?: (p: Profile) => boolean
+  /** The section it belongs to: its square is only offered while that section is on (Faith, School). */
+  section?: Section['route']
 }
 
-function section(id: Section['route'], Component: ComponentType<SquareProps>, when?: HubSquare['when']): HubSquare {
+function section(id: Section['route'], Component: ComponentType<SquareProps>): HubSquare {
   const { title, icon, tone } = SECTION_BY_ROUTE[id]
-  return { id, title, icon, tone, Component, when }
+  return { id, title, icon, tone, Component, section: id }
 }
 
 /** Every square the hub can show, in the default order (two per row on a phone). */
 export const HUB_SQUARES: HubSquare[] = [
-  section('prayer', FaithSquare, (p) => p.faith === 'islam'),
+  section('prayer', FaithSquare),
   section('calendar', CalendarSquare),
   section('tasks', TasksSquare),
   section('mail', MailSquare),
-  section('school', SchoolSquare, (p) => p.student),
+  section('school', SchoolSquare),
   section('health', HealthSquare),
   section('money', MoneySquare),
   section('life', LifeSquare),
@@ -77,13 +77,14 @@ export function arrange(layout: HubLayout, squares: HubSquare[] = HUB_SQUARES): 
 }
 
 /**
- * Which squares this device offers (those that fit the person's profile), in its
- * order, plus the layout and a way to save it. Each device can differ.
+ * Which squares this device offers (none for a section that's turned off, see
+ * features/profile/sections.ts), in its order, plus the layout and a way to save it.
+ * Each device can differ.
  */
 export function useHubLayout(): [HubSquare[], HubLayout, (l: HubLayout) => void] {
   const [layout, setLayout] = useSetting<HubLayout>('hub-grid', DEFAULT_LAYOUT)
-  const [profile] = useProfile()
-  const offered = HUB_SQUARES.filter((s) => !s.when || s.when(profile))
+  const enabled = useEnabledSections()
+  const offered = HUB_SQUARES.filter((s) => !s.section || enabled.has(s.section))
   return [arrange(layout, offered), layout, (l) => void setLayout(l)]
 }
 

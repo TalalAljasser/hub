@@ -248,9 +248,43 @@ export interface Backup {
   tables?: Record<string, unknown[]>
 }
 
-// Secrets (lock, reminder device key, Siri link) never leave the device in a backup,
-// and things that only make sense right now (timers, caches) aren't restored.
-const PRIVATE_KEYS = new Set(['lock', 'push', 'push-once', 'capture-link', 'pay-link', 'auto-located', 'study-timer', 'workout-draft', 'whoop-cache', 'weather'])
+// Secrets (lock, reminder device key, Siri and Apple Pay links) never leave the device in
+// a backup, and things that only make sense here and now (timers, caches of what a server
+// said, hints already seen) aren't restored.
+const PRIVATE_KEYS = new Set([
+  // Secrets
+  'lock',
+  'push',
+  'push-once',
+  'capture-link',
+  'pay-link',
+  // Timers and drafts
+  'study-timer',
+  'workout-draft',
+  'rest-timer',
+  // This device's own state
+  'auto-located',
+  'plates',
+  'apple-health-hint',
+  // Caches, fetched again when needed
+  'weather',
+  'rain-forecast',
+  'whoop-cache',
+  'whoop-history',
+  'ai-brief',
+  'mail-status',
+  'mail-triage',
+  'mail-insight',
+  'gcal-status',
+  'fx-rates',
+  'mosques',
+])
+/** Per-item caches: an inbox per email account, a GitHub repo per project. */
+const PRIVATE_PREFIXES = ['mail-inbox:', 'gh:']
+
+function isPrivateKey(key: string): boolean {
+  return PRIVATE_KEYS.has(key) || PRIVATE_PREFIXES.some((p) => key.startsWith(p))
+}
 
 export async function exportBackup(): Promise<Backup> {
   const all = await Promise.all(DATA_TABLES.map((t) => db.table(t).toArray()))
@@ -264,7 +298,7 @@ export async function exportBackup(): Promise<Backup> {
     lists: tables.lists as TaskList[],
     events: tables.events as CalEvent[],
     ideas: tables.ideas as Idea[],
-    settings: kv.filter((r) => !PRIVATE_KEYS.has(r.key)),
+    settings: kv.filter((r) => !isPrivateKey(r.key)),
     tables,
   }
 }
@@ -280,7 +314,7 @@ export async function importBackup(data: unknown): Promise<void> {
       const rows = tables[t]
       if (Array.isArray(rows)) await db.table(t).bulkPut(stripSync(rows as object[]))
     }
-    await db.kv.bulkPut((b.settings ?? []).filter((r) => !PRIVATE_KEYS.has(r.key)))
+    await db.kv.bulkPut((b.settings ?? []).filter((r) => !isPrivateKey(r.key)))
   })
 }
 

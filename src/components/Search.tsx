@@ -20,6 +20,8 @@ import { useMoneyPrefs } from '../features/money/hooks'
 import { parseCommand } from '../features/hub/commands'
 import { commandRows } from '../features/hub/runCommand'
 import { openSheet } from '../features/hub/sheetStore'
+import { useEnabledSections, useFeatures } from '../features/profile/hooks'
+import type { SectionRoute } from '../features/profile/sections'
 import { AI_CONFIGURED } from '../lib/ai'
 import { haptic } from '../lib/haptics'
 import { db } from '../db'
@@ -41,34 +43,64 @@ interface Result {
 
 const MAX = 40
 
-/** Words that jump straight to a part of Hub. */
-const SHORTCUTS: { words: string; title: string; route: Route; params?: Record<string, string> }[] = [
-  { words: 'prayer times salah fajr dhuhr asr maghrib isha', title: 'Prayer times', route: 'prayer', params: { tab: 'prayer' } },
-  { words: 'qibla compass kaaba direction', title: 'Qibla', route: 'prayer', params: { tab: 'qibla' } },
+/** Things only some people have: Whoop, Apple Health, London's TfL. */
+type Needs = 'whoop' | 'appleHealth' | 'london'
+
+/** Words that jump straight to a part of Hub (tab ids as each page reads them). */
+const SHORTCUTS: { words: string; title: string; route: Route; params?: Record<string, string>; needs?: Needs }[] = [
+  { words: 'upcoming later week', title: 'Upcoming tasks', route: 'tasks', params: { tab: 'upcoming' } },
+  { words: 'board kanban doing columns', title: 'Task board', route: 'tasks', params: { tab: 'board' } },
+  { words: 'projects project github links', title: 'Projects', route: 'tasks', params: { tab: 'projects' } },
+  { words: 'goals goal targets progress', title: 'Goals', route: 'tasks', params: { tab: 'goals' } },
+  { words: 'prayer times salah fajr dhuhr asr maghrib isha log qada missed', title: 'Prayer times & log', route: 'prayer', params: { tab: 'prayer' } },
+  { words: 'quran khatma pages surah ayah reader recitation bookmarks', title: 'Quran', route: 'prayer', params: { tab: 'quran' } },
   { words: 'dhikr adhkar azkar tasbih morning evening', title: 'Adhkar & tasbih', route: 'prayer', params: { tab: 'dhikr' } },
-  { words: 'quran khatma pages', title: 'Quran', route: 'prayer', params: { tab: 'quran' } },
   { words: 'fasting ramadan suhoor iftar qada', title: 'Fasting', route: 'prayer', params: { tab: 'fasting' } },
+  { words: 'islamic calendar hijri eid ramadan sunnah dates', title: 'Islamic calendar', route: 'prayer', params: { tab: 'calendar' } },
+  { words: 'zakat nisab gold silver charity', title: 'Zakat', route: 'prayer', params: { tab: 'zakat' } },
+  { words: 'qibla compass kaaba direction', title: 'Qibla', route: 'prayer', params: { tab: 'qibla' } },
+  { words: 'mosques mosque masjid jumuah nearby', title: 'Mosques nearby', route: 'prayer', params: { tab: 'mosques' } },
   { words: 'timetable classes courses schedule', title: 'Timetable', route: 'school', params: { tab: 'timetable' } },
-  { words: 'exams midterm final', title: 'Exams', route: 'school', params: { tab: 'exams' } },
+  { words: 'exams midterm final revision', title: 'Exams', route: 'school', params: { tab: 'exams' } },
   { words: 'grades gpa marks', title: 'Grades & GPA', route: 'school', params: { tab: 'grades' } },
   { words: 'study focus timer pomodoro', title: 'Study timer', route: 'school', params: { tab: 'study' } },
-  { words: 'habits water streak', title: 'Habits', route: 'health', params: { tab: 'habits' } },
-  { words: 'workout gym sets reps split', title: 'Workouts', route: 'health', params: { tab: 'workouts' } },
-  { words: 'whoop recovery sleep strain bedtime', title: 'Whoop', route: 'health', params: { tab: 'whoop' } },
-  { words: 'spending expenses money', title: 'Spending', route: 'money', params: { tab: 'spending' } },
+  { words: 'health today coach bedtime sleep wind', title: 'Health today', route: 'health', params: { tab: 'today' } },
+  { words: 'habits streak', title: 'Habits', route: 'health', params: { tab: 'habits' } },
+  { words: 'food meals calories protein water drink', title: 'Food & water', route: 'health', params: { tab: 'food' } },
+  { words: 'workout gym sets reps split records plates rest', title: 'Workouts', route: 'health', params: { tab: 'workouts' } },
+  { words: 'body steps weight apple health', title: 'Body', route: 'health', params: { tab: 'body' }, needs: 'appleHealth' },
+  { words: 'whoop recovery sleep strain hrv', title: 'Whoop', route: 'health', params: { tab: 'whoop' }, needs: 'whoop' },
+  { words: 'spending expenses money safe', title: 'Spending', route: 'money', params: { tab: 'spending' } },
+  { words: 'report monthly summary', title: 'Monthly reports', route: 'money', params: { tab: 'spending' } },
   { words: 'budget', title: 'Budget', route: 'money', params: { tab: 'budget' } },
+  { words: 'savings save goal pot', title: 'Savings', route: 'money', params: { tab: 'savings' } },
+  { words: 'ious owe owed lent borrowed split debt', title: 'IOUs', route: 'money', params: { tab: 'ious' } },
   { words: 'subscriptions netflix spotify renewals', title: 'Subscriptions', route: 'money', params: { tab: 'subscriptions' } },
-  { words: 'import revolut bank csv statement', title: 'Import a bank statement', route: 'money', params: { tab: 'import' } },
+  { words: 'import bank csv statement apple pay revolut', title: 'Import a bank statement', route: 'money', params: { tab: 'import' } },
   { words: 'journal diary mood', title: 'Journal', route: 'life', params: { tab: 'journal' } },
-  { words: 'lists grocery shopping packing watch read', title: 'Lists', route: 'life', params: { tab: 'lists' } },
-  { words: 'people birthdays gifts friends family', title: 'People & birthdays', route: 'life', params: { tab: 'people' } },
+  { words: 'people birthdays gifts friends family keep in touch', title: 'People & birthdays', route: 'life', params: { tab: 'people' } },
+  { words: 'lists grocery shopping packing', title: 'Lists', route: 'life', params: { tab: 'lists' } },
+  { words: 'trips travel flights holiday packing', title: 'Trips', route: 'life', params: { tab: 'trips' } },
+  { words: 'getting around tfl tube bus train arrivals transit', title: 'Getting around', route: 'life', params: { tab: 'transit' }, needs: 'london' },
+  { words: 'watch read films movies tv shows books podcasts', title: 'Watch & read', route: 'life', params: { tab: 'media' } },
+  { words: 'parcels deliveries tracking packages', title: 'Parcels', route: 'life', params: { tab: 'parcels' } },
   { words: 'renewals passport id licence license insurance car service expiry', title: 'Renewals', route: 'life', params: { tab: 'renewals' } },
-  { words: 'reminders notifications morning summary', title: 'Reminder settings', route: 'settings' },
-  { words: 'siri shortcut voice capture', title: 'Siri setup', route: 'settings' },
-  { words: 'moodle outlook google calendar link ics', title: 'Calendar links', route: 'settings' },
-  { words: 'music youtube playlist', title: 'Music playlists', route: 'settings', params: { focus: 'music' } },
+  { words: 'vault secret private encrypted documents', title: 'Vault', route: 'life', params: { tab: 'vault' } },
+  { words: 'insights patterns trends', title: 'Insights', route: 'life', params: { tab: 'insights' } },
+  { words: 'profile name faith school sections whats in hub', title: 'What’s in Hub', route: 'settings', params: { focus: 'profile' } },
+  { words: 'location city place country', title: 'Location', route: 'settings', params: { focus: 'location' } },
+  { words: 'reminders notifications morning summary', title: 'Reminder settings', route: 'settings', params: { focus: 'reminders' } },
+  { words: 'siri shortcut voice capture', title: 'Siri setup', route: 'settings', params: { focus: 'connections' } },
+  { words: 'moodle outlook google calendar link ics', title: 'Calendar links', route: 'settings', params: { focus: 'connections' } },
+  { words: 'music youtube spotify apple playlist', title: 'Music playlists', route: 'settings', params: { focus: 'music' } },
   { words: 'theme colours colors dark light lock pin face id backup', title: 'Settings', route: 'settings' },
 ]
+
+/** What's on for this person: sections (Faith, School) and extras (Whoop…). */
+interface Scope {
+  sections: ReadonlySet<SectionRoute>
+  has: Record<Needs, boolean>
+}
 
 function matches(q: string, ...fields: (string | undefined)[]): boolean {
   return fields.some((f) => f && f.toLowerCase().includes(q))
@@ -97,28 +129,32 @@ function useEverything(open: boolean) {
   }, [open])
 }
 
-function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string): Result[] {
+function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string, scope: Scope): Result[] {
   const q = raw.trim().toLowerCase()
   if (!q) return []
   const out: Result[] = []
   const push = (r: Result) => out.length < MAX * 2 && out.push(r)
+  const school = scope.sections.has('school')
 
-  for (const s of SECTIONS) if (matches(q, s.title, s.label)) push({ key: `s-${s.route}`, icon: s.icon, title: s.title, sub: 'Open section', route: s.route })
-  const section = new Map(SECTIONS.map((s) => [s.route, s]))
-  for (const c of SHORTCUTS)
-    if (c.words.split(' ').some((w) => w.startsWith(q)) || c.title.toLowerCase().includes(q)) {
-      const s = section.get(c.route as Exclude<Route, 'home'>)!
+  const sections = SECTIONS.filter((s) => scope.sections.has(s.route))
+  for (const s of sections) if (matches(q, s.title, s.label)) push({ key: `s-${s.route}`, icon: s.icon, title: s.title, sub: 'Open section', route: s.route })
+  const section = new Map(sections.map((s) => [s.route, s]))
+  for (const c of SHORTCUTS) {
+    const s = section.get(c.route as SectionRoute)
+    if (!s || (c.needs && !scope.has[c.needs])) continue
+    if (c.words.split(' ').some((w) => w.startsWith(q)) || c.title.toLowerCase().includes(q))
       push({ key: `go-${c.title}`, icon: s.icon, title: c.title, sub: s.title, route: c.route, params: c.params })
-    }
+  }
+  // Steps belong to their task: search finds the tasks themselves.
   for (const t of all.tasks)
-    if (matches(q, t.title, t.notes))
+    if (!t.parentId && matches(q, t.title, t.notes))
       push({ key: `t-${t.id}`, icon: ListChecks, title: t.title, sub: [t.done ? 'Done' : 'Task', t.due && relativeDay(t.due)].filter(Boolean).join(' · '), route: 'tasks' })
   for (const e of all.events)
     if (matches(q, e.title, e.location, e.notes))
       push({ key: `e-${e.id}`, icon: CalendarDays, title: e.title, sub: [relativeDay(e.date), e.location].filter(Boolean).join(' · '), route: 'calendar', params: { d: e.date } })
-  for (const c of all.courses)
+  for (const c of school ? all.courses : [])
     if (matches(q, c.name, c.code, c.teacher, c.room)) push({ key: `c-${c.id}`, icon: GraduationCap, title: c.name, sub: c.code ?? 'Course', route: 'school' })
-  for (const x of all.exams)
+  for (const x of school ? all.exams : [])
     if (matches(q, x.title, x.room, x.notes)) push({ key: `x-${x.id}`, icon: GraduationCap, title: x.title, sub: `Exam · ${relativeDay(x.date)}`, route: 'school', params: { tab: 'exams' } })
   for (const p of all.people)
     if (matches(q, p.name, p.giftIdeas, p.notes)) push({ key: `p-${p.id}`, icon: User, title: p.name, sub: 'Person', route: 'life', params: { tab: 'people' } })
@@ -170,7 +206,10 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
   const input = useRef<HTMLInputElement>(null)
   const all = useEverything(true)
   const [money] = useMoneyPrefs()
-  const results = useMemo(() => (all ? search(all, q) : []), [all, q])
+  const sections = useEnabledSections()
+  const { whoop, appleHealth, london } = useFeatures()
+  const scope = useMemo<Scope>(() => ({ sections, has: { whoop, appleHealth, london } }), [sections, whoop, appleHealth, london])
+  const results = useMemo(() => (all ? search(all, q, scope) : []), [all, q, scope])
   const commands = useMemo(() => commandRows(parseCommand(q, { ai: AI_CONFIGURED }), { go, money }), [q, go, money])
 
   const rows: Row[] = [

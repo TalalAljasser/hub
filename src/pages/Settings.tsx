@@ -89,7 +89,7 @@ export function SettingsPage({
         {PUSH_CONFIGURED && !serverClosed && (
           <Group title="Reminders" id="reminders">
             <RemindersCard prayers={features.faith} />
-            <ReminderTimesCard />
+            <ReminderTimesCard go={go} />
             {/* Reminders: add one line per feature here (e.g. a feature's own reminder switches). */}
           </Group>
         )}

@@ -2,6 +2,12 @@ import type { ComponentType } from 'react'
 import { cx } from '../../components/ui'
 import { TileBoundary } from '../../hubTiles'
 import type { Go } from '../../lib/hooks'
+import { useGoals } from '../goals/data'
+import { GoalsGlimpse } from '../goals/GoalsGlimpse'
+import { useMoneyPrefs } from '../money/hooks'
+import { SafeToSpend } from '../money/SafeToSpend'
+import { RainNotice } from '../world/RainNotice'
+import { TransitCard } from '../world/TransitCard'
 import { MorningBriefSlot, ReviewPrompt } from './AiCards'
 import { PinnedCountdowns } from './CountdownsSheet'
 import { NowCard } from './NowCard'
@@ -24,13 +30,39 @@ export interface HubCard {
   Component: ComponentType<HubCardProps>
 }
 
-/** The hub's cards, in order. Add new ones here (e.g. a TfL card, a rain notice, safe-to-spend). */
+/** Your open goals (none: no card; Tasks → Goals is where to set one). */
+function GoalsCard({ go }: HubCardProps) {
+  const goals = useGoals()
+  if (!goals.some((g) => !g.done)) return null
+  return <GoalsGlimpse go={go} />
+}
+
+/** Safe to spend today, once there's a monthly budget to measure it against. */
+function SafeToSpendCard({ go, now }: HubCardProps) {
+  const [prefs, , loaded] = useMoneyPrefs()
+  if (!loaded || !((prefs.budgets[''] ?? 0) > 0)) return null
+  return <SafeToSpend now={now} onOpen={() => go('money')} className="card w-full p-3.5 md:p-4" />
+}
+
+/** TfL lines and stops (London only: it hides itself elsewhere). */
+function TransitHubCard({ go }: HubCardProps) {
+  return <TransitCard onOpen={() => go('life', { tab: 'transit' })} />
+}
+
+/**
+ * The hub's cards, in order. Kept calm on a phone: most hide themselves when there's
+ * nothing worth saying (no rain, no goals, no budget, not in London…).
+ */
 export const HUB_CARDS: HubCard[] = [
   { id: 'countdowns', slot: 'top', Component: PinnedCountdowns },
   { id: 'now', slot: 'top', Component: NowCard },
   { id: 'morning-brief', slot: 'top', Component: MorningBriefSlot },
-  { id: 'weekly-review', slot: 'top', Component: ReviewPrompt },
+  { id: 'rain', slot: 'top', Component: RainNotice },
   { id: 'timeline', slot: 'bottom', Component: TimelineCard },
+  { id: 'goals', slot: 'bottom', span: 'half', Component: GoalsCard },
+  { id: 'safe-to-spend', slot: 'bottom', span: 'half', Component: SafeToSpendCard },
+  { id: 'transit', slot: 'bottom', Component: TransitHubCard },
+  { id: 'weekly-review', slot: 'bottom', Component: ReviewPrompt },
 ]
 
 export function HubCards({ slot, go, now, className }: HubCardProps & { slot: HubCard['slot']; className?: string }) {

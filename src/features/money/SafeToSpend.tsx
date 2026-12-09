@@ -12,7 +12,7 @@ import { TONE_TEXT } from './tones'
  * month left, or, with no budget set, where the month is heading. Tapping it runs
  * `onOpen` (e.g. open Money). Renders nothing until it has loaded.
  */
-export function SafeToSpend({ now: given, onOpen }: { now?: Date; onOpen?: () => void }) {
+export function SafeToSpend({ now: given, onOpen, className }: { now?: Date; onOpen?: () => void; className?: string }) {
   const ticking = useNow(60_000)
   const now = given ?? ticking
   const data = useSafeToSpend(now)
@@ -50,7 +50,7 @@ export function SafeToSpend({ now: given, onOpen }: { now?: Date; onOpen?: () =>
     </>
   )
 
-  if (!onOpen) return <div className="min-w-0">{body}</div>
+  if (!onOpen) return <div className={cx('min-w-0', className)}>{body}</div>
   return (
     <button
       type="button"
@@ -58,7 +58,7 @@ export function SafeToSpend({ now: given, onOpen }: { now?: Date; onOpen?: () =>
         haptic()
         onOpen()
       }}
-      className="block min-w-0 text-left"
+      className={cx('block min-w-0 text-left', className)}
     >
       {body}
     </button>

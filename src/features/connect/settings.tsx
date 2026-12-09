@@ -5,7 +5,7 @@ import { db, newId } from '../../db'
 import { Button, Card, IconButton, Segmented, Toggle, cx } from '../../components/ui'
 import { EditHubSheet } from '../../hubTiles'
 import { createCaptureLink, removeCaptureLink, syncFeed, updateFeed, addFeed, removeFeed, type CapturePrefs } from '../../lib/connect'
-import { formatClock } from '../../lib/dates'
+import { formatClock, formatTime } from '../../lib/dates'
 import { DEFAULT_FEEDS, type Feed, type FeedPrefs } from '../../lib/feeds'
 import { useOnline, useSetting, type Go } from '../../lib/hooks'
 import { DEFAULT_REMINDER_PREFS, usePref, type ReminderPrefs } from '../../lib/prefs'
@@ -13,6 +13,7 @@ import { useProfile } from '../../lib/profile'
 import { PUSH_CONFIGURED, PUSH_URL } from '../../lib/push'
 import { useWhoop } from '../../lib/whoop'
 import { platform } from '../../platform'
+import { DEFAULT_SLEEP_PREFS, SLEEP_PREFS_ID, windDownMode, type SleepPrefs } from '../health/sleep'
 import { noteServerError, serverErrorMessage } from '../profile/serverAccess'
 import { COPY_LINK_HELP, EXAMPLE_LINK, MUSIC_SERVICES, SERVICE_NAME, cleanPlaylistUrl, detectMusicService, type MusicService } from './music'
 import { DEFAULT_MUSIC, type MusicPrefs } from './tiles'
@@ -47,7 +48,7 @@ const errText = (e: unknown) => {
 
 /* ---------- Reminder times ---------- */
 
-export function ReminderTimesCard() {
+export function ReminderTimesCard({ go }: { go: Go }) {
   const [p, setP] = usePref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS)
   return (
     <Card title="Reminder times" icon={<AlarmClock size={16} className="text-rose-500" />}>
@@ -78,27 +79,7 @@ export function ReminderTimesCard() {
             </select>
           }
         />
-        <Row
-          title="Bedtime"
-          desc={p.bedtime ? `Wind-down reminder ${p.bedtimeLead ? `${p.bedtimeLead} min before` : 'at bedtime'}.` : 'Off'}
-          control={
-            <div className="flex items-center gap-2">
-              {p.bedtime && (
-                <>
-                  <input type="time" aria-label="Bedtime" value={p.bedtime} onChange={(e) => e.target.value && void setP({ bedtime: e.target.value })} className={cx(input, 'w-28')} />
-                  <select aria-label="Remind before bedtime" value={p.bedtimeLead} onChange={(e) => void setP({ bedtimeLead: Number(e.target.value) })} className={cx(input, 'hidden w-24 sm:block')}>
-                    {[0, 15, 30, 60].map((m) => (
-                      <option key={m} value={m}>
-                        {m ? `${m} min` : 'On time'}
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-              <Toggle label="Bedtime reminder" checked={!!p.bedtime} onChange={(on) => void setP({ bedtime: on ? '23:00' : '' })} />
-            </div>
-          }
-        />
+        <BedtimeRow p={p} go={go} />
         <Row title="Exams" desc="A week, a day and an hour before." control={<Toggle label="Exam reminders" checked={p.exams} onChange={(v) => void setP({ exams: v })} />} />
         <Row title="Subscription renewals" desc="Before each one renews." control={<Toggle label="Renewal reminders" checked={p.renewals} onChange={(v) => void setP({ renewals: v })} />} />
         <Row title="Expiring documents" desc="ID, passport, licence, insurance…" control={<Toggle label="Expiry reminders" checked={p.expiries} onChange={(v) => void setP({ expiries: v })} />} />
@@ -106,6 +87,18 @@ export function ReminderTimesCard() {
       </div>
     </Card>
   )
+}
+
+/**
+ * The wind-down reminder is set in Health → Today (fixed time, smart or off; a fixed
+ * time wins, so there's never two). Here it only says which is on.
+ */
+function BedtimeRow({ p, go }: { p: ReminderPrefs; go: Go }) {
+  const [sleep] = usePref<SleepPrefs>(SLEEP_PREFS_ID, DEFAULT_SLEEP_PREFS)
+  const mode = windDownMode(p.bedtime, sleep.smart)
+  const lead = p.bedtimeLead ? `, wind-down ${p.bedtimeLead} min before` : ''
+  const desc = mode === 'fixed' ? `Bed at ${formatTime(p.bedtime)}${lead}.` : mode === 'smart' ? `Smart: fits your sleep need each night${lead}.` : 'Off'
+  return <Row title="Bedtime" desc={desc} control={<Button size="sm" onClick={() => go('health', { tab: 'today' })}>Set in Health</Button>} />
 }
 
 /* ---------- Siri ---------- */

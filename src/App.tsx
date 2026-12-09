@@ -7,9 +7,13 @@ import { SearchOverlay } from './components/Search'
 import { Toaster } from './components/Toast'
 import { usePresence } from './components/ui'
 import { HubSheets } from './features/hub/HubSheets'
-import { closeSheet } from './features/hub/sheetStore'
+import { closeSheet, openSheet } from './features/hub/sheetStore'
 import { useShortcuts } from './features/hub/useShortcuts'
 import { useTimeOfDayTheme } from './features/hub/useTimeOfDay'
+import { OnboardingGate } from './features/onboarding/OnboardingGate'
+import { useEnabledSections } from './features/profile/hooks'
+import { SectionOff } from './features/profile/SectionOff'
+import { AI_CONFIGURED } from './lib/ai'
 import { useRoute, useSetting, useTheme, type Route, type RouteState } from './lib/hooks'
 import { DEFAULT_LOCK, type LockConfig } from './lib/lock'
 import { CalendarPage } from './pages/Calendar'
@@ -33,10 +37,27 @@ export default function App() {
   const [locked, setLocked] = useState(true)
   const hiddenAt = useRef<number | null>(null)
   const [searching, setSearching] = useState(false)
+  const enabled = useEnabledSections()
+  const unlocked = lockLoaded && !(lock.enabled && locked)
 
   // Keyboard: ⌘K search and commands, n/e/…, g then a letter (see features/hub/shortcuts.ts).
   const goKey = useCallback((r: Route) => (r === 'home' ? close() : go(r)), [go, close])
-  useShortcuts({ enabled: lockLoaded && !(lock.enabled && locked), searching, setSearching, go: goKey })
+  useShortcuts({ enabled: unlocked, searching, setSearching, go: goKey })
+
+  // Home Screen shortcuts (long-press the app icon): #/?ask=1 opens Ask Hub, #/tasks?new=1 a
+  // new task. Once unlocked; the address is tidied so Back and reloads don't open it again.
+  const askParam = loc.route === 'home' && loc.params.get('ask') === '1'
+  const newTaskParam = loc.route === 'tasks' && loc.params.get('new') === '1'
+  useEffect(() => {
+    if (!unlocked) return
+    if (askParam) {
+      if (AI_CONFIGURED) openSheet({ kind: 'ask' })
+      close()
+    } else if (newTaskParam) {
+      openSheet({ kind: 'new-task' })
+      go('tasks')
+    }
+  }, [unlocked, askParam, newTaskParam, go, close])
 
   useEffect(() => {
     void requestPersistentStorage()
@@ -82,7 +103,7 @@ export default function App() {
   let section: ReactNode = null
   switch (sectionLoc.route) {
     case 'tasks':
-      section = <TasksPage />
+      section = <TasksPage params={sectionLoc.params} />
       break
     case 'calendar':
       section = <CalendarPage key={sectionLoc.params.get('d') ?? ''} initialDay={sectionLoc.params.get('d')} />
@@ -112,6 +133,10 @@ export default function App() {
       section = <SettingsPage theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} go={go} params={sectionLoc.params} />
       break
   }
+  // Faith and School can be turned off (Settings → What's in Hub): an old link or a
+  // notification lands on a note that says so, with a way to turn it back on.
+  const off = sectionLoc.route === 'prayer' || sectionLoc.route === 'school' ? sectionLoc.route : null
+  if (off && !enabled.has(off)) section = <SectionOff route={off} go={go} />
 
   const title = sectionLoc.route === 'home' ? '' : SECTION_BY_ROUTE[sectionLoc.route].title
 
@@ -132,6 +157,7 @@ export default function App() {
       )}
       <HubSheets go={go} />
       <SearchOverlay open={searching} onClose={() => setSearching(false)} go={go} />
+      <OnboardingGate theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />
       <Toaster />
     </>
   )
