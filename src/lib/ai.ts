@@ -123,11 +123,15 @@ export function aiCodeText(code: string, status = 0): string | null {
   return null
 }
 
-/** Turns what an AI request threw into an AiError with a friendly message (or leaves it, when it isn't about AI). */
+/**
+ * Turns what an AI request threw into an AiError with a friendly message (or leaves it, when
+ * it isn't about AI). The server's codes are worded here, in the app's language; a code this
+ * version doesn't know yet gets a plain "something went wrong" rather than the code itself.
+ */
 export function friendlyAiError(e: unknown): unknown {
   if (!(e instanceof ApiError)) return e
   const code = /^[a-z_]+$/.test(e.message) ? e.message : ''
-  const text = aiCodeText(code, e.status)
+  const text = aiCodeText(code, e.status) ?? (code ? t('Something went wrong. Try again.') : null)
   return text ? new AiError(text, e.status, code || String(e.status)) : e
 }
 

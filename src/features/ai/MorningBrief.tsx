@@ -215,7 +215,7 @@ export function MorningBriefCard({ go }: { go: Go }) {
   return (
     <>
       <section className="card p-4" aria-label={t('Morning brief')}>
-        <header className="-mt-1 -mr-2 mb-2 flex items-center justify-between gap-2">
+        <header className="-mt-1 -me-2 mb-2 flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
             <Sparkles size={16} className="text-violet-500" /> {t('Your morning')}
           </h2>

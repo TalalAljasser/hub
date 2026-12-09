@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns'
 import { db, newId } from '../../db'
+import { t } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import { deleteDraft, newDraft, preferredProvider, saveDraft } from '../../lib/mail'
 import { addIdea, addTask, findOrCreateList } from '../../store'
@@ -29,7 +30,7 @@ export async function createDrafts(drafts: Draft[]): Promise<{ text: string; und
         listId = list.id
         if (!before.has(list.id)) newLists.add(list.id)
       }
-      const t = await addTask({
+      const task = await addTask({
         title: d.title.trim(),
         priority: d.priority,
         ...(d.due ? { due: d.due } : {}),
@@ -37,7 +38,7 @@ export async function createDrafts(drafts: Draft[]): Promise<{ text: string; und
         ...(listId ? { listId } : {}),
         ...(d.notes.trim() ? { notes: d.notes.trim() } : {}),
       })
-      taskIds.push(t.id)
+      taskIds.push(task.id)
     } else if (d.kind === 'event') {
       const ev: CalEvent = { id: newId(), title: d.title.trim(), date: d.date, color: 'teal', createdAt: now, updatedAt: now }
       if (d.start) ev.start = d.start
@@ -61,7 +62,7 @@ export async function createDrafts(drafts: Draft[]): Promise<{ text: string; und
 
   const text = addedWords({ task: taskIds.length, event: eventIds.length, idea: ideaIds.length, email: draftIds.length })
   return {
-    text: `Added ${text}.`,
+    text: t('Added {what}.', { what: text }),
     undo: async () => {
       await db.transaction('rw', db.tasks, db.events, db.ideas, db.lists, async () => {
         await db.tasks.bulkDelete(taskIds)

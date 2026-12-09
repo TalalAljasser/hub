@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import { db } from '../../db'
 import { toast } from '../../components/Toast'
 import { Button } from '../../components/ui'
+import { formatDateFns, t } from '../../i18n'
+import { tx } from '../../i18n/react'
 import { AI_CONFIGURED, aiJson, nowForAi } from '../../lib/ai'
 import { formatTime, fromKey, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -18,7 +20,7 @@ type Store = Record<string, Insight>
 /** "today", "tomorrow", "Fri 12 Dec" */
 function dueWords(key: string): string {
   const days = differenceInCalendarDays(fromKey(key), new Date())
-  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : format(fromKey(key), days < 300 ? 'EEE d MMM' : 'EEE d MMM yyyy')
+  return days === 0 ? t('today') : days === 1 ? t('tomorrow') : formatDateFns(fromKey(key), days < 300 ? 'EEE d MMM' : 'EEE d MMM yyyy')
 }
 
 async function readInsight(key: string): Promise<Insight | undefined> {
@@ -91,7 +93,7 @@ export function EmailInsight({ item, msg }: { item: MailItem; msg: MailMessage |
   if (busy && !insight)
     return (
       <p className="mb-3 flex items-center gap-2 text-xs text-slate-400" role="status">
-        <Loader2 size={13} className="animate-spin" /> Reading it for you…
+        <Loader2 size={13} className="animate-spin" /> {t('Reading it for you…')}
       </p>
     )
   if (!insight || (!insight.summary && !d)) return null
@@ -99,15 +101,15 @@ export function EmailInsight({ item, msg }: { item: MailItem; msg: MailMessage |
   async function add() {
     if (!d) return
     const from = displayName(item.from)
-    const t = await addTask({
+    const task = await addTask({
       title: d.title,
       due: d.date,
       dueTime: d.time || undefined,
       priority: 0,
-      notes: `From an email from ${from}: “${item.subject || '(no subject)'}”`,
+      notes: t('From an email from {name}: “{subject}”', { name: from, subject: item.subject || t('(no subject)') }),
     })
     haptic('success')
-    toast('Added to Tasks.', { tone: 'success', undo: () => db.tasks.delete(t.id) })
+    toast(t('Added to Tasks.'), { tone: 'success', undo: () => db.tasks.delete(task.id) })
   }
 
   return (
@@ -122,16 +124,17 @@ export function EmailInsight({ item, msg }: { item: MailItem; msg: MailMessage |
         <div className="flex flex-wrap items-center gap-2">
           <CalendarClock size={15} className="shrink-0 text-violet-500" />
           <span className="min-w-0 flex-1">
-            Found a deadline: <span className="font-medium">{d.title}</span>, {dueWords(d.date)}
-            {d.time && ` at ${formatTime(d.time)}`}.
+            {d.time
+              ? tx('Found a deadline: {title}, {when} at {time}.', { title: <span className="font-medium">{d.title}</span> }, { when: dueWords(d.date), time: formatTime(d.time) })
+              : tx('Found a deadline: {title}, {when}.', { title: <span className="font-medium">{d.title}</span> }, { when: dueWords(d.date) })}
           </span>
           {added ? (
             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
-              <Check size={14} /> In your tasks
+              <Check size={14} /> {t('In your tasks')}
             </span>
           ) : (
             <Button size="sm" variant="primary" onClick={() => void add()}>
-              <ListPlus size={14} /> Add a task
+              <ListPlus size={14} /> {t('Add a task')}
             </Button>
           )}
         </div>

@@ -1,4 +1,5 @@
-import { addDays, format, getDay } from 'date-fns'
+import { addDays, getDay } from 'date-fns'
+import { formatDateFns } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import { privateId } from '../../lib/privateId'
 import type { Review } from '../../types'
@@ -33,7 +34,7 @@ export function weekLabel(monday: string): string {
   const start = fromKey(monday)
   const end = addDays(start, 6)
   const sameMonth = start.getMonth() === end.getMonth()
-  return `${format(start, sameMonth ? 'd' : 'd MMM')} – ${format(end, 'd MMM yyyy')}`
+  return `${formatDateFns(start, sameMonth ? 'd' : 'd MMM')} – ${formatDateFns(end, 'd MMM yyyy')}`
 }
 
 export function shiftWeek(monday: string, weeks: number): string {

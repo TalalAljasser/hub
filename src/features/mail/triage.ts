@@ -1,4 +1,5 @@
 import { differenceInCalendarDays } from 'date-fns'
+import { msg } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { MailItem } from '../../lib/mail'
 
@@ -12,10 +13,11 @@ import type { MailItem } from '../../lib/mail'
 export type Triage = 'reply' | 'fyi' | 'promo'
 export const TRIAGES: Triage[] = ['reply', 'fyi', 'promo']
 
+/** English, marked with msg(): show with t(). */
 export const TRIAGE_LABEL: Record<Triage, string> = {
-  reply: 'Needs reply',
-  fyi: 'FYI',
-  promo: 'Newsletters & promos',
+  reply: msg('Needs reply'),
+  fyi: msg('FYI'),
+  promo: msg('Newsletters & promos'),
 }
 
 export interface TriageEntry {

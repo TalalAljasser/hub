@@ -1,9 +1,11 @@
 import { Sparkles, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Card, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { AI_CONFIGURED, aiText, nowForAi } from '../../lib/ai'
 import { useOnline } from '../../lib/hooks'
 import { haptic } from '../../lib/haptics'
+import { aiErrorText } from '../ai/status'
 import type { CoachLevel } from './coach'
 import { useTemplates, useWorkouts } from './data'
 import { formatHours } from './recovery'
@@ -52,38 +54,38 @@ export function CoachCard({ state }: { state: CoachState }) {
       })
       setAnswer(text.trim())
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t ask Claude.')
+      setError(aiErrorText(e))
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Card title="Coach" icon={<Zap size={16} className="text-amber-500" />}>
+    <Card title={t('Coach')} icon={<Zap size={16} className="text-amber-500" />}>
       <span className={cx('inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold', TONE[advice.level])}>{advice.headline}</span>
       <p className="mt-2 font-medium">{advice.points[0]}</p>
       <ul className="mt-1.5 space-y-1 text-sm text-slate-600 dark:text-slate-300">
         {advice.points.slice(1).map((p) => (
           <li key={p}>{p}</li>
         ))}
-        {advice.bedEarlier > 0 && <li>Go to bed about {formatHours(advice.bedEarlier / 60)} earlier tonight.</li>}
+        {advice.bedEarlier > 0 && <li>{t('Go to bed about {time} earlier tonight.', { time: formatHours(advice.bedEarlier / 60) })}</li>}
       </ul>
       {answer ? (
         <div className="mt-3 rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
           <p className="mb-1 flex items-center gap-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <Sparkles size={12} /> Claude’s take
+            <Sparkles size={12} /> {t('Claude’s take')}
           </p>
           <p className="whitespace-pre-line text-slate-700 dark:text-slate-200">{answer}</p>
         </div>
       ) : (
         AI_CONFIGURED && (
           <Button size="sm" className="mt-3" onClick={() => void ask()} disabled={busy || !online}>
-            <Sparkles size={14} /> {busy ? 'Asking Claude…' : online ? 'Ask Claude' : 'Ask Claude (offline)'}
+            <Sparkles size={14} /> {busy ? t('Asking Claude…') : online ? t('Ask Claude') : t('Ask Claude (offline)')}
           </Button>
         )
       )}
       {error && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
-      <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">General guidance from your numbers, not medical advice.</p>
+      <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">{t('General guidance from your numbers, not medical advice.')}</p>
     </Card>
   )
 }
