@@ -5,7 +5,8 @@ shell with [Capacitor](https://capacitorjs.com) later, so it can go in the App S
 Google Play and use things the web can't: widgets, Live Activities, HealthKit, local
 notifications, real haptics and Face ID.
 
-Nothing here is built yet, and no Capacitor packages are installed. The app is already
+Nothing here is built yet, and no Capacitor packages are installed. The web app is
+finished first, so wrapping it is mostly the checklist in section 4. It's already
 shaped for it:
 
 - **One device layer.** Everything that touches the device goes through `src/platform/`
@@ -17,9 +18,9 @@ shaped for it:
   widget taps work from a local file with no server routing.
 - **Offline first.** Data lives in IndexedDB (Dexie) on the device and syncs through
   Dexie Cloud, which works the same inside a native WebView.
-- **Server features fail calmly.** Anything that needs the Hub server checks
-  `useServerAccess()` (`src/features/profile/serverAccess.ts`) and shows one plain
-  message when it isn't available, which also matters for App Review.
+- **Server features fail calmly.** Anything that needs the Hub server shows one plain
+  message when it isn't available (offline, allowance used up, a connection not open to
+  the public yet), which also matters for App Review.
 
 ## 1. Wrapping the app
 
@@ -139,62 +140,78 @@ that check in the native `haptic` too.
   local notifications and leave the server.
 - **CORS.** The Worker's allowed origins need `capacitor://localhost` and
   `https://localhost`.
-- **Accounts.** The Worker keeps each user's things apart, and serves its owner and the
-  people on its allow list (`ALLOWED_SUBS_SHA256`, see `docs/OPERATIONS.md`). An App Store
-  app has to work for everyone, including the reviewer: open the server to every signed-in
-  user (with fair limits), or make sure the app is complete without it (it is: those
-  features say plainly that they aren't available on this account).
+- **Accounts.** The server serves everyone who signs in, each under their own keys,
+  with a daily AI allowance and a monthly spending cap (`docs/OPERATIONS.md`). Connections
+  that still need a provider's approval show "Coming soon" to the public.
 
-## 4. What the stores need
+## 4. iPhone release checklist
 
-**Apple (App Store)**
+Only the iPhone app ships; Android can follow the same steps later. Tick these in order.
 
-- Apple Developer Program membership (yearly fee), an App ID, and the capabilities you use:
-  Push Notifications, App Groups (widgets), HealthKit, Associated Domains, Siri.
-- `Info.plist` reasons for each permission: `NSFaceIDUsageDescription`,
-  `NSLocationWhenInUseUsageDescription`, `NSHealthShareUsageDescription`,
-  `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` (dictation).
-- A privacy manifest (`PrivacyInfo.xcprivacy`) listing required-reason APIs (Capacitor
-  ships one for its own code; add any your plugins need).
-- App Privacy ("nutrition") labels. Honest answers for Hub: email address (sync sign-in,
-  linked to you, not for tracking); user content (tasks, notes, journal; app
-  functionality); health and fitness (if HealthKit is on); coarse location (weather and
-  prayer times, not linked to you); no tracking, no advertising data.
-- A public privacy policy URL: `public/privacy.html` is written for any user, and
-  `src/config.ts` links it (and the terms of use) from first-run setup and Settings → About.
-  Set `VITE_APP_URL` so a native build links to the live pages.
-- In-app account deletion (guideline 5.1.1(v)), because sync creates an account: add
-  "Delete my account" next to Sign out that erases the data and deletes the Dexie Cloud
-  user.
-- Review notes: a demo sync account (with a code the reviewer can get, or a demo mode),
-  what needs the server, and the native features (widgets, notifications, HealthKit,
-  Face ID), so it isn't judged a thin website wrapper (guideline 4.2).
-- Sign in with Apple is not required while sync uses email codes (no third-party social
-  sign-in).
+**Before you start (only you can do these)**
+- [ ] The store name. "Hub" is almost certainly taken, so pick a name and set `VITE_APP_NAME`.
+- [ ] The operator name and the support email, set as `VITE_OPERATOR_NAME` and `VITE_SUPPORT_EMAIL`. These show in the privacy policy, terms and support pages.
+- [ ] Apple Developer Program membership ($99 a year), and an App ID such as `com.<you>.<app>`.
+- [ ] Paid plans before real users arrive:
+  - Dexie Cloud, once more than 3 people sync.
+  - Cloudflare Workers Paid ($5 a month), for D1 and cron headroom.
+  - Open-Meteo's commercial plan, because its free tier is for non-commercial use (`docs/THIRD-PARTY.md`).
 
-**Google (Play Store)**
+**Wrap the app**
+- [ ] Add Capacitor (section 1). Use `appId` from your App ID and `appName` from `VITE_APP_NAME`.
+- [ ] Write `src/platform/native.ts` and select it in `src/platform/index.ts`. Skip the service worker in native builds.
+- [ ] Generate the icons and splash screens: `node scripts/store-assets.mjs`, then `npx @capacitor/assets generate --ios`. That makes them from `assets/icon-only.png` (1024 px, no transparency) and `assets/splash.png` / `splash-dark.png`.
+- [ ] Allow the native origin, then check sign-in, sync, offline use, safe areas, and English and Arabic (right to left):
+  - Dexie Cloud: `npx dexie-cloud whitelist capacitor://localhost`
+  - the Worker's CORS list
+- [ ] Sign-in returns: a Universal Link plus `appUrlOpen` (section 3). The Worker's `returnTo` check must accept it.
+- [ ] Push: an APNs sender in the Worker, with native tokens registered. Reminders worked out on the device can move to local notifications.
+- [ ] Native features, each behind `platform.name !== 'web'`:
+  - haptics, share and links
+  - local notifications
+  - Face ID
+  - geolocation
+  - HealthKit, replacing the Shortcut
+  - the badge
 
-- A Play Console developer account (one-off fee), the Data safety form (same answers as
-  above), a target API level that meets Play's current minimum, and an App Links
-  `assetlinks.json` for sign-in returns.
+  Widgets, Live Activities and Siri App Intents come after these. They also help with guideline 4.2, minimum functionality.
 
-## 5. Checklist
+**Xcode project**
+- [ ] Capabilities: Push Notifications, Associated Domains, plus HealthKit and App Groups if you use them.
+- [ ] `Info.plist` usage texts, in English and in Arabic (`ar.lproj/InfoPlist.strings`):
+  - `NSFaceIDUsageDescription`
+  - `NSLocationWhenInUseUsageDescription`
+  - `NSHealthShareUsageDescription` (with HealthKit)
+  - `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` (dictation)
+  - `NSCameraUsageDescription` and `NSPhotoLibraryUsageDescription` (Snap and meal photos)
+- [ ] `CFBundleLocalizations` lists `en` and `ar`, so the App Store shows Arabic as a supported language.
+- [ ] A privacy manifest (`PrivacyInfo.xcprivacy`). Capacitor ships one for its own code; add the required-reason APIs your plugins use.
 
-1. Open the Hub server to everyone who signs in, with fair limits (or confirm the app is
-   complete without it), and add native origins to its CORS list.
-2. Add Capacitor (section 1), build, `npx cap sync`, and run on a simulator and a real
-   phone. Check sign-in, sync, offline use and the safe areas.
-3. Write `src/platform/native.ts` and select it in `src/platform/index.ts`. Skip the
-   service worker in native builds.
-4. Swap features one at a time, each behind `platform.name !== 'web'`:
-   haptics, share, external links → local notifications → Face ID → geolocation →
-   HealthKit (replacing the Shortcut) → badge.
-5. Push: APNs and FCM senders in the Worker; register native tokens.
-6. Sign-in returns: Universal Links / App Links and `appUrlOpen`.
-7. Widgets (WidgetKit + Android App Widget) from a JSON snapshot the app writes; then
-   Live Activities for the focus timer and the Now card.
-8. Siri App Intents.
-9. Account deletion in Settings → Sync.
-10. Icons and splash screens (`npx @capacitor/assets generate` from a 1024 px icon),
-    permission texts, privacy manifest, privacy labels, Data safety.
-11. TestFlight and an internal Play track with friends; then submit with review notes.
+**App Store Connect**
+- [ ] The listing, in English and Arabic: name, subtitle, description, keywords and screenshots. Screenshots are 6.9" and 6.5" iPhone, light and dark, with one Arabic set.
+- [ ] Age rating: 13+ matches the terms. Nothing objectionable, so it will rate 4+, and the terms still require 13.
+- [ ] Privacy policy URL `<your site>/privacy.html`, support URL `<your site>/support.html`, and terms at `/terms.html`. All three are built from `legal/`.
+- [ ] App Privacy labels, answered honestly:
+  - email address, for sign-in: linked to you, not tracking
+  - user content: app functionality
+  - health and fitness, if HealthKit is on
+  - coarse location: weather and prayer times, not linked
+  - photos only when you use Snap: not stored on the server
+  - crash data, if crash reports are on: opt-in
+  - no tracking and no advertising
+- [ ] Account deletion is in Settings → Sync & account → Delete account (guideline 5.1.1(v)).
+- [ ] Review notes:
+  - a demo account the reviewer can sign in to (an email whose one-time codes you can read, or a demo mode)
+  - what uses the server: AI, with a daily allowance
+  - which connections say "Coming soon", and why: waiting on Google, Microsoft or Whoop approval
+  - the native features
+- [ ] Sign in with Apple is not required while sign-in uses email codes and no social sign-in.
+- [ ] Encryption export: the app uses only standard HTTPS, so set `ITSAppUsesNonExemptEncryption` to `false`.
+- [ ] TestFlight with friends first, then submit.
+
+**Provider approvals (connections stay "Coming soon" until each is done)**
+- [ ] Google Calendar: OAuth verification (sensitive scope).
+- [ ] Gmail: OAuth verification (restricted scope) plus a yearly CASA security assessment.
+- [ ] Microsoft (Outlook): publisher verification.
+- [ ] Whoop: app review for production access.
+- [ ] Bank: a contract with the bank-data provider (Enable Banking) for production.
