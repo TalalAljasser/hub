@@ -6,8 +6,8 @@
  * EB_PRIVATE_KEY (its .pem), with redirect URL https://<this worker>/bank/callback.
  */
 import { b64uEncode } from './webpush'
-import { parkSignIn, rootEnv, stateUser, type Claimed } from './users'
-import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
+import { parkSignIn, rootEnv, signInReturn, stateUser, type Claimed } from './users'
+import { HttpError, MINUTE, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
 
 const API = 'https://api.enablebanking.com'
 const DAY = 24 * 60 * MINUTE
@@ -180,15 +180,7 @@ export async function bankStart(env: Env, origin: string, body: Record<string, u
   if (!bankConfigured(env)) notConfigured()
   const country = typeof body.country === 'string' && /^[A-Z]{2}$/.test(body.country) ? body.country : 'GB'
   const bankName = typeof body.bank === 'string' && body.bank.trim() ? body.bank.trim().slice(0, 80) : 'Revolut'
-  let returnTo = env.APP_URL
-  if (typeof body.returnTo === 'string') {
-    try {
-      const u = new URL(body.returnTo)
-      if (allowedOrigins(env).includes(u.origin)) returnTo = u.origin + u.pathname
-    } catch {
-      /* keep the default */
-    }
-  }
+  const returnTo = signInReturn(env, body.returnTo)
   const aspsp = await findBank(env, country, bankName)
   const maxSeconds = aspsp.maximum_consent_validity ?? 90 * 86400
   const ms = Math.min(maxSeconds * 1000, MAX_CONSENT_DAYS * DAY) - 10 * MINUTE

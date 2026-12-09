@@ -4,8 +4,8 @@
  * Needs a Whoop developer app: secrets WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET, with
  * redirect URL https://<this worker>/whoop/callback.
  */
-import { parkSignIn, rootEnv, stateUser, type Claimed } from './users'
-import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, type Env } from './util'
+import { parkSignIn, rootEnv, signInReturn, stateUser, type Claimed } from './users'
+import { HttpError, MINUTE, getJson, json, putJson, randomToken, type Env } from './util'
 
 const AUTH_URL = 'https://api.prod.whoop.com/oauth/oauth2/auth'
 const TOKEN_URL = 'https://api.prod.whoop.com/oauth/oauth2/token'
@@ -64,15 +64,7 @@ function notConfigured(): never {
 /** Starts connecting: returns Whoop's sign-in page for the app to open. */
 export async function whoopStart(env: Env, origin: string, body: Record<string, unknown>): Promise<Response> {
   if (!whoopConfigured(env)) notConfigured()
-  let returnTo = env.APP_URL
-  if (typeof body.returnTo === 'string') {
-    try {
-      const u = new URL(body.returnTo)
-      if (allowedOrigins(env).includes(u.origin)) returnTo = u.origin + u.pathname
-    } catch {
-      /* keep the default */
-    }
-  }
+  const returnTo = signInReturn(env, body.returnTo)
   const state = randomToken(16)
   // Kept with the state: Whoop sends you back without a device sign-in, so this says whose Whoop it is.
   await putJson(rootEnv(env), `whoop-state:${state}`, { returnTo, ...stateUser(env) }, { expirationTtl: 900 })

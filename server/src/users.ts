@@ -9,7 +9,7 @@
  * env.HUB as before: forUser hands them an env whose HUB is the caller's part of the store,
  * and the few keys everyone shares go through rootEnv / rootKv.
  */
-import { getJson, putJson, randomToken, sha256hex, type Env, type KVNamespace } from './util'
+import { allowedOrigins, getJson, putJson, randomToken, sha256hex, type Env, type KVNamespace } from './util'
 import { b64uDecode } from './webpush'
 
 const HEX64 = /^[0-9a-f]{64}$/
@@ -121,6 +121,26 @@ export async function linkUser(env: Env, kind: LinkKind, token: string): Promise
 /** Saved with an OAuth state (which stays in the shared part of the store): the user who started the sign-in. */
 export function stateUser(env: Env): { uid?: string } {
   return env.user ? { uid: env.user.id } : {}
+}
+
+/**
+ * Where a sign-in sends the browser back (`asked` is what the app sent): the app itself
+ * (APP_URL), or for the owner, a copy running on their own computer (an allowed localhost
+ * origin). Anything else gets APP_URL, so a sign-in can't be aimed at some other page on an
+ * allowed site, where no app would claim (or drop) it.
+ */
+export function signInReturn(env: Env, asked: unknown): string {
+  if (typeof asked !== 'string') return env.APP_URL
+  try {
+    const u = new URL(asked)
+    const app = new URL(env.APP_URL)
+    if (u.origin === app.origin && u.pathname === app.pathname) return u.origin + u.pathname
+    const local = u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')
+    if (local && isOwner(env) && allowedOrigins(env).includes(u.origin)) return u.origin + u.pathname
+  } catch {
+    /* not an address */
+  }
+  return env.APP_URL
 }
 
 /*

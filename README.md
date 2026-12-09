@@ -77,7 +77,8 @@ rings on the phone. Prayer reminders are worked out on, and sent to, each device
   one-time code for 5 minutes under a fresh claim code and sends the browser back to the app, which claims it with
   its device sign-in (`POST /oauth/claim`); the server swaps the code for tokens only when that device's user
   started the sign-in. So a sign-in link passed to someone else can't put their account in your Hub (or yours in
-  theirs). A Hub that comes back without a device sign-in drops the claim (`POST /oauth/drop`).
+  theirs). A Hub that comes back without a device sign-in drops the claim (`POST /oauth/drop`). The browser is
+  only ever sent back to the app itself (`APP_URL`), or for you, to an allowed `localhost` origin while developing.
 - Server setup (once): `cd server && npm install`, `npx wrangler login`, create the KV namespace
   (`npx wrangler kv namespace create HUB`, put its id in `wrangler.toml`), then set the secrets
   `VAPID_PRIVATE_JWK` (from `npm run vapid`, kept in the git-ignored `.vapid.json`) and

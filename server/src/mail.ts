@@ -7,8 +7,8 @@
  * Outlook needs an app registration (Microsoft Entra): MS_CLIENT_ID, MS_CLIENT_SECRET and
  * MS_TENANT_ID, redirect URL https://<this worker>/mail/microsoft/callback.
  */
-import { parkSignIn, rootEnv, stateUser, type Claimed } from './users'
-import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
+import { parkSignIn, rootEnv, signInReturn, stateUser, type Claimed } from './users'
+import { HttpError, MINUTE, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
 
 export type Provider = 'google' | 'microsoft'
 export const PROVIDERS: Provider[] = ['google', 'microsoft']
@@ -146,15 +146,7 @@ export async function mailStatus(env: Env): Promise<Response> {
  */
 export async function mailStart(env: Env, origin: string, p: Provider, body: Record<string, unknown>, purpose: GooglePurpose = 'mail'): Promise<Response> {
   if (!mailConfigured(env, p)) throw new HttpError(503, `${NAMES[p]} isn’t set up on the Hub server yet.`)
-  let returnTo = env.APP_URL
-  if (typeof body.returnTo === 'string') {
-    try {
-      const u = new URL(body.returnTo)
-      if (allowedOrigins(env).includes(u.origin)) returnTo = u.origin + u.pathname
-    } catch {
-      /* keep the default */
-    }
-  }
+  const returnTo = signInReturn(env, body.returnTo)
   const state = randomToken(16)
   const calendar = p === 'google' && purpose === 'calendar'
   // Kept with the state: the provider sends you back without a device sign-in, so this says whose account it is.

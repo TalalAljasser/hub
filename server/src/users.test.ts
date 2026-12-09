@@ -178,8 +178,8 @@ function post(url: string, body: unknown): Promise<Response> {
   return worker.fetch(new Request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), env)
 }
 
-async function startSignIn(d: TestDevice, path: string): Promise<string> {
-  const res = await call<{ url: string }>('POST', path, { auth: d.auth, body: { returnTo: APP } })
+async function startSignIn(d: TestDevice, path: string, returnTo: unknown = APP): Promise<string> {
+  const res = await call<{ url: string }>('POST', path, { auth: d.auth, body: { returnTo } })
   return new URL(res.data.url).searchParams.get('state')!
 }
 
@@ -585,6 +585,29 @@ describe('signing in with another service', () => {
     expect(stored(f.key)).not.toBeNull()
     expect(keysLike('u:')).toEqual([])
     expect(keysLike('claim:')).toEqual([])
+  })
+
+  it.each(FLOWS)('sends the browser back from $name to the app only (or the owner’s own computer)', async (f) => {
+    env = makeEnv({ ALLOWED_ORIGINS: `${ORIGIN},https://app.example,http://localhost:5173` })
+    const mine = await register(OWNER)
+    const theirs = await register(FRIEND)
+    googleScopes = f.scopes ?? GMAIL_SCOPES
+    const returnOf = async (d: TestDevice, asked: unknown) => {
+      const state = await startSignIn(d, f.start, asked)
+      return stored([...kv.keys()].find((k) => k.endsWith(`-state:${state}`))!).returnTo
+    }
+    for (const d of [mine, theirs]) {
+      expect(await returnOf(d, 'https://app.example/?from=home#/health')).toBe(APP)
+      // Another page on an allowed site, the server itself, a site that isn't allowed, or not an address: the app.
+      for (const elsewhere of ['https://app.example/other-page/', `${ORIGIN}/`, 'https://elsewhere.example/', 'http://localhost:5174/', 'javascript:alert(1)', 42, undefined]) {
+        expect(await returnOf(d, elsewhere)).toBe(APP)
+      }
+    }
+    // Only the owner, working on Hub on their own computer, is sent back to localhost.
+    expect(await returnOf(mine, 'http://localhost:5173/')).toBe('http://localhost:5173/')
+    expect(await returnOf(theirs, 'http://localhost:5173/')).toBe(APP)
+    const { location } = await comeBack(f.back(await startSignIn(theirs, f.start, 'https://app.example/other-page/')))
+    expect(location.startsWith(`${APP}#/`)).toBe(true)
   })
 
   it('forgets a sign-in nobody claims within minutes', async () => {
