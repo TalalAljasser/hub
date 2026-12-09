@@ -1,14 +1,29 @@
 import { ChevronLeft, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
-import { IconButton, cx } from './ui'
+import { IconButton, cx, useModal } from './ui'
 
 /**
  * A section opened from the hub: full screen on a phone, a large floating
  * panel on a laptop. Escape, the backdrop, "Hub" or × close it. While `closing`
  * it animates away and ignores input (App keeps it mounted for that moment).
+ * `back` swaps "Hub" for a step back inside the section (Settings → Notifications).
  */
-export function Panel({ title, onClose, closing, children }: { title: string; onClose: () => void; closing?: boolean; children: ReactNode }) {
+export function Panel({
+  title,
+  onClose,
+  closing,
+  back,
+  children,
+}: {
+  title: string
+  onClose: () => void
+  closing?: boolean
+  back?: { label: string; onClick: () => void }
+  children: ReactNode
+}) {
+  const box = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  useModal(box, !closing)
 
   useEffect(() => {
     if (closing) return
@@ -27,14 +42,19 @@ export function Panel({ title, onClose, closing, children }: { title: string; on
     }
   }, [onClose, closing])
 
-  // Start each section at the top.
+  // Start each section (and each page inside one) at the top. Focus left on a button
+  // that has gone with the old page comes back to the panel, so the keyboard isn't lost.
   useEffect(() => {
     scroller.current?.scrollTo(0, 0)
+    const el = box.current
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true })
   }, [title])
 
   return (
     <div
-      className={cx('fixed inset-0 z-40 flex md:items-center md:justify-center md:p-6 lg:p-10', closing && 'pointer-events-none')}
+      ref={box}
+      tabIndex={-1}
+      className={cx('fixed inset-0 z-40 flex outline-none md:items-center md:justify-center md:p-6 lg:p-10', closing && 'pointer-events-none')}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -49,15 +69,18 @@ export function Panel({ title, onClose, closing, children }: { title: string; on
         )}
       >
         <header className="pt-safe shrink-0 border-b border-slate-200/70 bg-slate-50/90 backdrop-blur dark:border-slate-800/70 dark:bg-slate-950/90">
-          <div className="relative flex h-12 items-center justify-between px-2 md:h-14 md:px-4">
+          <div className="relative flex h-12 items-center justify-between gap-2 px-2 md:h-14 md:px-4">
             <button
               type="button"
-              onClick={onClose}
-              className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[17px] text-accent-600 transition active:opacity-60 md:hidden dark:text-accent-400"
+              onClick={back ? back.onClick : onClose}
+              className={cx(
+                'tap-target relative z-10 flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[17px] text-accent-600 transition active:opacity-60 dark:text-accent-400',
+                !back && 'md:hidden',
+              )}
             >
-              <ChevronLeft size={24} strokeWidth={2.25} /> Hub
+              <ChevronLeft size={24} strokeWidth={2.25} className="rtl:-scale-x-100" /> {back ? back.label : 'Hub'}
             </button>
-            <h1 className="pointer-events-none absolute inset-x-0 text-center text-[17px] font-semibold md:static md:text-left md:text-xl md:font-bold md:tracking-tight">
+            <h1 className="pointer-events-none absolute inset-x-0 text-center text-[17px] font-semibold md:static md:flex-1 md:text-start md:text-xl md:font-bold md:tracking-tight">
               {title}
             </h1>
             <span className="hidden md:block">

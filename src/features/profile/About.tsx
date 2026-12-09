@@ -4,28 +4,99 @@ import { Card, Sheet } from '../../components/ui'
 import { SYNC_URL } from '../../db'
 import { PUSH_URL } from '../../lib/push'
 import { platform } from '../../platform'
+import { WhatsNewSheet } from '../help/WhatsNew'
 
-/** Settings → About Hub: version, what's kept where, privacy in plain words, credits. */
+/**
+ * Where feedback goes (VITE_SUPPORT_EMAIL at build time). Empty hides the feedback rows.
+ * TODO: use SUPPORT_EMAIL from src/config.ts once that file lands.
+ */
+function supportEmail(): string {
+  const address: unknown = import.meta.env.VITE_SUPPORT_EMAIL
+  return typeof address === 'string' ? address.trim() : ''
+}
+
+function mailto(to: string, subject: string, body: string): string {
+  return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
+/** Version and device, so a problem report says where it happened. Nothing personal. */
+function deviceLine(): string {
+  const where = platform.installed() ? 'installed app' : 'in the browser'
+  return `Hub ${__APP_VERSION__} (${platform.name}, ${platform.device}, ${where})\n${navigator.userAgent}`
+}
+
+/** Settings → About: about Hub, what's new, and ways to get in touch. */
 export function AboutCard() {
   const [open, setOpen] = useState(false)
+  const [news, setNews] = useState(false)
+  const support = supportEmail()
   return (
     <Card title="About" icon={<Info size={16} className="text-slate-500" />}>
-      <button
-        type="button"
-        onClick={() => {
-          platform.haptic()
-          setOpen(true)
-        }}
-        className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
-      >
-        <span>
-          <span className="block text-sm font-medium">About Hub</span>
-          <span className="block text-xs text-slate-500 dark:text-slate-400">Version {__APP_VERSION__}, privacy and credits</span>
-        </span>
-        <ChevronRight size={18} className="shrink-0 text-slate-400" />
-      </button>
+      <div className="flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => {
+            platform.haptic()
+            setOpen(true)
+          }}
+          className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
+        >
+          <span>
+            <span className="block text-sm font-medium">About Hub</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400">Version {__APP_VERSION__}, privacy and credits</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-slate-400" />
+        </button>
+        <AboutRow
+          title="What’s new"
+          desc="The highlights of recent updates."
+          onClick={() => {
+            platform.haptic()
+            setNews(true)
+          }}
+        />
+        {support && (
+          <>
+            <AboutRow
+              title="Send feedback"
+              desc="Ideas, wishes or anything else. It opens an email to us."
+              href={mailto(support, 'Hub feedback', `\n\n---\nHub ${__APP_VERSION__}`)}
+            />
+            <AboutRow
+              title="Report a problem"
+              desc="Tell us what went wrong. The email includes your Hub version and device."
+              href={mailto(support, 'A problem in Hub', `What happened, and what did you expect?\n\n\n---\n${deviceLine()}`)}
+            />
+          </>
+        )}
+      </div>
       <AboutSheet open={open} onClose={() => setOpen(false)} />
+      <WhatsNewSheet open={news} onClose={() => setNews(false)} />
     </Card>
+  )
+}
+
+/** One tappable line in the About card: a button, or a link when it has `href`. */
+function AboutRow({ title, desc, href, onClick }: { title: string; desc: string; href?: string; onClick?: () => void }) {
+  const className =
+    '-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-start transition hover:bg-slate-50 dark:hover:bg-slate-800/60'
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="block text-xs text-slate-500 dark:text-slate-400">{desc}</span>
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
+    </>
+  )
+  return href ? (
+    <a href={href} className={className} onClick={() => platform.haptic()}>
+      {body}
+    </a>
+  ) : (
+    <button type="button" className={className} onClick={onClick}>
+      {body}
+    </button>
   )
 }
 

@@ -1,0 +1,55 @@
+/*
+ * What's new: the highlights of each version, shown once after Hub updates (WhatsNew.tsx)
+ * and any time from Settings → About.
+ *
+ * When you bump the version in package.json, add an entry at the top with the same
+ * version and a few short, whole sentences about what people will notice. A version
+ * without an entry simply shows nothing.
+ */
+
+export interface Release {
+  /** The version in package.json, e.g. '1.2.0'. */
+  version: string
+  /** Each one a short, whole sentence. */
+  highlights: string[]
+}
+
+/** Newest first. */
+export const CHANGELOG: Release[] = [
+  {
+    version: '0.9.1',
+    highlights: [
+      'Settings are sorted into short pages: You, Appearance, Notifications, Sync & account, Connections, Privacy & data and About.',
+      'Every reminder and alert is now under Notifications, in one place.',
+      'Hub opens faster: each section loads the first time you open it, and still works offline.',
+      'Grey text is easier to read, and small buttons and switches are easier to tap.',
+      'Send feedback or report a problem from Settings → About.',
+    ],
+  },
+]
+
+/** -1, 0 or 1, comparing dotted version numbers ('0.10.0' is newer than '0.9.1'). */
+export function compareVersions(a: string, b: string): number {
+  const pa = a.split('.').map((n) => parseInt(n, 10) || 0)
+  const pb = b.split('.').map((n) => parseInt(n, 10) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d < 0 ? -1 : 1
+  }
+  return 0
+}
+
+/** At most this many releases at once, for someone who skipped a few updates. */
+const MAX_RELEASES = 3
+
+/**
+ * What to show when Hub starts, newest first: the releases after `seen` (the version
+ * this device last ran) up to `current`. On a device that has never noted a version,
+ * someone who already uses Hub (`existing`) sees the latest release up to `current`;
+ * a brand-new install sees nothing.
+ */
+export function releasesToShow(seen: string | null, current: string, existing: boolean, log: Release[] = CHANGELOG): Release[] {
+  const upToNow = log.filter((r) => compareVersions(r.version, current) <= 0).sort((a, b) => compareVersions(b.version, a.version))
+  if (seen === null) return existing ? upToNow.slice(0, 1) : []
+  return upToNow.filter((r) => compareVersions(r.version, seen) > 0).slice(0, MAX_RELEASES)
+}
