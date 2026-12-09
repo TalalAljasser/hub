@@ -1,8 +1,8 @@
-import { formatDistanceStrict } from 'date-fns'
 import { AlertTriangle, Check, Landmark, Link2, Loader2, RefreshCw, Unlink } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, Field, cx } from '../../components/ui'
-import { t } from '../../i18n'
+import { APP_NAME } from '../../config'
+import { LOCALE, msg, t, tn } from '../../i18n'
 import { daysLeft, useBank } from '../../lib/bank'
 import { formatDate } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
@@ -12,13 +12,24 @@ import { useProviderAvailable } from '../profile/providers'
 import { ServerGated } from '../profile/ServerNote'
 import { BANK_COUNTRIES, defaultBankCountry } from './bank'
 
-/** What happened when you came back from the bank's page. */
+/** What happened when you came back from the bank's page (English, marked with msg(): shown with t()). */
 const RESULT: Record<string, { text: string; ok?: boolean }> = {
-  connected: { text: 'Your bank is linked. Getting your transactions…', ok: true },
-  denied: { text: 'Your bank wasn’t linked: you cancelled or didn’t allow access.' },
-  error: { text: 'Couldn’t finish linking your bank. Try again.' },
-  expired: { text: 'That took too long. Try linking again.' },
-  noaccounts: { text: 'No accounts were shared. Link again and tick your accounts.' },
+  connected: { text: msg('Your bank is linked. Getting your transactions…'), ok: true },
+  denied: { text: msg('Your bank wasn’t linked: you cancelled or didn’t allow access.') },
+  error: { text: msg('Couldn’t finish linking your bank. Try again.') },
+  expired: { text: msg('That took too long. Try linking again.') },
+  noaccounts: { text: msg('No accounts were shared. Link again and tick your accounts.') },
+}
+
+/** "5 minutes ago": how long ago, in the app's language (the unit picked as date-fns' formatDistanceStrict does). */
+function ago(at: number, now: number): string {
+  const mins = Math.max(0, now - at) / 60_000
+  const rtf = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'always' })
+  if (mins < 1) return rtf.format(-Math.round(Math.max(0, now - at) / 1000), 'second')
+  if (mins < 60) return rtf.format(-Math.round(mins), 'minute')
+  if (mins < 1440) return rtf.format(-Math.round(mins / 60), 'hour')
+  if (mins < 30 * 1440) return rtf.format(-Math.round(mins / 1440), 'day')
+  return rtf.format(-Math.round(mins / (30 * 1440)), 'month')
 }
 
 interface Props {
@@ -33,6 +44,13 @@ export function BankCard(props: Props) {
       <BankLink {...props} />
     </ServerGated>
   )
+}
+
+/** "Access ends 9 Mar 2027", and how soon when it's within a week. */
+function accessEnds(date: string, left: number): string {
+  if (left > 7) return t('Access ends {date}', { date })
+  if (left === 0) return t('Access ends {date} (today). Link again to keep it going.', { date })
+  return tn(left, 'Access ends {date} (in {n} day). Link again to keep it going.', 'Access ends {date} (in {n} days). Link again to keep it going.', { date })
 }
 
 /** Connect, see when it last synced, sync now, unlink. */
@@ -67,7 +85,7 @@ function BankLink({ result, onSeeSpending }: Props) {
   }
 
   const left = daysLeft(state.validUntil, now)
-  const name = state.bank ?? 'Your bank'
+  const name = state.bank ?? t('Your bank')
   const linked = state.connected && !state.expired
   // Linking again goes back to the same bank; otherwise you choose one.
   const relink = state.expired && state.country && state.bank ? { country: state.country, bank: state.bank } : null
@@ -82,7 +100,7 @@ function BankLink({ result, onSeeSpending }: Props) {
             banner.ok ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200' : 'bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-100',
           )}
         >
-          {banner.text}
+          {t(banner.text)}
         </p>
       )}
 
@@ -96,24 +114,26 @@ function BankLink({ result, onSeeSpending }: Props) {
           <Landmark size={20} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{linked ? `${name} is linked` : state.expired ? `${name} link ended` : 'Connect your bank'}</p>
+          <p className="font-medium">{linked ? t('{name} is linked', { name }) : state.expired ? t('{name} link ended', { name }) : t('Connect your bank')}</p>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {linked
               ? state.syncedAt
-                ? `Synced ${formatDistanceStrict(state.syncedAt, now, { addSuffix: true })}${state.lastAdded ? ` · ${state.lastAdded} added` : ''}`
-                : 'Not synced yet.'
+                ? state.lastAdded
+                  ? tn(state.lastAdded, 'Synced {when} · {n} added', 'Synced {when} · {n} added', { when: ago(state.syncedAt, now) })
+                  : t('Synced {when}', { when: ago(state.syncedAt, now) })
+                : t('Not synced yet.')
               : state.expired
-                ? 'Banks ask you to re-approve every few months. Link again to keep it syncing.'
-                : 'For banks in the UK and Europe. New spending shows up by itself. Read-only.'}
+                ? t('Banks ask you to re-approve every few months. Link again to keep it syncing.')
+                : t('For banks in the UK and Europe. New spending shows up by itself. Read-only.')}
           </p>
         </div>
       </div>
 
       {choosing && (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <Field label="Country" hint="Is your bank somewhere else? Import a CSV statement instead.">
+          <Field label={t('Country')} hint={t('Is your bank somewhere else? Import a CSV statement instead.')}>
             <select className="field" value={country} onChange={(e) => setPickedCountry(e.target.value)}>
-              {!country && <option value="">Choose a country</option>}
+              {!country && <option value="">{t('Choose a country')}</option>}
               {countries.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name}
@@ -121,8 +141,8 @@ function BankLink({ result, onSeeSpending }: Props) {
               ))}
             </select>
           </Field>
-          <Field label="Bank" hint="Its name as the bank writes it, e.g. ING or Monzo.">
-            <input className="field" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Your bank’s name" autoComplete="off" maxLength={80} />
+          <Field label={t('Bank')} hint={t('Its name as the bank writes it, e.g. ING or Monzo.')}>
+            <input className="field" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder={t('Your bank’s name')} autoComplete="off" maxLength={80} />
           </Field>
         </div>
       )}
@@ -141,13 +161,12 @@ function BankLink({ result, onSeeSpending }: Props) {
       {linked && left !== undefined && (
         <p className={cx('mt-3 flex items-center gap-1.5 text-xs', left <= 7 ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400')}>
           {left <= 7 && <AlertTriangle size={14} />}
-          Access ends {formatDate(new Date(state.validUntil!), { day: 'numeric', month: 'short', year: 'numeric' })}
-          {left <= 7 ? ` (${left === 0 ? 'today' : `in ${left} ${left === 1 ? 'day' : 'days'}`}). Link again to keep it going.` : ''}
+          {accessEnds(formatDate(new Date(state.validUntil!), { day: 'numeric', month: 'short', year: 'numeric' }), left)}
         </p>
       )}
 
       {!state.configured && (
-        <p className="mt-3 text-sm text-amber-800 dark:text-amber-200">Almost ready: the Hub server still needs its bank-link key.</p>
+        <p className="mt-3 text-sm text-amber-800 dark:text-amber-200">{t('Almost ready: the {app} server still needs its bank-link key.', { app: APP_NAME })}</p>
       )}
 
       {(error || (state.error && linked)) && <p className="mt-3 text-sm text-rose-600 dark:text-rose-400">{error || state.error}</p>}
@@ -160,11 +179,11 @@ function BankLink({ result, onSeeSpending }: Props) {
               disabled={busy}
               onClick={() => void sync()}
             >
-              {busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Sync now
+              {busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} {t('Sync now')}
             </Button>
             {left !== undefined && left <= 7 && (
               <Button disabled={busy || !state.country || !state.bank} onClick={() => void connect(state.country ?? '', state.bank ?? '')}>
-                <Link2 size={16} /> Link again
+                <Link2 size={16} /> {t('Link again')}
               </Button>
             )}
             <Button
@@ -172,17 +191,17 @@ function BankLink({ result, onSeeSpending }: Props) {
               className="ms-auto"
               disabled={busy}
               onClick={() => {
-                if (confirm(`Unlink ${name}? New transactions stop coming in. The ones already in Money stay.`)) void disconnect()
+                if (confirm(t('Unlink {name}? New transactions stop coming in. The ones already in Money stay.', { name }))) void disconnect()
               }}
             >
-              <Unlink size={16} /> Unlink
+              <Unlink size={16} /> {t('Unlink')}
             </Button>
           </>
         ) : (
           <>
             {relink ? (
               <Button variant="primary" disabled={busy || !state.configured || !navigator.onLine} onClick={() => void connect(relink.country, relink.bank)}>
-                {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} Link again
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} {t('Link again')}
               </Button>
             ) : (
               <Button
@@ -190,7 +209,7 @@ function BankLink({ result, onSeeSpending }: Props) {
                 disabled={busy || !state.configured || !navigator.onLine || !country || !bankName.trim()}
                 onClick={() => void connect(country, bankName.trim())}
               >
-                {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} Connect your bank
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} {t('Connect your bank')}
               </Button>
             )}
           </>
@@ -202,13 +221,13 @@ function BankLink({ result, onSeeSpending }: Props) {
           <Check size={14} />
           {state.lastAdded ? (
             <>
-              {state.lastAdded} new {state.lastAdded === 1 ? 'transaction' : 'transactions'} added.
+              {tn(state.lastAdded, '{n} new transaction added.', '{n} new transactions added.')}
               <Button size="sm" variant="ghost" onClick={onSeeSpending}>
-                See them
+                {t('See them')}
               </Button>
             </>
           ) : (
-            'Up to date.'
+            t('Up to date.')
           )}
         </div>
       )}

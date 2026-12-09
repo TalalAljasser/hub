@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { db } from '../../db'
 import { toast } from '../../components/Toast'
 import { Button, Sheet } from '../../components/ui'
+import { t, tn } from '../../i18n'
 import { aiJson, clip, nowForAi } from '../../lib/ai'
 import { todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -36,7 +37,7 @@ export function BrainDumpSheet({ open, onClose }: { open: boolean; onClose: () =
         data: { now: nowForAi(), lists: lists.slice(0, 200).map((l) => clip(l, 80)), text: clip(text, 12_000) },
       })
       const found = parseDump(raw, todayKey())
-      if (!found.length) setError('Claude didn’t find anything to add. Try saying a bit more.')
+      if (!found.length) setError(t('Claude didn’t find anything to add. Try saying a bit more.'))
       setDrafts(found.length ? found : null)
     } catch (e) {
       setError(aiErrorText(e))
@@ -57,7 +58,7 @@ export function BrainDumpSheet({ open, onClose }: { open: boolean; onClose: () =
       setDrafts(null)
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t add them. Try again.')
+      setError(e instanceof Error ? e.message : t('Couldn’t add them. Try again.'))
     } finally {
       setBusy(null)
     }
@@ -67,20 +68,20 @@ export function BrainDumpSheet({ open, onClose }: { open: boolean; onClose: () =
     <Sheet
       open={open}
       onClose={close}
-      title="Brain dump"
+      title={t('Brain dump')}
       footer={
         drafts ? (
           <>
             <Button variant="ghost" onClick={() => setDrafts(null)} disabled={!!busy}>
-              Back
+              {t('Back')}
             </Button>
             <AddSelected drafts={drafts} busy={busy === 'add'} onAdd={() => void add()} />
           </>
         ) : (
           <>
-            <span className="text-xs text-slate-400">{text.trim() ? `${text.trim().split(/\s+/).length} words` : ''}</span>
+            <span className="text-xs text-slate-400">{text.trim() ? tn(text.trim().split(/\s+/).length, '{n} word', '{n} words') : ''}</span>
             <Button variant="primary" onClick={() => void sort()} disabled={!!busy || !text.trim() || state !== 'ready'}>
-              <Sparkles size={16} /> Sort it out
+              <Sparkles size={16} /> {t('Sort it out')}
             </Button>
           </>
         )
@@ -90,22 +91,22 @@ export function BrainDumpSheet({ open, onClose }: { open: boolean; onClose: () =
         <AiNotReady state={state} />
         {drafts ? (
           <>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Here’s what Claude found. Untick anything you don’t want and fix anything that’s off, then add them.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{t('Here’s what Claude found. Untick anything you don’t want and fix anything that’s off, then add them.')}</p>
             <DraftList drafts={drafts} onChange={setDrafts} />
           </>
         ) : (
           <>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Get everything off your mind: things to do, plans, ideas, emails to send. Ramble as much as you like; Claude sorts it into tasks, events, ideas and drafts for you to check.
+              {t('Get everything off your mind: things to do, plans, ideas, emails to send. Ramble as much as you like; Claude sorts it into tasks, events, ideas and drafts for you to check.')}
             </p>
             <TalkBox
               value={text}
               onChange={setText}
               disabled={busy === 'sort'}
               rows={8}
-              placeholder={'e.g. “need to finish the essay by friday 5pm, dentist next tuesday at 3, buy milk, idea for a podcast about cooking, email sam about the trip dates”'}
+              placeholder={t('e.g. “need to finish the essay by friday 5pm, dentist next tuesday at 3, buy milk, idea for a podcast about cooking, email sam about the trip dates”')}
             />
-            {busy === 'sort' && <Thinking text="Sorting it out…" />}
+            {busy === 'sort' && <Thinking text={t('Sorting it out…')} />}
           </>
         )}
         {error && <ErrorNote text={error} onRetry={drafts ? undefined : () => void sort()} />}

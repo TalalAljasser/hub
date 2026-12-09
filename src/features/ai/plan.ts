@@ -1,3 +1,5 @@
+import { t } from '../../i18n'
+
 /**
  * Plan my day: the free gaps between fixed things (events, classes, prayers) and
  * checking Claude's plan fits them. Times are minutes since midnight.
@@ -98,6 +100,6 @@ export function timeline(busy: Busy[], planned: (PlannedBlock & { label: string 
 export function lengthWords(min: number): string {
   const h = Math.floor(min / 60)
   const m = min % 60
-  if (!h) return `${m} min`
-  return m ? `${h}h ${m}m` : `${h}h`
+  if (!h) return t('{minutes} min', { minutes: m })
+  return m ? t('{h}h {m}m', { h, m }) : t('{h}h', { h })
 }

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { aiJson, clip, nowForAi } from '../../lib/ai'
 
 /** Claude's topic breakdown for an exam, from a syllabus or notes the user pasted. */
@@ -32,9 +33,9 @@ export async function breakDownTopics(input: {
     },
   })
   const topics = (res.topics ?? [])
-    .map((t) => ({ title: String(t.title ?? '').trim().slice(0, 80), sessions: Math.max(1, Math.min(4, Math.round(Number(t.sessions) || 1))), why: t.why?.trim() || null }))
-    .filter((t) => t.title)
+    .map((x) => ({ title: String(x.title ?? '').trim().slice(0, 80), sessions: Math.max(1, Math.min(4, Math.round(Number(x.sessions) || 1))), why: x.why?.trim() || null }))
+    .filter((x) => x.title)
     .slice(0, 30)
-  if (!topics.length) throw new Error('Claude couldn’t find topics in that. Try pasting the syllabus or a list of lectures.')
+  if (!topics.length) throw new Error(t('Claude couldn’t find topics in that. Try pasting the syllabus or a list of lectures.'))
   return { topics, tip: res.tip?.trim() || null }
 }

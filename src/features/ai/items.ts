@@ -1,4 +1,5 @@
 import { differenceInCalendarDays } from 'date-fns'
+import { t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Priority } from '../../types'
 import { toMinutes } from './plan'
@@ -120,8 +121,8 @@ const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.fi
 export function parseDump(raw: unknown, today: string): Draft[] {
   const o = (raw ?? {}) as Record<string, unknown>
   const out: Draft[] = []
-  for (const t of list(o.tasks).slice(0, 40)) {
-    const d = taskDraft(t, today)
+  for (const x of list(o.tasks).slice(0, 40)) {
+    const d = taskDraft(x, today)
     if (d) out.push(d)
   }
   for (const e of list(o.events).slice(0, 20)) {
@@ -129,8 +130,8 @@ export function parseDump(raw: unknown, today: string): Draft[] {
     if (d) out.push(d)
   }
   for (const i of list(o.ideas).slice(0, 20)) {
-    const t = text(i.text, 2000)
-    if (t) out.push({ key: nextKey(), kind: 'idea', on: true, text: t })
+    const idea = text(i.text, 2000)
+    if (idea) out.push({ key: nextKey(), kind: 'idea', on: true, text: idea })
   }
   for (const m of list(o.emails).slice(0, 10)) {
     const notes = text(m.notes, 4000)
@@ -144,7 +145,7 @@ export function parseDump(raw: unknown, today: string): Draft[] {
       to: EMAIL.test(to) ? to : '',
       subject: str(m.subject, 200),
       // Named but no address: Write it properly matches the name to a contact.
-      notes: toName && !EMAIL.test(to) ? `To ${toName}: ${notes}` : notes,
+      notes: toName && !EMAIL.test(to) ? t('To {name}: {notes}', { name: toName, notes }) : notes,
     })
   }
   return out
@@ -158,8 +159,8 @@ export function parseSnap(raw: unknown, today: string): { items: Draft[]; note: 
     const d = eventDraft(e, today)
     if (d) items.push(d)
   }
-  for (const t of list(o.tasks).slice(0, 20)) {
-    const d = taskDraft({ ...t, priority: 0 }, today)
+  for (const x of list(o.tasks).slice(0, 20)) {
+    const d = taskDraft({ ...x, priority: 0 }, today)
     if (d) items.push(d)
   }
   return { items, note: str(o.note, 300) }
@@ -216,10 +217,10 @@ export function draftsReady(drafts: Draft[]): boolean {
 /** "3 tasks, 1 event and an idea" */
 export function addedWords(counts: { task?: number; event?: number; idea?: number; email?: number }): string {
   const parts: string[] = []
-  if (counts.task) parts.push(counts.task === 1 ? '1 task' : `${counts.task} tasks`)
-  if (counts.event) parts.push(counts.event === 1 ? '1 event' : `${counts.event} events`)
-  if (counts.idea) parts.push(counts.idea === 1 ? 'an idea' : `${counts.idea} ideas`)
-  if (counts.email) parts.push(counts.email === 1 ? 'an email draft' : `${counts.email} email drafts`)
-  if (parts.length <= 1) return parts[0] ?? 'nothing'
-  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+  if (counts.task) parts.push(tn(counts.task, '{n} task', '{n} tasks'))
+  if (counts.event) parts.push(tn(counts.event, '{n} event', '{n} events'))
+  if (counts.idea) parts.push(tn(counts.idea, 'an idea', '{n} ideas'))
+  if (counts.email) parts.push(tn(counts.email, 'an email draft', '{n} email drafts'))
+  if (parts.length <= 1) return parts[0] ?? t('nothing')
+  return t('{a} and {b}', { a: parts.slice(0, -1).join(t(', ')), b: parts[parts.length - 1] })
 }

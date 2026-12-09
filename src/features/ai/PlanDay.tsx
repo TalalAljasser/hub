@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { db } from '../../db'
 import { toast } from '../../components/Toast'
 import { Button, Empty, Sheet, cx } from '../../components/ui'
+import { t, tn } from '../../i18n'
 import { aiJson } from '../../lib/ai'
-import { todayKey } from '../../lib/dates'
+import { formatTime, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import type { Task } from '../../types'
 import { clip } from './context'
@@ -20,9 +21,9 @@ interface Plan {
 }
 
 const KIND_STYLE = {
-  event: 'border-l-sky-500 bg-sky-50/60 text-slate-700 dark:bg-sky-500/10 dark:text-slate-200',
-  prayer: 'border-l-violet-500 bg-violet-50/60 text-slate-700 dark:bg-violet-500/10 dark:text-slate-200',
-  task: 'border-l-accent-500 bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100',
+  event: 'border-s-sky-500 bg-sky-50/60 text-slate-700 dark:bg-sky-500/10 dark:text-slate-200',
+  prayer: 'border-s-violet-500 bg-violet-50/60 text-slate-700 dark:bg-violet-500/10 dark:text-slate-200',
+  task: 'border-s-accent-500 bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-slate-100',
 }
 
 /** Plan my day: Claude fits today's open tasks into the free gaps around events, classes and prayers. */
@@ -48,7 +49,7 @@ export function PlanDaySheet({ open, onClose }: { open: boolean; onClose: () => 
       const raw = await aiJson<{ blocks?: unknown; note?: unknown }>({ feature: 'plan', data: { today: data.text.slice(0, 30_000) } })
       const blocks = fitPlan(raw.blocks, data.gaps, new Set(Object.keys(data.tasks)))
       setPlan({ data, blocks, note: typeof raw.note === 'string' ? clip(raw.note, 300) : '' })
-      if (!blocks.length) setError('Claude couldn’t fit anything into today. Try again, or free up some time.')
+      if (!blocks.length) setError(t('Claude couldn’t fit anything into today. Try again, or free up some time.'))
     } catch (e) {
       setError(aiErrorText(e))
     } finally {
@@ -82,12 +83,12 @@ export function PlanDaySheet({ open, onClose }: { open: boolean; onClose: () => 
     const now = Date.now()
     try {
       const ids = plan.blocks.map((b) => plan.data.tasks[b.ref].id)
-      const before = new Map((await db.tasks.bulkGet(ids)).filter((t): t is Task => !!t).map((t) => [t.id, { due: t.due, dueTime: t.dueTime, updatedAt: t.updatedAt }]))
+      const before = new Map((await db.tasks.bulkGet(ids)).filter((x): x is Task => !!x).map((x) => [x.id, { due: x.due, dueTime: x.dueTime, updatedAt: x.updatedAt }]))
       await db.transaction('rw', db.tasks, async () => {
         for (const b of plan.blocks) await db.tasks.update(plan.data.tasks[b.ref].id, { due: today, dueTime: hhmm(b.start), updatedAt: now })
       })
       haptic('success')
-      toast(`Planned ${plan.blocks.length === 1 ? '1 task' : `${plan.blocks.length} tasks`} into today.`, {
+      toast(tn(plan.blocks.length, 'Planned {n} task into today.', 'Planned {n} tasks into today.'), {
         tone: 'success',
         undo: () =>
           db.transaction('rw', db.tasks, async () => {
@@ -97,7 +98,7 @@ export function PlanDaySheet({ open, onClose }: { open: boolean; onClose: () => 
       setBusy(null)
       close()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t save the plan. Try again.')
+      setError(e instanceof Error ? e.message : t('Couldn’t save the plan. Try again.'))
       setBusy(null)
     }
   }
@@ -105,21 +106,21 @@ export function PlanDaySheet({ open, onClose }: { open: boolean; onClose: () => 
   const drop = (ref: string) => setPlan((p) => (p ? { ...p, blocks: p.blocks.filter((b) => b.ref !== ref) } : p))
   const rows = plan ? timeline(plan.data.busy.filter((x) => x.end > plan.data.dayStart), plan.blocks.map((b) => ({ ...b, label: plan.data.tasks[b.ref].title }))) : []
   const planned = new Set(plan?.blocks.map((b) => b.ref))
-  const left = plan ? Object.entries(plan.data.tasks).filter(([ref, t]) => !planned.has(ref) && (t.due || t.status === 'doing')) : []
+  const left = plan ? Object.entries(plan.data.tasks).filter(([ref, task]) => !planned.has(ref) && (task.due || task.status === 'doing')) : []
 
   return (
     <Sheet
       open={open}
       onClose={close}
-      title="Plan my day"
+      title={t('Plan my day')}
       footer={
         plan ? (
           <>
             <Button variant="ghost" onClick={() => void run()} disabled={!!busy}>
-              <Sparkles size={16} /> Try again
+              <Sparkles size={16} /> {t('Try again')}
             </Button>
             <Button variant="primary" onClick={() => void accept()} disabled={!!busy || !plan.blocks.length}>
-              <CalendarClock size={16} /> Use this plan
+              <CalendarClock size={16} /> {t('Use this plan')}
             </Button>
           </>
         ) : undefined
@@ -127,20 +128,20 @@ export function PlanDaySheet({ open, onClose }: { open: boolean; onClose: () => 
     >
       <div className="space-y-3">
         <AiNotReady state={state} />
-        {busy === 'plan' && <Thinking text="Fitting your tasks around your day…" />}
+        {busy === 'plan' && <Thinking text={t('Fitting your tasks around your day…')} />}
         {!busy && blank === 'late' && (
-          <Empty icon={<Moon size={28} />} title="The day’s nearly over">
-            There’s no time left to plan today. Try in the morning.
+          <Empty icon={<Moon size={28} />} title={t('The day’s nearly over')}>
+            {t('There’s no time left to plan today. Try in the morning.')}
           </Empty>
         )}
         {!busy && blank === 'no-tasks' && (
-          <Empty icon={<CalendarClock size={28} />} title="Nothing to plan">
-            No tasks are due today without a time. Add some (or give tasks today’s date) and try again.
+          <Empty icon={<CalendarClock size={28} />} title={t('Nothing to plan')}>
+            {t('No tasks are due today without a time. Add some (or give tasks today’s date) and try again.')}
           </Empty>
         )}
         {!busy && blank === 'full' && (
-          <Empty icon={<CalendarClock size={28} />} title="No free time left today">
-            Your events, classes and prayers fill the rest of the day.
+          <Empty icon={<CalendarClock size={28} />} title={t('No free time left today')}>
+            {t('Your events, classes and prayers fill the rest of the day.')}
           </Empty>
         )}
         {error && <ErrorNote text={error} onRetry={() => void run()} />}
@@ -152,17 +153,18 @@ export function PlanDaySheet({ open, onClose }: { open: boolean; onClose: () => 
                 const ref = r.ref
                 return (
                   <li key={`${r.kind}-${r.start}-${i}`} className="flex items-stretch gap-3">
-                    <span className="w-12 shrink-0 pt-2 text-right text-xs text-slate-400 tabular-nums">{hhmm(r.start)}</span>
-                    <div className={cx('flex min-w-0 flex-1 items-center gap-2 rounded-lg border-l-4 px-3 py-2', KIND_STYLE[r.kind])}>
+                    <span className="w-12 shrink-0 pt-2 text-end text-xs text-slate-400 tabular-nums">{formatTime(hhmm(r.start))}</span>
+                    <div className={cx('flex min-w-0 flex-1 items-center gap-2 rounded-lg border-s-4 px-3 py-2', KIND_STYLE[r.kind])}>
                       <div className="min-w-0 flex-1">
                         <p className={cx('truncate text-sm', r.kind === 'task' && 'font-medium')}>{r.label}</p>
                         <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {hhmm(r.start)}–{hhmm(r.end)} · {lengthWords(r.end - r.start)}
-                          {r.kind === 'prayer' ? ' · prayer' : r.kind === 'event' ? ' · in your calendar' : ''}
+                          {[`${formatTime(hhmm(r.start))}–${formatTime(hhmm(r.end))}`, lengthWords(r.end - r.start), r.kind === 'prayer' ? t('prayer') : r.kind === 'event' ? t('in your calendar') : '']
+                            .filter(Boolean)
+                            .join(' · ')}
                         </p>
                       </div>
                       {ref && (
-                        <button type="button" onClick={() => drop(ref)} aria-label={`Leave out ${r.label}`} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700">
+                        <button type="button" onClick={() => drop(ref)} aria-label={t('Leave out {name}', { name: r.label })} className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700">
                           <X size={15} />
                         </button>
                       )}
@@ -173,10 +175,10 @@ export function PlanDaySheet({ open, onClose }: { open: boolean; onClose: () => 
             </ol>
             {left.length > 0 && (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Not planned today: {left.map(([, t]) => t.title).join(', ')}
+                {t('Not planned today: {tasks}', { tasks: left.map(([, task]) => task.title).join(t(', ')) })}
               </p>
             )}
-            <p className="text-xs text-slate-400">Using the plan sets these times on the tasks, so they remind you then. You can undo it straight after.</p>
+            <p className="text-xs text-slate-400">{t('Using the plan sets these times on the tasks, so they remind you then. You can undo it straight after.')}</p>
           </>
         )}
       </div>

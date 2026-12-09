@@ -3,16 +3,17 @@ import type { ReactNode } from 'react'
 import { useLists } from '../../components/tasks'
 import { Button, cx } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
+import { msg, t, tn } from '../../i18n'
 import { useDictation } from '../../lib/mail'
 import { PRIORITY_LABELS, type Priority } from '../../types'
 import { draftsReady, type Draft, type EmailDraft, type EventDraft, type IdeaDraft, type TaskDraft } from './items'
 import { aiStateText, type AiState } from './status'
 
 /** "Thinking…" with a spinner. */
-export function Thinking({ text = 'Thinking…' }: { text?: string }) {
+export function Thinking({ text }: { text?: string }) {
   return (
     <p className="flex items-center gap-2 py-3 text-sm text-slate-500 dark:text-slate-400" role="status">
-      <Loader2 size={16} className="animate-spin text-violet-500" /> {text}
+      <Loader2 size={16} className="animate-spin text-violet-500" /> {text ?? t('Thinking…')}
     </p>
   )
 }
@@ -34,7 +35,7 @@ export function ErrorNote({ text, onRetry }: { text: string; onRetry?: () => voi
       <span className="min-w-0 flex-1">{text}</span>
       {onRetry && (
         <button type="button" onClick={onRetry} className="inline-flex shrink-0 items-center gap-1 font-medium underline-offset-2 hover:underline">
-          <RotateCcw size={13} /> Try again
+          <RotateCcw size={13} /> {t('Try again')}
         </button>
       )}
     </div>
@@ -58,7 +59,7 @@ export function TalkBox({
   rows?: number
   disabled?: boolean
 }) {
-  const dictation = useDictation((t) => onChange(value ? `${value.replace(/\s+$/, '')} ${t}` : t))
+  const dictation = useDictation((heard) => onChange(value ? `${value.replace(/\s+$/, '')} ${heard}` : heard))
   return (
     <div>
       <div className="relative">
@@ -71,7 +72,7 @@ export function TalkBox({
           placeholder={placeholder}
         />
         {dictation.listening && dictation.interim && (
-          <p className="pointer-events-none absolute right-3 bottom-12 left-3 truncate text-sm text-slate-400 italic">{dictation.interim}</p>
+          <p className="pointer-events-none absolute start-3 end-3 bottom-12 truncate text-sm text-slate-400 italic">{dictation.interim}</p>
         )}
         {dictation.supported && (
           <button
@@ -82,14 +83,14 @@ export function TalkBox({
               if (dictation.listening) dictation.stop()
               else dictation.start()
             }}
-            aria-label={dictation.listening ? 'Stop listening' : 'Talk'}
+            aria-label={dictation.listening ? t('Stop listening') : t('Talk')}
             className={cx(
-              'absolute right-2 bottom-2 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition disabled:opacity-50',
+              'absolute end-2 bottom-2 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition disabled:opacity-50',
               dictation.listening ? 'animate-pulse bg-rose-500 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200',
             )}
           >
             {dictation.listening ? <StopIcon size={14} fill="currentColor" /> : <Mic size={16} />}
-            {dictation.listening ? 'Done' : 'Talk'}
+            {dictation.listening ? t('Done') : t('Talk')}
           </button>
         )}
       </div>
@@ -101,10 +102,10 @@ export function TalkBox({
 /* ---------- Editable cards for what Claude found ---------- */
 
 const GROUPS: { kind: Draft['kind']; title: string; icon: ReactNode }[] = [
-  { kind: 'task', title: 'Tasks', icon: <ListChecks size={15} className="text-accent-600 dark:text-accent-400" /> },
-  { kind: 'event', title: 'Events', icon: <CalendarDays size={15} className="text-sky-600 dark:text-sky-400" /> },
-  { kind: 'idea', title: 'Ideas', icon: <Lightbulb size={15} className="text-amber-500" /> },
-  { kind: 'email', title: 'Email drafts', icon: <Mail size={15} className="text-cyan-600" /> },
+  { kind: 'task', title: msg('Tasks'), icon: <ListChecks size={15} className="text-accent-600 dark:text-accent-400" /> },
+  { kind: 'event', title: msg('Events'), icon: <CalendarDays size={15} className="text-sky-600 dark:text-sky-400" /> },
+  { kind: 'idea', title: msg('Ideas'), icon: <Lightbulb size={15} className="text-amber-500" /> },
+  { kind: 'email', title: msg('Email drafts'), icon: <Mail size={15} className="text-cyan-600" /> },
 ]
 
 const small = 'field py-1.5 text-sm'
@@ -126,7 +127,7 @@ export function DraftList({ drafts, onChange }: { drafts: Draft[]; onChange: (ne
         return (
           <section key={g.kind}>
             <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-              {g.icon} {g.title} ({items.length})
+              {g.icon} {t('{group} ({n})', { group: t(g.title), n: items.length })}
             </h3>
             <ul className="space-y-2">
               {items.map((d) => (
@@ -141,7 +142,7 @@ export function DraftList({ drafts, onChange }: { drafts: Draft[]; onChange: (ne
                       haptic()
                       update(d.key, { on: e.target.checked })
                     }}
-                    aria-label={d.on ? 'Don’t add this' : 'Add this'}
+                    aria-label={d.on ? t('Don’t add this') : t('Add this')}
                     className="mt-2 h-4 w-4 shrink-0 accent-accent-600"
                   />
                   <div className="min-w-0 flex-1 space-y-2">
@@ -163,18 +164,18 @@ export function DraftList({ drafts, onChange }: { drafts: Draft[]; onChange: (ne
 function TaskFields({ d, set }: { d: TaskDraft; set: (p: Partial<TaskDraft>) => void }) {
   return (
     <>
-      <input className={cx(small, 'font-medium')} value={d.title} onChange={(e) => set({ title: e.target.value })} aria-label="Task" />
+      <input className={cx(small, 'font-medium')} value={d.title} onChange={(e) => set({ title: e.target.value })} aria-label={t('Task')} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <input type="date" className={small} value={d.due} onChange={(e) => set({ due: e.target.value })} aria-label="Due date" />
-        <input type="time" className={small} value={d.dueTime} disabled={!d.due} onChange={(e) => set({ dueTime: e.target.value })} aria-label="Due time" />
-        <select className={small} value={d.priority} onChange={(e) => set({ priority: Number(e.target.value) as Priority })} aria-label="Priority">
+        <input type="date" className={small} value={d.due} onChange={(e) => set({ due: e.target.value })} aria-label={t('Due date')} />
+        <input type="time" className={small} value={d.dueTime} disabled={!d.due} onChange={(e) => set({ dueTime: e.target.value })} aria-label={t('Due time')} />
+        <select className={small} value={d.priority} onChange={(e) => set({ priority: Number(e.target.value) as Priority })} aria-label={t('Priority')}>
           {([0, 1, 2, 3] as Priority[]).map((p) => (
             <option key={p} value={p}>
-              {p ? `${PRIORITY_LABELS[p]} priority` : 'No priority'}
+              {p ? t('{priority} priority', { priority: t(PRIORITY_LABELS[p]) }) : t('No priority')}
             </option>
           ))}
         </select>
-        <input className={small} list="ai-lists" value={d.list} onChange={(e) => set({ list: e.target.value })} placeholder="List" aria-label="List" />
+        <input className={small} list="ai-lists" value={d.list} onChange={(e) => set({ list: e.target.value })} placeholder={t('List')} aria-label={t('List')} />
       </div>
       {d.notes && <p className="text-xs text-slate-500 dark:text-slate-400">{d.notes}</p>}
     </>
@@ -184,16 +185,16 @@ function TaskFields({ d, set }: { d: TaskDraft; set: (p: Partial<TaskDraft>) => 
 function EventFields({ d, set }: { d: EventDraft; set: (p: Partial<EventDraft>) => void }) {
   return (
     <>
-      <input className={cx(small, 'font-medium')} value={d.title} onChange={(e) => set({ title: e.target.value })} aria-label="Event" />
+      <input className={cx(small, 'font-medium')} value={d.title} onChange={(e) => set({ title: e.target.value })} aria-label={t('Event')} />
       <div className="grid grid-cols-3 gap-2">
-        <input type="date" className={small} value={d.date} onChange={(e) => e.target.value && set({ date: e.target.value })} aria-label="Date" />
-        <input type="time" className={small} value={d.start} onChange={(e) => set({ start: e.target.value })} aria-label="Starts" />
-        <input type="time" className={small} value={d.end} disabled={!d.start} onChange={(e) => set({ end: e.target.value })} aria-label="Ends" />
+        <input type="date" className={small} value={d.date} onChange={(e) => e.target.value && set({ date: e.target.value })} aria-label={t('Date')} />
+        <input type="time" className={small} value={d.start} onChange={(e) => set({ start: e.target.value })} aria-label={t('Starts')} />
+        <input type="time" className={small} value={d.end} disabled={!d.start} onChange={(e) => set({ end: e.target.value })} aria-label={t('Ends')} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <input className={cx(small, 'min-w-0 flex-1')} value={d.location} onChange={(e) => set({ location: e.target.value })} placeholder="Where (optional)" aria-label="Where" />
+        <input className={cx(small, 'min-w-0 flex-1')} value={d.location} onChange={(e) => set({ location: e.target.value })} placeholder={t('Where (optional)')} aria-label={t('Where')} />
         <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-          <input type="checkbox" checked={d.weekly} onChange={(e) => set({ weekly: e.target.checked })} className="accent-accent-600" /> Every week
+          <input type="checkbox" checked={d.weekly} onChange={(e) => set({ weekly: e.target.checked })} className="accent-accent-600" /> {t('Every week')}
         </label>
       </div>
       {d.notes && <p className="text-xs text-slate-500 dark:text-slate-400">{d.notes}</p>}
@@ -202,18 +203,18 @@ function EventFields({ d, set }: { d: EventDraft; set: (p: Partial<EventDraft>) 
 }
 
 function IdeaFields({ d, set }: { d: IdeaDraft; set: (p: Partial<IdeaDraft>) => void }) {
-  return <textarea className={cx(small, 'resize-y')} rows={2} value={d.text} onChange={(e) => set({ text: e.target.value })} aria-label="Idea" />
+  return <textarea className={cx(small, 'resize-y')} rows={2} value={d.text} onChange={(e) => set({ text: e.target.value })} aria-label={t('Idea')} />
 }
 
 function EmailFields({ d, set }: { d: EmailDraft; set: (p: Partial<EmailDraft>) => void }) {
   return (
     <>
       <div className="grid gap-2 sm:grid-cols-2">
-        <input className={small} inputMode="email" value={d.to} onChange={(e) => set({ to: e.target.value })} placeholder="To (optional)" aria-label="To" />
-        <input className={small} value={d.subject} onChange={(e) => set({ subject: e.target.value })} placeholder="Subject (optional)" aria-label="Subject" />
+        <input className={small} inputMode="email" value={d.to} onChange={(e) => set({ to: e.target.value })} placeholder={t('To (optional)')} aria-label={t('To')} />
+        <input className={small} value={d.subject} onChange={(e) => set({ subject: e.target.value })} placeholder={t('Subject (optional)')} aria-label={t('Subject')} />
       </div>
-      <textarea className={cx(small, 'resize-y')} rows={3} value={d.notes} onChange={(e) => set({ notes: e.target.value })} aria-label="What the email should say" />
-      <p className="text-xs text-slate-400">Saved to Email drafts, where Write it properly turns it into a finished email.</p>
+      <textarea className={cx(small, 'resize-y')} rows={3} value={d.notes} onChange={(e) => set({ notes: e.target.value })} aria-label={t('What the email should say')} />
+      <p className="text-xs text-slate-400">{t('Saved to Email drafts, where Write it properly turns it into a finished email.')}</p>
     </>
   )
 }
@@ -224,7 +225,7 @@ export function AddSelected({ drafts, busy, onAdd }: { drafts: Draft[]; busy: bo
   return (
     <Button variant="primary" disabled={busy || !draftsReady(drafts)} onClick={onAdd}>
       {busy ? <Loader2 size={16} className="animate-spin" /> : null}
-      {n ? `Add ${n === 1 ? '1 item' : `${n} items`}` : 'Add selected'}
+      {n ? tn(n, 'Add {n} item', 'Add {n} items') : t('Add selected')}
     </Button>
   )
 }

@@ -29,7 +29,7 @@ export const SERVER_AR: Catalogue = {
   // AI settings (features/ai/settings.tsx)
   'AI (Claude)': 'الذكاء الاصطناعي (Claude)',
   'Checking…': 'جارٍ التحقق…',
-  'Claude is ready. Ask Hub, Brain dump, Snap, Plan my day and the weekly review all work.': 'Claude جاهز. تعمل «اسأل Hub» و«تفريغ الأفكار» و«التقط» و«خطط يومي» والمراجعة الأسبوعية.',
+  'Claude is ready. Ask Hub, Brain dump, Snap, Plan my day and the weekly review all work.': 'Claude جاهز. تعمل «اسأل Hub» و«تفريغ الأفكار» و«التقاط» و«خطّط ليومي» والمراجعة الأسبوعية.',
   'Today: {used} of {limit} AI requests used. It starts again tomorrow.': 'اليوم: استُخدم {used} من {limit} طلبًا للذكاء الاصطناعي. يتجدد الرصيد غدًا.',
   'Morning brief': 'الموجز الصباحي',
   'A few lines about your day on the hub each morning, written once a day.': 'بضعة أسطر عن يومك في الصفحة الرئيسية كل صباح، تُكتب مرة واحدة في اليوم.',

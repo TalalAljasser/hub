@@ -1,6 +1,8 @@
 import { Loader2, Mail, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Card } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { t } from '../../i18n'
 import { useOnline } from '../../lib/hooks'
 import { DEFAULT_MAIL, PROVIDERS, PROVIDER_NAME, connectMail, disconnectMail, useMailStatus, type MailPrefs, type Provider } from '../../lib/mail'
 import { usePref } from '../../lib/prefs'
@@ -9,8 +11,8 @@ import { noteServerError, serverErrorMessage } from '../profile/serverAccess'
 
 /** What disconnecting says first: Gmail's sign-in also carries Google Calendar access. */
 function disconnectWords(p: Provider): string {
-  if (p === 'google') return 'Disconnect Gmail? Hub stops showing and sending its email, and Google Calendar access is removed too.'
-  return `Disconnect ${PROVIDER_NAME[p]}? Hub stops showing and sending its email.`
+  if (p === 'google') return t('Disconnect Gmail? {app} stops showing and sending its email, and Google Calendar access is removed too.', { app: APP_NAME })
+  return t('Disconnect {name}? {app} stops showing and sending its email.', { name: PROVIDER_NAME[p], app: APP_NAME })
 }
 
 async function disconnect(p: Provider): Promise<void> {
@@ -47,7 +49,7 @@ export function EmailCard() {
   }
 
   return (
-    <Card title="Email" icon={<Mail size={16} className="text-cyan-600" />}>
+    <Card title={t('Email')} icon={<Mail size={16} className="text-cyan-600" />}>
       <ul className="-mt-1 divide-y divide-slate-100 dark:divide-slate-800">
         {PROVIDERS.map((p) => {
           const a = status[p]
@@ -57,12 +59,12 @@ export function EmailCard() {
                 <p className="text-sm font-medium">{PROVIDER_NAME[p]}</p>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                   {a.connected
-                    ? a.email || 'Connected'
+                    ? a.email || t('Connected')
                     : a.configured
-                      ? 'Not connected'
+                      ? t('Not connected')
                       : p === 'microsoft'
-                        ? 'Write and polish in Hub, then it opens in Outlook to send'
-                        : 'Not set up on the Hub server yet'}
+                        ? t('Write and polish in {app}, then it opens in Outlook to send', { app: APP_NAME })
+                        : t('Not set up on the {app} server yet', { app: APP_NAME })}
                 </p>
               </div>
               {a.configured &&
@@ -73,11 +75,11 @@ export function EmailCard() {
                     disabled={!!busy || !online}
                     onClick={() => confirm(disconnectWords(p)) && void run(p, () => disconnect(p))}
                   >
-                    {busy === p && <Loader2 size={14} className="animate-spin" />} Disconnect
+                    {busy === p && <Loader2 size={14} className="animate-spin" />} {t('Disconnect')}
                   </Button>
                 ) : (
                   <Button size="sm" variant="primary" disabled={!!busy || !online} onClick={() => void run(p, () => connectMail(p))}>
-                    {busy === p && <Loader2 size={14} className="animate-spin" />} Connect
+                    {busy === p && <Loader2 size={14} className="animate-spin" />} {t('Connect')}
                   </Button>
                 ))}
             </li>
@@ -85,18 +87,18 @@ export function EmailCard() {
         })}
       </ul>
       <label className="mt-3 block">
-        <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Sign emails as</span>
+        <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Sign emails as')}</span>
         <input
           className="field w-full"
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={() => name.trim() !== prefs.signName && void setPrefs({ signName: name.trim() })}
-          placeholder="Your first name"
+          placeholder={t('Your first name')}
         />
       </label>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
         <Sparkles size={13} className="text-violet-500" />
-        {status.ai ? 'AI writing is on (Claude).' : 'AI writing turns on once a Claude API key is added to the Hub server.'}
+        {status.ai ? t('AI writing is on (Claude).') : t('AI writing turns on once a Claude API key is added to the {app} server.', { app: APP_NAME })}
       </p>
       {(err || error) && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{err || error}</p>}
     </Card>

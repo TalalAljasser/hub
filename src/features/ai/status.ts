@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { APP_NAME } from '../../config'
 import { t } from '../../i18n'
 import { AI_CONFIGURED, AiError, friendlyAiError } from '../../lib/ai'
 import { useOnline } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
-import { PUSH_URL, PushError } from '../../lib/push'
+import { PUSH_URL } from '../../lib/push'
+import { serverErrorMessage } from '../profile/serverAccessLogic'
 
 /**
  * Whether Claude can be asked right now: the build has the Hub server, the device is
@@ -87,11 +89,10 @@ export function aiErrorText(e: unknown): string {
   const err = friendlyAiError(e)
   // Paused or out of budget: every AI entry point says so until the next check.
   if (err instanceof AiError && (err.code === 'ai_paused' || err.code === 'ai_budget')) cached = { state: 'paused', at: Date.now() - TTL + 30 * 60_000 }
-  if (err instanceof PushError || err instanceof Error) {
-    // The shared server helper talks about the "reminder server"; here it's the Hub server.
-    return err.message.replace('the reminder server', 'the Hub server') || t('Something went wrong. Try again.')
-  }
-  return t('Something went wrong. Try again.')
+  // The shared server helper talks about the "reminder server"; here it's the Hub server.
+  if (err instanceof Error && err.message === t('Couldn’t reach the reminder server. Check your connection.')) return t('Couldn’t reach the {app} server. Check your connection.', { app: APP_NAME })
+  // AiErrors are already in the app's words; the server's other answers are worded by their status.
+  return serverErrorMessage(err, t('Something went wrong. Try again.'))
 }
 
 /* ---------- Settings for the AI features (synced) ---------- */

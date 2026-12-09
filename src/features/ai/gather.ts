@@ -1,5 +1,6 @@
 import { addDays, format } from 'date-fns'
 import { db, getSetting } from '../../db'
+import { formatNumber, t } from '../../i18n'
 import { nowForAi } from '../../lib/ai'
 import { eventsOn, fromKey, toKey } from '../../lib/dates'
 import { savedInbox } from '../../lib/mail'
@@ -439,13 +440,15 @@ export async function gatherWeek(monday: string, now: Date): Promise<WeekData> {
   ]
   const fmt = (n: number) => formatMoney(n, prefs.currency, { whole: true })
   const spent = expenses.filter((e) => !e.excluded && e.currency === prefs.currency && e.amount > 0).reduce((n, e) => n + e.amount, 0)
+  // What the review shows at the top, in the app's language (the text above is for Claude).
+  const oneDecimal = (n: number) => formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
   const stats = [
-    { label: 'Tasks done', value: String(allDone.length) },
-    ...(habitWeek.length ? [{ label: 'Habit days', value: `${habitWeek.reduce((n, x) => n + x.met, 0)}/${habitWeek.length * 7}` }] : []),
-    ...(studyMin ? [{ label: 'Study', value: studyMin >= 60 ? `${Math.floor(studyMin / 60)}h ${studyMin % 60}m` : `${studyMin}m` }] : []),
-    ...(spent ? [{ label: 'Spent', value: fmt(spent) }] : []),
-    ...(moods.length ? [{ label: 'Mood', value: `${avgMood.toFixed(1)}/5` }] : []),
-    ...(avgSleep ? [{ label: 'Sleep', value: `${avgSleep.toFixed(1)}h` }] : []),
+    { label: t('Tasks done'), value: formatNumber(allDone.length) },
+    ...(habitWeek.length ? [{ label: t('Habit days'), value: `${formatNumber(habitWeek.reduce((n, x) => n + x.met, 0))}/${formatNumber(habitWeek.length * 7)}` }] : []),
+    ...(studyMin ? [{ label: t('Study'), value: studyMin >= 60 ? t('{h}h {m}m', { h: Math.floor(studyMin / 60), m: studyMin % 60 }) : t('{m}m', { m: studyMin }) }] : []),
+    ...(spent ? [{ label: t('Spent'), value: fmt(spent) }] : []),
+    ...(moods.length ? [{ label: t('Mood'), value: `${oneDecimal(avgMood)}/${formatNumber(5)}` }] : []),
+    ...(avgSleep ? [{ label: t('Sleep'), value: t('{h}h', { h: oneDecimal(avgSleep) }) }] : []),
   ]
   const thin = allDone.length + habitLogs.length + sessions.length + journal.length + expenses.length + workouts.length < 3
   return { text: `${header(b)}\n\n${renderSections(sections)}`, stats, thin }

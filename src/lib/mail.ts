@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { APP_NAME } from '../config'
 import { db, newId } from '../db'
+import { t } from '../i18n'
 import { useSetting } from './hooks'
 import { getPref, setPref, usePref } from './prefs'
 import { noteServerError, serverErrorMessage } from '../features/profile/serverAccess'
@@ -121,7 +123,7 @@ export function useMailStatus(): { status: MailStatus; refresh: () => Promise<vo
       setError('')
     } catch (e) {
       noteServerError(e)
-      setError(serverErrorMessage(e, 'Couldn’t check your email accounts.'))
+      setError(serverErrorMessage(e, t('Couldn’t check your email accounts.')))
     }
   }, [])
   const stale = Date.now() - status.updatedAt > STALE
@@ -174,7 +176,7 @@ async function fetchInbox(p: Provider): Promise<void> {
   } catch (e) {
     const cur = ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX
     noteServerError(e)
-    await db.kv.put({ key: inboxKey(p), value: { ...cur, error: serverErrorMessage(e, 'Couldn’t load emails.') } })
+    await db.kv.put({ key: inboxKey(p), value: { ...cur, error: serverErrorMessage(e, t('Couldn’t load emails.')) } })
     // The server dropped a sign-in it can't use: show Connect again.
     if (e instanceof ApiError && e.status === 409) await fetchMailStatus().catch(() => {})
     throw e
@@ -208,7 +210,7 @@ export function useInbox(providers: Provider[], auto = true) {
     setError('')
     const results = await Promise.allSettled((key.split(',') as Provider[]).map((p) => fetchInbox(p)))
     const failed = results.find((r) => r.status === 'rejected')
-    if (failed) setError(serverErrorMessage(failed.reason, 'Couldn’t load emails.'))
+    if (failed) setError(serverErrorMessage(failed.reason, t('Couldn’t load emails.')))
     setLoading(false)
   }, [key])
 
@@ -437,8 +439,8 @@ export function useDictation(onText: (text: string) => void) {
       setInterim(live)
     }
     r.onerror = (e) => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setError('Allow the microphone for Hub to talk to it.')
-      else if (e.error !== 'no-speech' && e.error !== 'aborted') setError('Couldn’t hear that. Try again.')
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setError(t('Allow the microphone for {app} to talk to it.', { app: APP_NAME }))
+      else if (e.error !== 'no-speech' && e.error !== 'aborted') setError(t('Couldn’t hear that. Try again.'))
     }
     r.onend = () => {
       setListening(false)
@@ -455,5 +457,5 @@ export function useDictation(onText: (text: string) => void) {
 }
 
 export function displayName(a: Address): string {
-  return a.name || a.email.split('@')[0] || 'Unknown'
+  return a.name || a.email.split('@')[0] || t('Unknown')
 }

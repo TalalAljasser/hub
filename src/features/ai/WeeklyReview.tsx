@@ -5,6 +5,7 @@ import { db, deleteOwn, getOwn, putOwn } from '../../db'
 import { oldId } from '../../lib/privateId'
 import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, IconButton, Sheet, cx } from '../../components/ui'
+import { formatNumber, t } from '../../i18n'
 import { aiJson, clip } from '../../lib/ai'
 import { haptic } from '../../lib/haptics'
 import { useNow } from '../../lib/hooks'
@@ -31,21 +32,21 @@ export function WeeklyReviewSheet({ open, onClose }: { open: boolean; onClose: (
   const latest = mondayOf(now)
 
   return (
-    <Sheet open={open} onClose={onClose} title="Weekly review">
+    <Sheet open={open} onClose={onClose} title={t('Weekly review')}>
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <IconButton label="Week before" onClick={() => setWeek((w) => shiftWeek(w, -1))}>
-            <ChevronLeft size={18} />
+          <IconButton label={t('Week before')} onClick={() => setWeek((w) => shiftWeek(w, -1))}>
+            <ChevronLeft size={18} className="rtl:-scale-x-100" />
           </IconButton>
           <p className="text-center text-sm font-semibold">{weekLabel(week)}</p>
-          <IconButton label="Week after" disabled={week >= latest} onClick={() => setWeek((w) => shiftWeek(w, 1))}>
-            <ChevronRight size={18} />
+          <IconButton label={t('Week after')} disabled={week >= latest} onClick={() => setWeek((w) => shiftWeek(w, 1))}>
+            <ChevronRight size={18} className="rtl:-scale-x-100" />
           </IconButton>
         </div>
         {open && <WeekPanel key={week} week={week} state={state} />}
         {past.length > 0 && (
           <section>
-            <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">Past reviews</h3>
+            <h3 className="mb-1.5 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{t('Past reviews')}</h3>
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {past.map((r) => (
                 <li key={r.id}>
@@ -55,10 +56,10 @@ export function WeeklyReviewSheet({ open, onClose }: { open: boolean; onClose: (
                       haptic()
                       setWeek(r.week)
                     }}
-                    className={cx('flex w-full items-baseline gap-3 py-2 text-left', r.week === week && 'text-accent-700 dark:text-accent-300')}
+                    className={cx('flex w-full items-baseline gap-3 py-2 text-start', r.week === week && 'text-accent-700 dark:text-accent-300')}
                   >
                     <span className="w-36 shrink-0 text-sm font-medium">{weekLabel(r.week)}</span>
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-500 dark:text-slate-400">{r.text.split('\n')[0] || r.notes || 'Notes only'}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-slate-500 dark:text-slate-400">{r.text.split('\n')[0] || r.notes || t('Notes only')}</span>
                   </button>
                 </li>
               ))}
@@ -98,7 +99,7 @@ function WeekPanel({ week, state }: { week: string; state: AiState }) {
       const d = data ?? (await gatherWeek(week, new Date()))
       const raw = await aiJson<unknown>({ feature: 'review', data: { week: clip(d.text, 40_000) } })
       const parsed = parseReview(raw)
-      if (!parsed.summary && !parsed.wins.length) throw new Error('Claude’s review came back empty. Try again.')
+      if (!parsed.summary && !parsed.wins.length) throw new Error(t('Claude’s review came back empty. Try again.'))
       setDraft(parsed)
     } catch (e) {
       setError(aiErrorText(e))
@@ -118,11 +119,11 @@ function WeekPanel({ week, state }: { week: string; state: AiState }) {
     try {
       await putOwn(db.reviews, row)
       haptic('success')
-      toast('Review saved.', { tone: 'success', undo: () => (before ? putOwn(db.reviews, before) : deleteOwn(db.reviews, id)) })
+      toast(t('Review saved.'), { tone: 'success', undo: () => (before ? putOwn(db.reviews, before) : deleteOwn(db.reviews, id)) })
       setDraft(null)
       setNotesEdit(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t save the review.')
+      setError(e instanceof Error ? e.message : t('Couldn’t save the review.'))
     } finally {
       setBusy(null)
     }
@@ -149,20 +150,20 @@ function WeekPanel({ week, state }: { week: string; state: AiState }) {
           {data.stats.map((s) => (
             <div key={s.label} className="rounded-xl bg-slate-50 px-2.5 py-2 text-center dark:bg-slate-800/60">
               <p className="text-base font-semibold tabular-nums">{s.value}</p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">{s.label}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{s.label}</p>
             </div>
           ))}
         </div>
       )}
 
-      {busy === 'write' && <Thinking text="Looking back at your week…" />}
+      {busy === 'write' && <Thinking text={t('Looking back at your week…')} />}
       {!busy && shown && <ReviewView review={shown} />}
       {!busy && !shown && (
         <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center dark:border-slate-700">
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            {saved === undefined ? '' : 'Claude looks back at your week (tasks, habits, sleep, spending, study and mood) and suggests three things to focus on next.'}
+            {saved === undefined ? '' : t('Claude looks back at your week (tasks, habits, sleep, spending, study and mood) and suggests three things to focus on next.')}
           </p>
-          {data?.thin && <p className="mt-1 text-xs text-slate-400">Not much was logged this week, so it’ll be a short one.</p>}
+          {data?.thin && <p className="mt-1 text-xs text-slate-400">{t('Not much was logged this week, so it’ll be a short one.')}</p>}
         </div>
       )}
 
@@ -171,39 +172,39 @@ function WeekPanel({ week, state }: { week: string; state: AiState }) {
 
       <label className="block">
         <span className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-          <NotebookPen size={13} /> Your notes
+          <NotebookPen size={13} /> {t('Your notes')}
         </span>
         <textarea
           className="field min-h-24 resize-y text-sm"
           value={notes}
           onChange={(e) => setNotesEdit(e.target.value)}
           onBlur={() => void saveNotes()}
-          placeholder="What went well, what didn’t, anything to remember…"
+          placeholder={t('What went well, what didn’t, anything to remember…')}
         />
       </label>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1">
           {saved && !draft && (
-            <IconButton label="Delete this review" onClick={() => void removeWithUndo('reviews', [id, oldId(id)], 'Review deleted.')}>
+            <IconButton label={t('Delete this review')} onClick={() => void removeWithUndo('reviews', [id, oldId(id)], t('Review deleted.'))}>
               <Trash2 size={17} />
             </IconButton>
           )}
           {draft && (
             <Button variant="ghost" onClick={() => setDraft(null)} disabled={!!busy}>
-              Discard
+              {t('Discard')}
             </Button>
           )}
         </div>
         <div className="flex items-center gap-2">
           {state === 'ready' && (
             <Button variant={shown ? 'ghost' : 'primary'} disabled={!canWrite} onClick={() => void write()}>
-              <Sparkles size={16} /> {shown ? 'Write again' : 'Write my review'}
+              <Sparkles size={16} /> {shown ? t('Write again') : t('Write my review')}
             </Button>
           )}
           {(draft || (!saved && notes.trim())) && (
             <Button variant="primary" disabled={!!busy} onClick={() => void save()}>
-              Save review
+              {t('Save review')}
             </Button>
           )}
         </div>
@@ -216,9 +217,9 @@ function ReviewView({ review }: { review: ReviewDraft }) {
   return (
     <div className="space-y-3 text-sm">
       {review.summary && <p className="leading-relaxed">{review.summary}</p>}
-      <Group title="Wins" items={review.wins} tone="text-emerald-600 dark:text-emerald-400" />
-      <Group title="Patterns" items={review.patterns} tone="text-amber-600 dark:text-amber-400" />
-      <Group title="Focus next week" items={review.focus} tone="text-accent-600 dark:text-accent-400" numbered />
+      <Group title={t('Wins')} items={review.wins} tone="text-emerald-600 dark:text-emerald-400" />
+      <Group title={t('Patterns')} items={review.patterns} tone="text-amber-600 dark:text-amber-400" />
+      <Group title={t('Focus next week')} items={review.focus} tone="text-accent-600 dark:text-accent-400" numbered />
     </div>
   )
 }
@@ -231,7 +232,7 @@ function Group({ title, items, tone, numbered }: { title: string; items: string[
       <ul className="space-y-1">
         {items.map((it, i) => (
           <li key={i} className="flex gap-2">
-            <span className={cx('shrink-0 font-semibold tabular-nums', tone)}>{numbered ? `${i + 1}.` : '•'}</span>
+            <span className={cx('shrink-0 font-semibold tabular-nums', tone)}>{numbered ? `${formatNumber(i + 1)}.` : '•'}</span>
             <span className="min-w-0">{it}</span>
           </li>
         ))}
