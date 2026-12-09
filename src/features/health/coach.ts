@@ -11,6 +11,10 @@
  *    30 min or more; at least 30 min on an easy or rest day.
  */
 
+import { formatNumber, msg, t } from '../../i18n'
+import { formatPercent } from './format'
+import { formatHours } from './recovery'
+
 export type CoachLevel = 'push' | 'normal' | 'easy' | 'rest'
 
 export interface CoachInput {
@@ -43,33 +47,40 @@ const down = (l: CoachLevel): CoachLevel => ORDER[Math.min(ORDER.length - 1, ORD
 export const STRAIN_LIMIT: Record<CoachLevel, number> = { push: 18, normal: 14, easy: 10, rest: 7 }
 
 export const HEADLINE: Record<CoachLevel, string> = {
-  push: 'A good day to push',
-  normal: 'Train as planned',
-  easy: 'Keep it light today',
-  rest: 'Take a rest day',
+  push: msg('A good day to push'),
+  normal: msg('Train as planned'),
+  easy: msg('Keep it light today'),
+  rest: msg('Take a rest day'),
 }
 
 const WHAT: Record<CoachLevel, string> = {
-  push: 'Go for a hard session or a personal best.',
-  normal: 'A normal workout is fine. Don’t chase records.',
-  easy: 'Easy cardio, mobility or technique work. Skip the heavy lifts.',
-  rest: 'Walk, stretch, drink water and let your body catch up.',
-}
-
-const hours = (h: number) => {
-  const m = Math.round(h * 60)
-  return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} m` : ''}` : `${m} m`
+  push: msg('Go for a hard session or a personal best.'),
+  normal: msg('A normal workout is fine. Don’t chase records.'),
+  easy: msg('Easy cardio, mobility or technique work. Skip the heavy lifts.'),
+  rest: msg('Walk, stretch, drink water and let your body catch up.'),
 }
 
 export function coach(i: CoachInput): CoachAdvice {
   const r = Math.round(i.recovery)
   let level: CoachLevel = r >= 67 ? 'push' : r >= 34 ? 'normal' : r >= 20 ? 'easy' : 'rest'
-  const why: string[] = [`Recovery is ${r}%${r >= 67 ? ', in the green' : r >= 34 ? ', in the yellow' : ', in the red'}.`]
+  const percent = formatPercent(r / 100)
+  const why: string[] = [
+    r >= 67
+      ? t('Recovery is {percent}, in the green.', { percent })
+      : r >= 34
+        ? t('Recovery is {percent}, in the yellow.', { percent })
+        : t('Recovery is {percent}, in the red.', { percent }),
+  ]
 
   const flags: string[] = []
-  if (i.hrv && i.usual?.hrv && i.hrv <= i.usual.hrv * 0.8) flags.push(`HRV is well below your usual (${Math.round(i.hrv)} vs ${Math.round(i.usual.hrv)} ms).`)
+  if (i.hrv && i.usual?.hrv && i.hrv <= i.usual.hrv * 0.8) flags.push(t('HRV is well below your usual ({hrv} vs {usual} ms).', { hrv: Math.round(i.hrv), usual: Math.round(i.usual.hrv) }))
   if (i.rhr && i.usual?.rhr && i.rhr >= i.usual.rhr + 5)
-    flags.push(`Resting heart rate is up (${Math.round(i.rhr)} vs your usual ${Math.round(i.usual.rhr)} bpm): stress, alcohol, a late meal or a bug can do that.`)
+    flags.push(
+      t('Resting heart rate is up ({rhr} vs your usual {usual} bpm): stress, alcohol, a late meal or a bug can do that.', {
+        rhr: Math.round(i.rhr),
+        usual: Math.round(i.usual.rhr),
+      }),
+    )
   if (flags.length) {
     level = down(level)
     why.push(...flags)
@@ -78,20 +89,23 @@ export function coach(i: CoachInput): CoachAdvice {
   const debt = i.sleepHours !== undefined && i.needHours ? Math.max(0, Math.round((i.needHours - i.sleepHours) * 100) / 100) : 0
   if (debt >= 1.5 && level === 'push') {
     level = 'normal'
-    why.push(`You slept ${hours(debt)} less than you needed, so don’t go all out.`)
+    why.push(t('You slept {time} less than you needed, so don’t go all out.', { time: formatHours(debt) }))
   } else if (debt >= 1 && level === 'normal' && r < 50) {
     level = 'easy'
-    why.push(`You slept ${hours(debt)} less than you needed.`)
+    why.push(t('You slept {time} less than you needed.', { time: formatHours(debt) }))
   } else if (debt >= 0.5) {
-    why.push(`You slept ${hours(debt)} less than you needed.`)
+    why.push(t('You slept {time} less than you needed.', { time: formatHours(debt) }))
   }
 
-  const points = [WHAT[level], ...why]
-  if (i.strain !== undefined && i.strain >= STRAIN_LIMIT[level]) points.unshift(`You’ve already reached a strain of ${i.strain.toFixed(1)}: that’s enough for today.`)
+  const points = [t(WHAT[level]), ...why]
+  if (i.strain !== undefined && i.strain >= STRAIN_LIMIT[level]) {
+    const strain = formatNumber(i.strain, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    points.unshift(t('You’ve already reached a strain of {strain}: that’s enough for today.', { strain }))
+  }
 
   let bedEarlier = debt >= 0.5 ? Math.min(90, Math.ceil((debt * 60) / 15) * 15) : 0
   if (level === 'easy' || level === 'rest') bedEarlier = Math.max(bedEarlier, 30)
-  return { level, headline: HEADLINE[level], points, bedEarlier, sleepDebt: debt }
+  return { level, headline: t(HEADLINE[level]), points, bedEarlier, sleepDebt: debt }
 }
 
 /* ---------- Your usual numbers ---------- */

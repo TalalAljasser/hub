@@ -1,7 +1,9 @@
 import { differenceInCalendarDays } from 'date-fns'
+import { formatNumber, msg, t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { WhoopWorkout } from '../../lib/whoop'
 import type { Workout, WorkoutSet, WorkoutTemplate } from '../../types'
+import { formatKg, joinList } from './format'
 
 /* ---------- Finished workouts ---------- */
 
@@ -49,20 +51,14 @@ export function previousSets(workouts: Workout[], exercise: string): WorkoutSet[
   return []
 }
 
-const kgFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
-
-export function formatKg(n: number): string {
-  return `${kgFmt.format(n)} kg`
-}
-
 /** "8 × 60 kg", or "12 reps" for a set without weight. */
 export function formatSet(s: WorkoutSet): string {
-  return s.weight ? `${s.reps} × ${formatKg(s.weight)}` : `${s.reps} reps`
+  return s.weight ? `${formatNumber(s.reps)} × ${formatKg(s.weight)}` : tn(s.reps, '{n} reps', '{n} reps')
 }
 
 /** Short form for hints: "8×60, 8×60, 6×62.5" */
 export function formatSetsShort(sets: WorkoutSet[]): string {
-  return sets.map((s) => (s.weight ? `${s.reps}×${kgFmt.format(s.weight)}` : `${s.reps}`)).join(', ')
+  return joinList(sets.map((s) => (s.weight ? `${formatNumber(s.reps)}×${formatNumber(s.weight, { maximumFractionDigits: 2 })}` : formatNumber(s.reps))))
 }
 
 /* ---------- Templates and what's next ---------- */
@@ -94,9 +90,9 @@ export function nextTemplate(templates: WorkoutTemplate[], workouts: Workout[]):
 /** "today", "yesterday", "3 days ago" */
 export function daysAgo(date: string, today: string): string {
   const n = differenceInCalendarDays(fromKey(today), fromKey(date))
-  if (n <= 0) return 'today'
-  if (n === 1) return 'yesterday'
-  return `${n} days ago`
+  if (n <= 0) return t('today')
+  if (n === 1) return t('yesterday')
+  return tn(n, '{n} day ago', '{n} days ago')
 }
 
 /** Whoop workouts that started on a given local day. */
@@ -107,18 +103,19 @@ export function whoopOn(workouts: WhoopWorkout[], date: string): WhoopWorkout[] 
   })
 }
 
+/** In English here; saved in the app's language (see addStarterSplit). */
 export const STARTER_SPLIT: { name: string; exercises: string[] }[] = [
   {
-    name: 'Push',
-    exercises: ['Bench press', 'Overhead press', 'Incline dumbbell press', 'Lateral raise', 'Triceps pushdown'],
+    name: msg('Push'),
+    exercises: [msg('Bench press'), msg('Overhead press'), msg('Incline dumbbell press'), msg('Lateral raise'), msg('Triceps pushdown')],
   },
   {
-    name: 'Pull',
-    exercises: ['Pull-up', 'Barbell row', 'Lat pulldown', 'Face pull', 'Biceps curl'],
+    name: msg('Pull'),
+    exercises: [msg('Pull-up'), msg('Barbell row'), msg('Lat pulldown'), msg('Face pull'), msg('Biceps curl')],
   },
   {
-    name: 'Legs',
-    exercises: ['Squat', 'Romanian deadlift', 'Leg press', 'Leg curl', 'Calf raise'],
+    name: msg('Legs'),
+    exercises: [msg('Squat'), msg('Romanian deadlift'), msg('Leg press'), msg('Leg curl'), msg('Calf raise')],
   },
 ]
 
@@ -146,7 +143,7 @@ export interface WorkoutDraft {
 
 export function newDraft(template: WorkoutTemplate | undefined, now: Date): WorkoutDraft {
   return {
-    name: template?.name ?? 'Workout',
+    name: template?.name ?? t('Workout'),
     templateId: template?.id,
     date: toKey(now),
     startedAt: now.getTime(),
@@ -156,8 +153,8 @@ export function newDraft(template: WorkoutTemplate | undefined, now: Date): Work
 
 /** A number from an input; accepts "62,5" as well as "62.5". NaN when blank or not a number. */
 export function parseNum(s: string): number {
-  const t = s.trim().replace(',', '.')
-  return t === '' ? NaN : Number(t)
+  const v = s.trim().replace(',', '.')
+  return v === '' ? NaN : Number(v)
 }
 
 /** A logged set from the inputs, or null when the reps aren't filled in yet. */
@@ -190,5 +187,5 @@ export function setToDraft(s: WorkoutSet): DraftSet {
 /** The workout in progress in a few words: "Push · 6 sets" */
 export function draftSummary(d: WorkoutDraft): string {
   const n = draftSets(d).length
-  return `${d.name} · ${n} set${n === 1 ? '' : 's'}`
+  return tn(n, '{name} · {n} set', '{name} · {n} sets', { name: d.name })
 }

@@ -2,6 +2,7 @@ import { Timer, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, IconButton } from '../../components/ui'
+import { formatNumber, t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import { useSetting } from '../../lib/hooks'
 import { scheduleOnce } from '../../lib/push'
@@ -16,12 +17,12 @@ interface RestSetting {
 
 const KEY = 'rest-timer'
 const CHOICES = [60, 90, 120, 180]
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+const clock = (s: number) => `${formatNumber(Math.floor(s / 60))}:${formatNumber(s % 60, { minimumIntegerDigits: 2 })}`
 
 function notify(endsAt: number) {
   void scheduleOnce(
     KEY,
-    endsAt ? { at: endsAt, title: 'Rest over', body: 'Time for your next set.', url: '#/health?tab=workouts', tag: KEY } : null,
+    endsAt ? { at: endsAt, title: t('Rest over'), body: t('Time for your next set.'), url: '#/health?tab=workouts', tag: KEY } : null,
   )
 }
 
@@ -44,7 +45,7 @@ export function RestTimer() {
     // Only buzz if it ended just now (not when coming back long after).
     if (now - rest.endsAt < 60_000) {
       haptic('success')
-      toast('Rest over. Time for your next set.', { tone: 'success' })
+      toast(t('Rest over. Time for your next set.'), { tone: 'success' })
     }
   }, [loaded, running, now, rest.endsAt, setRest])
 
@@ -76,22 +77,22 @@ export function RestTimer() {
           <span className="min-w-14 text-2xl font-bold tabular-nums" role="timer" aria-live="off">
             {clock(left)}
           </span>
-          <div className="ml-auto flex items-center gap-1.5">
-            <Button size="sm" onClick={() => nudge(-15)} aria-label="15 seconds less">
-              −15s
+          <div className="ms-auto flex items-center gap-1.5">
+            <Button size="sm" onClick={() => nudge(-15)} aria-label={t('{n} seconds less', { n: 15 })}>
+              {t('−{n}s', { n: 15 })}
             </Button>
-            <Button size="sm" onClick={() => nudge(15)} aria-label="15 seconds more">
-              +15s
+            <Button size="sm" onClick={() => nudge(15)} aria-label={t('{n} seconds more', { n: 15 })}>
+              {t('+{n}s', { n: 15 })}
             </Button>
-            <IconButton label="Stop rest timer" className="h-8 w-8" onClick={stop}>
+            <IconButton label={t('Stop rest timer')} className="h-8 w-8" onClick={stop}>
               <X size={15} />
             </IconButton>
           </div>
         </>
       ) : (
         <>
-          <span className="text-sm font-medium">Rest</span>
-          <div className="ml-auto flex flex-wrap gap-1.5">
+          <span className="text-sm font-medium">{t('Rest')}</span>
+          <div className="ms-auto flex flex-wrap gap-1.5">
             {CHOICES.map((s) => (
               <Button key={s} size="sm" variant={s === rest.length ? 'primary' : 'subtle'} onClick={() => start(s)}>
                 {clock(s)}

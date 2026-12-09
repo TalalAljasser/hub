@@ -15,6 +15,8 @@ import {
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, Card, Chip, Empty, Field, IconButton, Sheet } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { formatNumber, t, tn } from '../../i18n'
 import { formatClock, relativeDay, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useNow } from '../../lib/hooks'
@@ -22,6 +24,7 @@ import { useProfile } from '../../lib/profile'
 import { useWhoop, type WhoopWorkout } from '../../lib/whoop'
 import type { Workout, WorkoutSet, WorkoutTemplate } from '../../types'
 import { changeDraft, useDraft, useTemplates, useWorkouts } from './data'
+import { formatKcal, formatKg, joinList } from './format'
 import { PlatesSheet } from './PlatesSheet'
 import { newRecords } from './progress'
 import { RecordsCard } from './RecordsCard'
@@ -32,7 +35,6 @@ import {
   bestSets,
   daysAgo,
   draftSets,
-  formatKg,
   formatSet,
   formatSetsShort,
   newDraft,
@@ -58,7 +60,7 @@ export function WorkoutsView() {
   // Every exercise name used so far, offered while typing.
   const names = useMemo(() => {
     const all = new Map<string, string>()
-    for (const t of templates) for (const e of t.exercises) all.set(e.toLowerCase(), e)
+    for (const tpl of templates) for (const e of tpl.exercises) all.set(e.toLowerCase(), e)
     for (const w of workouts) for (const s of w.sets) all.set(s.exercise.toLowerCase(), s.exercise)
     return [...all.values()].sort((a, b) => a.localeCompare(b))
   }, [templates, workouts])
@@ -74,7 +76,7 @@ export function WorkoutsView() {
       {draft ? (
         <Logger draft={draft} setDraft={setDraft} workouts={workouts} />
       ) : (
-        <Overview templates={templates} workouts={workouts} onStart={(t) => setDraft(newDraft(t, new Date()))} />
+        <Overview templates={templates} workouts={workouts} onStart={(tpl) => setDraft(newDraft(tpl, new Date()))} />
       )}
     </>
   )
@@ -112,66 +114,66 @@ function Overview({
         <div className="min-w-0 flex-1">
           {next ? (
             <>
-              <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">Next up</p>
+              <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t('Next up')}</p>
               <p className="truncate text-lg leading-tight font-semibold">{next.name}</p>
             </>
           ) : (
-            <p className="font-semibold">Ready to train?</p>
+            <p className="font-semibold">{t('Ready to train?')}</p>
           )}
           <p className="truncate text-sm text-slate-500 dark:text-slate-400">
-            {last ? `Last: ${last.name} · ${daysAgo(last.date, today)}` : 'No workouts logged yet'}
+            {last ? t('Last: {name} · {when}', { name: last.name, when: daysAgo(last.date, today) }) : t('No workouts logged yet')}
           </p>
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
           {next && (
             <Button variant="primary" className="flex-1 sm:flex-none" onClick={() => onStart(next)}>
-              <Play size={15} /> Start {next.name}
+              <Play size={15} /> {t('Start {name}', { name: next.name })}
             </Button>
           )}
           <Button className="flex-1 sm:flex-none" onClick={() => onStart(undefined)}>
-            {next ? 'Empty workout' : 'Start a workout'}
+            {next ? t('Empty workout') : t('Start a workout')}
           </Button>
         </div>
       </section>
 
       <div className="grid items-start gap-4 md:grid-cols-[2fr_3fr]">
         <Card
-          title="Your split"
+          title={t('Your split')}
           action={
             split.length > 0 && (
               <Button size="sm" variant="ghost" onClick={() => setEditing('new')}>
-                <Plus size={14} /> Day
+                <Plus size={14} /> {t('Day')}
               </Button>
             )
           }
         >
           {split.length === 0 ? (
             <div className="text-sm text-slate-500 dark:text-slate-400">
-              <p>Your split is the days you rotate through. Hub suggests the next one each time.</p>
+              <p>{t('Your split is the days you rotate through. {app} suggests the next one each time.', { app: APP_NAME })}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="primary" size="sm" onClick={() => void addStarterSplit()}>
-                  <Sparkles size={14} /> Add Push / Pull / Legs
+                  <Sparkles size={14} /> {t('Add Push / Pull / Legs')}
                 </Button>
                 <Button size="sm" onClick={() => setEditing('new')}>
-                  <Plus size={14} /> Make my own
+                  <Plus size={14} /> {t('Make my own')}
                 </Button>
               </div>
             </div>
           ) : (
             <ul className="-my-1 divide-y divide-slate-100 dark:divide-slate-800">
-              {split.map((t) => (
-                <li key={t.id} className="flex items-center gap-2 py-2">
-                  <button type="button" onClick={() => setEditing(t)} className="min-w-0 flex-1 text-left" aria-label={`Edit ${t.name}`}>
+              {split.map((tpl) => (
+                <li key={tpl.id} className="flex items-center gap-2 py-2">
+                  <button type="button" onClick={() => setEditing(tpl)} className="min-w-0 flex-1 text-start" aria-label={t('Edit {name}', { name: tpl.name })}>
                     <span className="flex items-center gap-1.5 font-medium">
-                      <span className="truncate">{t.name}</span>
-                      {next?.id === t.id && <Chip className="bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">Next</Chip>}
+                      <span className="truncate">{tpl.name}</span>
+                      {next?.id === tpl.id && <Chip className="bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300">{t('Next')}</Chip>}
                     </span>
                     <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                      {t.exercises.length ? t.exercises.join(' · ') : 'No exercises yet'}
+                      {tpl.exercises.length ? tpl.exercises.join(' · ') : t('No exercises yet')}
                     </span>
                   </button>
-                  <Button size="sm" onClick={() => onStart(t)} aria-label={`Start ${t.name}`}>
-                    <Play size={13} /> Start
+                  <Button size="sm" onClick={() => onStart(tpl)} aria-label={t('Start {name}', { name: tpl.name })}>
+                    <Play size={13} /> {t('Start')}
                   </Button>
                 </li>
               ))}
@@ -179,10 +181,10 @@ function Overview({
           )}
         </Card>
 
-        <Card title="History" action={history.length > 0 && <span className="text-xs text-slate-400 dark:text-slate-500">{history.length} logged</span>}>
+        <Card title={t('History')} action={history.length > 0 && <span className="text-xs text-slate-400 dark:text-slate-500">{tn(history.length, '{n} logged', '{n} logged')}</span>}>
           {history.length === 0 ? (
-            <Empty icon={<History size={32} />} title="No workouts yet">
-              Start one above. Log each set as you go and finish when you’re done.
+            <Empty icon={<History size={32} />} title={t('No workouts yet')}>
+              {t('Start one above. Log each set as you go and finish when you’re done.')}
             </Empty>
           ) : (
             <>
@@ -193,14 +195,14 @@ function Overview({
               </ul>
               {history.length > shown && (
                 <Button size="sm" variant="ghost" className="mt-2 w-full" onClick={() => setShown((n) => n + 20)}>
-                  Show more
+                  {t('Show more')}
                 </Button>
               )}
             </>
           )}
           {profile.whoop && whoop.connected && (
             <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
-              Workouts are kept in Hub (Whoop doesn’t take them from other apps). Whoop’s own reading for the day shows under each one.
+              {t('Workouts are kept in {app} (Whoop doesn’t take them from other apps). Whoop’s own reading for the day shows under each one.', { app: APP_NAME })}
             </p>
           )}
         </Card>
@@ -213,8 +215,6 @@ function Overview({
   )
 }
 
-const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
-
 function WorkoutItem({ workout: w, whoop, now }: { workout: Workout; whoop: WhoopWorkout[]; now: Date }) {
   const volume = totalVolume(w.sets)
   return (
@@ -223,14 +223,14 @@ function WorkoutItem({ workout: w, whoop, now }: { workout: Workout; whoop: Whoo
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{w.name}</p>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {relativeDay(w.date, now)} · {w.sets.length} set{w.sets.length === 1 ? '' : 's'}
-            {volume > 0 && ` · ${intFmt.format(volume)} kg`}
+            {relativeDay(w.date, now)} · {tn(w.sets.length, '{n} set', '{n} sets')}
+            {volume > 0 && ` · ${formatKg(volume, 0)}`}
           </p>
         </div>
         <IconButton
-          label={`Delete ${w.name} workout`}
-          className="-mt-1 -mr-2 h-8 w-8 hover:text-rose-600 dark:hover:text-rose-400"
-          onClick={() => void removeWithUndo('workouts', w.id, `${w.name} workout deleted`)}
+          label={t('Delete {name} workout', { name: w.name })}
+          className="-mt-1 -me-2 h-8 w-8 hover:text-rose-600 dark:hover:text-rose-400"
+          onClick={() => void removeWithUndo('workouts', w.id, t('{name} workout deleted', { name: w.name }))}
         >
           <Trash2 size={15} />
         </IconButton>
@@ -249,9 +249,9 @@ function WorkoutItem({ workout: w, whoop, now }: { workout: Workout; whoop: Whoo
         <p key={x.id} className="mt-1.5 flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
           <Activity size={12} className="shrink-0" />
           <span className="truncate">
-            Whoop: {x.sport} · strain {formatStrain(x.strain)}
-            {x.avgHr ? ` · avg ${Math.round(x.avgHr)} bpm` : ''}
-            {x.kcal ? ` · ${intFmt.format(x.kcal)} kcal` : ''}
+            {t('Whoop: {sport} · strain {strain}', { sport: x.sport, strain: formatStrain(x.strain) })}
+            {x.avgHr ? ` · ${tn(Math.round(x.avgHr), 'avg {n} bpm', 'avg {n} bpm')}` : ''}
+            {x.kcal ? ` · ${formatKcal(x.kcal)}` : ''}
           </span>
         </p>
       ))}
@@ -294,53 +294,53 @@ function TemplateSheet({ template, onClose }: { template: WorkoutTemplate | null
     <Sheet
       open
       onClose={onClose}
-      title={template ? 'Edit day' : 'New day'}
+      title={template ? t('Edit day') : t('New day')}
       footer={
         <>
           {template ? (
             <Button
               variant="danger"
               onClick={() => {
-                void removeWithUndo('workoutTemplates', template.id, `${template.name} deleted. Your workouts are kept.`)
+                void removeWithUndo('workoutTemplates', template.id, t('{name} deleted. Your workouts are kept.', { name: template.name }))
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" onClick={save} disabled={!name.trim()}>
-            {template ? 'Save' : 'Create'}
+            {template ? t('Save') : t('Create')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Name">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Push, Upper body" autoFocus={!template} />
+        <Field label={t('Name')}>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Push, Upper body')} autoFocus={!template} />
         </Field>
         <div>
-          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Exercises</span>
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Exercises')}</span>
           {exercises.length > 0 && (
             <ol className="mb-2 space-y-1.5">
               {exercises.map((e, i) => (
                 <li key={i} className="flex items-center gap-1">
-                  <span className="w-5 shrink-0 text-xs font-semibold text-slate-400 tabular-nums">{i + 1}</span>
+                  <span className="w-5 shrink-0 text-xs font-semibold text-slate-400 tabular-nums">{formatNumber(i + 1)}</span>
                   <input
                     className="field py-1.5"
                     value={e}
                     list={EXERCISE_LIST}
                     onChange={(ev) => setExercises((xs) => xs.map((x, k) => (k === i ? ev.target.value : x)))}
-                    aria-label={`Exercise ${i + 1}`}
+                    aria-label={t('Exercise {n}', { n: i + 1 })}
                   />
-                  <IconButton label="Move up" className="h-8 w-8 shrink-0" disabled={i === 0} onClick={() => move(i, -1)}>
+                  <IconButton label={t('Move up')} className="h-8 w-8 shrink-0" disabled={i === 0} onClick={() => move(i, -1)}>
                     <ArrowUp size={15} />
                   </IconButton>
-                  <IconButton label="Move down" className="h-8 w-8 shrink-0" disabled={i === exercises.length - 1} onClick={() => move(i, 1)}>
+                  <IconButton label={t('Move down')} className="h-8 w-8 shrink-0" disabled={i === exercises.length - 1} onClick={() => move(i, 1)}>
                     <ArrowDown size={15} />
                   </IconButton>
-                  <IconButton label={`Remove ${e || 'exercise'}`} className="h-8 w-8 shrink-0" onClick={() => setExercises((xs) => xs.filter((_, k) => k !== i))}>
+                  <IconButton label={e ? t('Remove {name}', { name: e }) : t('Remove exercise')} className="h-8 w-8 shrink-0" onClick={() => setExercises((xs) => xs.filter((_, k) => k !== i))}>
                     <X size={15} />
                   </IconButton>
                 </li>
@@ -359,12 +359,12 @@ function TemplateSheet({ template, onClose }: { template: WorkoutTemplate | null
               value={adding}
               list={EXERCISE_LIST}
               onChange={(e) => setAdding(e.target.value)}
-              placeholder="Add an exercise"
-              aria-label="New exercise"
+              placeholder={t('Add an exercise')}
+              aria-label={t('New exercise')}
               enterKeyHint="done"
             />
             <Button type="submit" disabled={!adding.trim()}>
-              <Plus size={15} /> Add
+              <Plus size={15} /> {t('Add')}
             </Button>
           </form>
         </div>
@@ -410,7 +410,7 @@ function Logger({
     const before = draft
     setDraft(null)
     haptic('warning')
-    toast('Workout discarded.', { undo: () => changeDraft((cur) => cur ?? before) })
+    toast(t('Workout discarded.'), { undo: () => changeDraft((cur) => cur ?? before) })
   }
 
   /** Removes an exercise; one with sets logged can be put back with Undo. */
@@ -420,7 +420,7 @@ function Logger({
     patch((d) => ({ ...d, exercises: d.exercises.filter((_, k) => k !== i) }))
     if (!ex?.sets.length) return
     haptic('warning')
-    toast(ex.name ? `${ex.name} removed.` : 'Exercise removed.', {
+    toast(ex.name ? t('{name} removed.', { name: ex.name }) : t('Exercise removed.'), {
       undo: () =>
         changeDraft((cur) => (cur && cur.startedAt === startedAt ? { ...cur, exercises: [...cur.exercises.slice(0, i), ex, ...cur.exercises.slice(i)] } : cur)),
     })
@@ -435,9 +435,14 @@ function Logger({
       setDraft(null)
       haptic('success')
       if (records.length) {
-        toast(records.length === 1 ? `New record! ${records[0].text}.` : `${records.length} new records: ${records.map((r) => r.exercise).join(', ')}.`, { tone: 'success', ms: 7000 })
+        toast(
+          records.length === 1
+            ? t('New record! {record}.', { record: records[0].text })
+            : tn(records.length, '{n} new record: {names}.', '{n} new records: {names}.', { names: joinList(records.map((r) => r.exercise)) }),
+          { tone: 'success', ms: 7000 },
+        )
       } else {
-        toast('Workout saved.', { tone: 'success' })
+        toast(t('Workout saved.'), { tone: 'success' })
       }
     } finally {
       setSaving(false)
@@ -452,15 +457,15 @@ function Logger({
             className="w-full rounded-md bg-transparent text-lg font-semibold outline-none focus:ring-2 focus:ring-accent-500/30"
             value={draft.name}
             onChange={(e) => patch((d) => ({ ...d, name: e.target.value }))}
-            aria-label="Workout name"
+            aria-label={t('Workout name')}
           />
           <p className="text-sm text-slate-500 tabular-nums dark:text-slate-400">
-            {formatClock(new Date(draft.startedAt))} · {minutes} min · {sets.length} set{sets.length === 1 ? '' : 's'}
+            {formatClock(new Date(draft.startedAt))} · {tn(minutes, '{n} min', '{n} min')} · {tn(sets.length, '{n} set', '{n} sets')}
             {volume > 0 && ` · ${formatKg(Math.round(volume))}`}
           </p>
         </div>
         <Button variant="primary" onClick={() => void finish()} disabled={sets.length === 0 || saving}>
-          Finish
+          {t('Finish')}
         </Button>
       </section>
 
@@ -491,25 +496,25 @@ function Logger({
           value={adding}
           list={EXERCISE_LIST}
           onChange={(e) => setAdding(e.target.value)}
-          placeholder="Add an exercise"
-          aria-label="Add an exercise"
+          placeholder={t('Add an exercise')}
+          aria-label={t('Add an exercise')}
           autoFocus={draft.exercises.length === 0}
           enterKeyHint="done"
         />
         <Button type="submit" disabled={!adding.trim()}>
-          <Plus size={15} /> Add
+          <Plus size={15} /> {t('Add')}
         </Button>
       </form>
 
       <div className="flex items-center justify-between gap-2 pt-1">
         <Button variant="danger" size="sm" onClick={discard}>
-          <Trash2 size={14} /> Discard
+          <Trash2 size={14} /> {t('Discard')}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setPlates(true)}>
-          <Disc3 size={14} /> Plates
+          <Disc3 size={14} /> {t('Plates')}
         </Button>
       </div>
-      <p className="text-center text-xs text-slate-400 dark:text-slate-500">Saved on this device as you go.</p>
+      <p className="text-center text-xs text-slate-400 dark:text-slate-500">{t('Saved on this device as you go.')}</p>
       {plates && <PlatesSheet onClose={() => setPlates(false)} />}
     </div>
   )
@@ -553,11 +558,11 @@ function ExerciseCard({
           value={ex.name}
           list={EXERCISE_LIST}
           onChange={(e) => onChange((x) => ({ ...x, name: e.target.value }))}
-          aria-label={`Exercise ${i + 1} name`}
+          aria-label={t('Exercise {n} name', { n: i + 1 })}
         />
         <IconButton
-          label={`Remove ${ex.name || 'exercise'}`}
-          className="-mr-2 h-8 w-8 shrink-0"
+          label={ex.name ? t('Remove {name}', { name: ex.name }) : t('Remove exercise')}
+          className="-me-2 h-8 w-8 shrink-0"
           onClick={onRemove}
         >
           <X size={16} />
@@ -566,7 +571,7 @@ function ExerciseCard({
       {previous.length > 0 && (
         <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
           <History size={12} className="shrink-0" />
-          <span className="truncate">Last time: {formatSetsShort(previous)}</span>
+          <span className="truncate">{t('Last time: {sets}', { sets: formatSetsShort(previous) })}</span>
         </p>
       )}
 
@@ -576,14 +581,14 @@ function ExerciseCard({
             const hint = previous[j]
             return (
               <li key={j} className="flex items-center gap-2">
-                <span className="w-5 shrink-0 text-center text-xs font-semibold text-slate-400 tabular-nums">{j + 1}</span>
+                <span className="w-5 shrink-0 text-center text-xs font-semibold text-slate-400 tabular-nums">{formatNumber(j + 1)}</span>
                 <input
                   className="field w-16 px-2 py-1.5 text-center tabular-nums"
                   inputMode="numeric"
                   value={s.reps}
-                  placeholder={hint ? String(hint.reps) : 'reps'}
+                  placeholder={hint ? String(hint.reps) : t('reps')}
                   onChange={(e) => setAt(j, { reps: e.target.value.replace(/[^\d]/g, '') })}
-                  aria-label={`Set ${j + 1} reps`}
+                  aria-label={t('Set {n} reps', { n: j + 1 })}
                   autoFocus={focus === `${i}:${j}`}
                 />
                 <span className="text-xs text-slate-400 dark:text-slate-500">×</span>
@@ -591,14 +596,14 @@ function ExerciseCard({
                   className="field w-20 px-2 py-1.5 text-center tabular-nums"
                   inputMode="decimal"
                   value={s.weight}
-                  placeholder={hint?.weight ? String(hint.weight) : 'kg'}
+                  placeholder={hint?.weight ? String(hint.weight) : t('kg')}
                   onChange={(e) => setAt(j, { weight: e.target.value.replace(/[^\d.,]/g, '') })}
-                  aria-label={`Set ${j + 1} weight in kg`}
+                  aria-label={t('Set {n} weight in kg', { n: j + 1 })}
                 />
-                <span className="text-xs text-slate-400 dark:text-slate-500">kg</span>
+                <span className="text-xs text-slate-400 dark:text-slate-500">{t('kg')}</span>
                 <IconButton
-                  label={`Remove set ${j + 1}`}
-                  className="ml-auto h-8 w-8 shrink-0"
+                  label={t('Remove set {n}', { n: j + 1 })}
+                  className="ms-auto h-8 w-8 shrink-0"
                   onClick={() => onChange((e) => ({ ...e, sets: e.sets.filter((_, k) => k !== j) }))}
                 >
                   <X size={14} />
@@ -611,16 +616,16 @@ function ExerciseCard({
 
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" onClick={addSet}>
-          <Plus size={14} /> Set
+          <Plus size={14} /> {t('Set')}
         </Button>
         {lastSet ? (
           <Button size="sm" onClick={() => onChange((e) => ({ ...e, sets: [...e.sets, { ...lastSet }] }))}>
-            <Copy size={14} /> Repeat last set
+            <Copy size={14} /> {t('Repeat last set')}
           </Button>
         ) : (
           previous.length > 0 && (
             <Button size="sm" onClick={() => onChange((e) => ({ ...e, sets: previous.map(setToDraft) }))}>
-              <History size={14} /> Same as last time
+              <History size={14} /> {t('Same as last time')}
             </Button>
           )
         )}

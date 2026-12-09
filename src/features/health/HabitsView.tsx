@@ -1,13 +1,13 @@
-import { format } from 'date-fns'
 import { Archive, ArchiveRestore, Check, ChevronDown, ChevronUp, Flame, Minus, Plus, Repeat2, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Button, ColorPicker, Empty, Field, IconButton, Sheet, cx } from '../../components/ui'
+import { formatDateFns, formatNumber, t, tn } from '../../i18n'
 import { DOT } from '../../lib/colors'
 import { fromKey, todayKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
 import { COLORS, type ColorName, type Habit } from '../../types'
 import { useAllHabitLogs, useHabits } from './data'
-import { HABIT_PRESETS, countMap, countsFor, isMet, lastDays, presetLabel, progress, sortHabits, streak, type DayMark, type HabitPreset } from './habits'
+import { HABIT_PRESETS, countMap, countsFor, isMet, lastDays, localPreset, presetLabel, progress, sortHabits, streak, type DayMark, type HabitPreset } from './habits'
 import { FAINT, RING_TEXT } from './colors'
 import { Ring } from './Ring'
 import { addHabit, bumpHabit, moveHabit, removeHabit, setHabitArchived, updateHabit, type HabitInput } from './store'
@@ -24,32 +24,33 @@ export function HabitsView() {
   const active = sortHabits(habits)
   const archived = habits.filter((h) => h.archived).sort((a, b) => a.name.localeCompare(b.name))
   const done = active.filter((h) => isMet(countsFor(counts, h.id)(today), h.target)).length
+  const presets = HABIT_PRESETS.map(localPreset)
 
   return (
     <div className="space-y-4">
       <div className="flex min-h-9 items-center justify-between gap-3">
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          {active.length === 0 ? 'Small things, every day.' : `${done} of ${active.length} done today`}
+          {active.length === 0 ? t('Small things, every day.') : t('{done} of {total} done today', { done, total: active.length })}
         </p>
         <div className="flex items-center gap-1">
           {active.length > 1 && (
             <Button size="sm" variant="ghost" onClick={() => setReorder((r) => !r)}>
-              {reorder ? 'Done' : 'Reorder'}
+              {reorder ? t('Done') : t('Reorder')}
             </Button>
           )}
           <Button size="sm" variant="primary" onClick={() => setEditing('new')}>
-            <Plus size={15} /> Habit
+            <Plus size={15} /> {t('Habit')}
           </Button>
         </div>
       </div>
 
       {active.length === 0 ? (
         <div className="card">
-          <Empty icon={<Repeat2 size={40} />} title="No habits yet">
-            Pick one to start, or add your own.
+          <Empty icon={<Repeat2 size={40} />} title={t('No habits yet')}>
+            {t('Pick one to start, or add your own.')}
           </Empty>
           <div className="-mt-4 flex flex-wrap justify-center gap-2 px-4 pb-6">
-            {HABIT_PRESETS.map((p) => (
+            {presets.map((p) => (
               <button
                 key={p.name}
                 type="button"
@@ -87,7 +88,7 @@ export function HabitsView() {
       {archived.length > 0 && (
         <details className="group">
           <summary className="cursor-pointer px-1 text-xs font-semibold tracking-wide text-slate-400 uppercase select-none dark:text-slate-500">
-            Archived ({archived.length})
+            {t('Archived ({count})', { count: archived.length })}
           </summary>
           <ul className="card mt-2 divide-y divide-slate-100 dark:divide-slate-800">
             {archived.map((h) => (
@@ -95,10 +96,10 @@ export function HabitsView() {
                 <span className={cx('h-2.5 w-2.5 shrink-0 rounded-full', DOT[h.color])} />
                 <span className="min-w-0 flex-1 truncate text-slate-600 dark:text-slate-300">{h.name}</span>
                 <Button size="sm" variant="ghost" onClick={() => void setHabitArchived(h.id, false)}>
-                  <ArchiveRestore size={14} /> Restore
+                  <ArchiveRestore size={14} /> {t('Restore')}
                 </Button>
                 <IconButton
-                  label={`Delete ${h.name}`}
+                  label={t('Delete {name}', { name: h.name })}
                   className="h-8 w-8 hover:text-rose-600 dark:hover:text-rose-400"
                   onClick={() => void removeHabit(h)}
                 >
@@ -143,37 +144,37 @@ function HabitRow({
       <button
         type="button"
         onClick={() => void bumpHabit(h.id, today, 1)}
-        aria-label={`Add one to ${h.name} (${count} of ${h.target})`}
-        title="Add one"
+        aria-label={t('Add one to {name} ({count} of {target})', { name: h.name, count, target: h.target })}
+        title={t('Add one')}
         className="rounded-full transition active:scale-90"
       >
         <Ring value={progress(count, h.target)} size={48} stroke={5} color={RING_TEXT[h.color]}>
           {met ? (
             <Check size={20} strokeWidth={3} className={RING_TEXT[h.color]} />
           ) : h.target > 1 ? (
-            <span className="text-sm font-semibold tabular-nums">{count}</span>
+            <span className="text-sm font-semibold tabular-nums">{formatNumber(count)}</span>
           ) : (
             <Plus size={18} className="text-slate-400 dark:text-slate-500" />
           )}
         </Ring>
       </button>
 
-      <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-left" aria-label={`Edit ${h.name}`}>
+      <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-start" aria-label={t('Edit {name}', { name: h.name })}>
         <span className="flex items-baseline gap-1.5">
           <span className={cx('truncate font-medium', met && 'text-slate-500 dark:text-slate-400')}>{h.name}</span>
           {h.target > 1 && (
             <span className="shrink-0 text-xs text-slate-400 tabular-nums dark:text-slate-500">
-              {count}/{h.target}
+              {formatNumber(count)}/{formatNumber(h.target)}
               {h.unit ? ` ${h.unit}` : ''}
             </span>
           )}
         </span>
         <span className="mt-1.5 flex items-center gap-2.5">
-          <span className="flex items-center gap-1" role="img" aria-label={`Last 7 days: ${metDays} of 7 done`}>
+          <span className="flex items-center gap-1" role="img" aria-label={t('Last {days} days: {done} of {days} done', { days: 7, done: metDays })}>
             {days.map((d) => (
               <span
                 key={d.date}
-                title={`${format(fromKey(d.date), 'EEE d MMM')}: ${d.count}`}
+                title={`${formatDateFns(fromKey(d.date), 'EEE d MMM')}: ${formatNumber(d.count)}`}
                 className={cx(
                   'h-2 w-2 rounded-full',
                   d.met ? DOT[h.color] : d.count > 0 ? FAINT[h.color] : 'bg-slate-200 dark:bg-slate-700',
@@ -184,7 +185,7 @@ function HabitRow({
           </span>
           {run > 0 && (
             <span className="inline-flex items-center gap-0.5 text-xs font-medium text-orange-600 tabular-nums dark:text-orange-400">
-              <Flame size={12} /> {run} day{run === 1 ? '' : 's'}
+              <Flame size={12} /> {tn(run, '{n} day', '{n} days')}
             </span>
           )}
         </span>
@@ -192,16 +193,16 @@ function HabitRow({
 
       {reorder ? (
         <span className="flex shrink-0 items-center">
-          <IconButton label={`Move ${h.name} up`} className="h-8 w-8" disabled={first} onClick={() => void moveHabit(h.id, -1)}>
+          <IconButton label={t('Move {name} up', { name: h.name })} className="h-8 w-8" disabled={first} onClick={() => void moveHabit(h.id, -1)}>
             <ChevronUp size={18} />
           </IconButton>
-          <IconButton label={`Move ${h.name} down`} className="h-8 w-8" disabled={last} onClick={() => void moveHabit(h.id, 1)}>
+          <IconButton label={t('Move {name} down', { name: h.name })} className="h-8 w-8" disabled={last} onClick={() => void moveHabit(h.id, 1)}>
             <ChevronDown size={18} />
           </IconButton>
         </span>
       ) : (
         <IconButton
-          label={`Take one off ${h.name}`}
+          label={t('Take one off {name}', { name: h.name })}
           className={cx('h-8 w-8 shrink-0', count === 0 && 'invisible')}
           onClick={() => void bumpHabit(h.id, today, -1)}
         >
@@ -217,6 +218,7 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
   const [target, setTarget] = useState(String(habit?.target ?? 1))
   const [unit, setUnit] = useState(habit?.unit ?? '')
   const [color, setColor] = useState<ColorName>(habit?.color ?? COLORS[count % COLORS.length])
+  const presets = HABIT_PRESETS.map(localPreset)
 
   const n = Math.max(1, Math.round(Number(target)) || 1)
   const input: HabitInput = { name, color, target: n, unit }
@@ -239,7 +241,7 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
     <Sheet
       open
       onClose={onClose}
-      title={habit ? 'Edit habit' : 'New habit'}
+      title={habit ? t('Edit habit') : t('New habit')}
       footer={
         <>
           {habit ? (
@@ -250,13 +252,13 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
                 onClose()
               }}
             >
-              <Archive size={16} /> Archive
+              <Archive size={16} /> {t('Archive')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" onClick={save} disabled={!name.trim()}>
-            {habit ? 'Save' : 'Add habit'}
+            {habit ? t('Save') : t('Add habit')}
           </Button>
         </>
       }
@@ -269,9 +271,9 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
         }}
       >
         {!habit && (
-          <Group label="Quick start">
+          <Group label={t('Quick start')}>
             <div className="flex flex-wrap gap-2">
-              {HABIT_PRESETS.map((p) => (
+              {presets.map((p) => (
                 <button
                   key={p.name}
                   type="button"
@@ -290,13 +292,13 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
             </div>
           </Group>
         )}
-        <Field label="Name">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Water" autoFocus={!!habit} />
+        <Field label={t('Name')}>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Water')} autoFocus={!!habit} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Group label="Each day">
+          <Group label={t('Each day')}>
             <div className="flex items-center gap-1">
-              <IconButton label="One less" className="h-10 w-10 shrink-0" disabled={n <= 1} onClick={() => setTarget(String(Math.max(1, n - 1)))}>
+              <IconButton label={t('One less')} className="h-10 w-10 shrink-0" disabled={n <= 1} onClick={() => setTarget(String(Math.max(1, n - 1)))}>
                 <Minus size={16} />
               </IconButton>
               <input
@@ -305,21 +307,21 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
                 value={target}
                 onChange={(e) => setTarget(e.target.value.replace(/[^\d]/g, ''))}
                 onBlur={() => setTarget(String(n))}
-                aria-label="Daily target"
+                aria-label={t('Daily target')}
               />
-              <IconButton label="One more" className="h-10 w-10 shrink-0" onClick={() => setTarget(String(n + 1))}>
+              <IconButton label={t('One more')} className="h-10 w-10 shrink-0" onClick={() => setTarget(String(n + 1))}>
                 <Plus size={16} />
               </IconButton>
             </div>
             <span className="mt-1 block text-xs text-slate-400 dark:text-slate-500">
-              {n === 1 ? 'One tap and it’s done.' : `Done after ${n} taps.`}
+              {n === 1 ? t('One tap and it’s done.') : tn(n, 'Done after {n} tap.', 'Done after {n} taps.')}
             </span>
           </Group>
-          <Field label="Unit (optional)">
-            <input className="field" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="e.g. glasses" />
+          <Field label={t('Unit (optional)')}>
+            <input className="field" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder={t('e.g. glasses')} />
           </Field>
         </div>
-        <Group label="Colour">
+        <Group label={t('Colour')}>
           <ColorPicker value={color} onChange={setColor} />
         </Group>
       </form>

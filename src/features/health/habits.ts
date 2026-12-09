@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns'
+import { formatNumber, msg, t } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { ColorName, Habit, HabitLog } from '../../types'
 
@@ -90,13 +91,18 @@ export interface HabitPreset {
 }
 
 export const HABIT_PRESETS: HabitPreset[] = [
-  { name: 'Water', target: 8, unit: 'glasses', color: 'sky' },
-  { name: 'Read', target: 1, color: 'amber' },
-  { name: 'Walk', target: 1, color: 'lime' },
-  { name: 'No sugar', target: 1, color: 'rose' },
+  { name: msg('Water'), target: 8, unit: msg('glasses'), color: 'sky' },
+  { name: msg('Read'), target: 1, color: 'amber' },
+  { name: msg('Walk'), target: 1, color: 'lime' },
+  { name: msg('No sugar'), target: 1, color: 'rose' },
 ]
+
+/** A preset in the app's language (a habit keeps the name and unit it was saved with). */
+export function localPreset(p: HabitPreset): HabitPreset {
+  return { ...p, name: t(p.name), ...(p.unit && { unit: t(p.unit) }) }
+}
 
 /** "Water · 8 glasses", "Read · 1" */
 export function presetLabel(p: HabitPreset): string {
-  return `${p.name} · ${p.target}${p.unit ? ` ${p.unit}` : ''}`
+  return `${p.name} · ${formatNumber(p.target)}${p.unit ? ` ${p.unit}` : ''}`
 }

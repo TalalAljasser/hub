@@ -1,4 +1,5 @@
 import { db, newId } from '../../db'
+import { t } from '../../i18n'
 import type { Habit, Workout, WorkoutSet, WorkoutTemplate } from '../../types'
 import { removeGroupWithUndo } from '../school/undo'
 import { logId, moveInOrder, sortHabits } from './habits'
@@ -64,7 +65,7 @@ export async function removeHabit(habit: Pick<Habit, 'id' | 'name'>) {
       { table: 'habits', ids: [habit.id] },
       { table: 'habitLogs', ids: logs },
     ],
-    `“${habit.name}” deleted`,
+    t('“{name}” deleted', { name: habit.name }),
   )
 }
 
@@ -98,13 +99,13 @@ export async function bumpHabit(habitId: string, date: string, delta: number) {
 
 /* ---------- Workout templates ---------- */
 
-export async function saveTemplate(t: { id?: string; name: string; exercises: string[] }): Promise<string> {
+export async function saveTemplate(tpl: { id?: string; name: string; exercises: string[] }): Promise<string> {
   const now = Date.now()
-  const name = t.name.trim()
-  const exercises = t.exercises.map((e) => e.trim()).filter(Boolean)
-  if (t.id) {
-    await db.workoutTemplates.update(t.id, { name, exercises, updatedAt: now })
-    return t.id
+  const name = tpl.name.trim()
+  const exercises = tpl.exercises.map((e) => e.trim()).filter(Boolean)
+  if (tpl.id) {
+    await db.workoutTemplates.update(tpl.id, { name, exercises, updatedAt: now })
+    return tpl.id
   }
   const id = newId()
   await db.workoutTemplates.add({ id, name, exercises, createdAt: now, updatedAt: now })
@@ -115,13 +116,13 @@ export async function deleteTemplate(id: string) {
   await db.workoutTemplates.delete(id)
 }
 
-/** One tap: Push, Pull and Legs with sensible exercises (in that order). */
+/** One tap: Push, Pull and Legs with sensible exercises (in that order), named in the app's language. */
 export async function addStarterSplit() {
   const now = Date.now()
-  const rows: WorkoutTemplate[] = STARTER_SPLIT.map((t, i) => ({
+  const rows: WorkoutTemplate[] = STARTER_SPLIT.map((day, i) => ({
     id: newId(),
-    name: t.name,
-    exercises: [...t.exercises],
+    name: t(day.name),
+    exercises: day.exercises.map((e) => t(e)),
     createdAt: now + i,
     updatedAt: now + i,
   }))
@@ -135,7 +136,7 @@ export async function saveWorkout(w: { date: string; name: string; templateId?: 
   const workout: Workout = {
     id: newId(),
     date: w.date,
-    name: w.name.trim() || 'Workout',
+    name: w.name.trim() || t('Workout'),
     ...(w.templateId && { templateId: w.templateId }),
     sets: w.sets,
     createdAt: now,

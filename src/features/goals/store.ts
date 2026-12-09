@@ -1,5 +1,6 @@
 import { removeWithUndo } from '../../components/Toast'
 import { db, newId } from '../../db'
+import { t } from '../../i18n'
 import type { Goal } from '../../types'
 
 export type GoalInput = Omit<Goal, 'id' | 'order' | 'done' | 'createdAt' | 'updatedAt'>
@@ -41,7 +42,7 @@ export async function setGoalLists(goalId: string, listIds: string[]) {
 
 /** Deletes a goal, with Undo. Tasks and projects linked to it stay (and link up again on Undo). */
 export async function deleteGoal(goal: Goal) {
-  await removeWithUndo('goals', goal.id, `Deleted “${goal.title}”`)
+  await removeWithUndo('goals', goal.id, t('Deleted “{title}”', { title: goal.title }))
 }
 
 /** Swaps a goal with its neighbour in the open goals' order. */

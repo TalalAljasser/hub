@@ -1,5 +1,6 @@
 import { removeWithUndo, toast } from '../../components/Toast'
 import { db, deleteOwn, getOwn, newId, putOwn } from '../../db'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import { usePref } from '../../lib/prefs'
 import type { Meal } from '../../types'
@@ -29,7 +30,7 @@ export async function addWater(date: string, ml: number): Promise<number> {
 /** Water with an Undo, for the quick buttons. */
 export async function addWaterWithUndo(date: string, ml: number): Promise<void> {
   const total = await addWater(date, ml)
-  toast(`+${formatMl(ml)} · ${formatMl(total)} today`, { undo: () => addWater(date, -ml).then(() => undefined), ms: 4000 })
+  toast(t('+{amount} · {total} today', { amount: formatMl(ml), total: formatMl(total) }), { undo: () => addWater(date, -ml).then(() => undefined), ms: 4000 })
 }
 
 export type MealInput = Omit<Meal, 'id' | 'createdAt' | 'updatedAt'>
@@ -37,12 +38,12 @@ export type MealInput = Omit<Meal, 'id' | 'createdAt' | 'updatedAt'>
 export async function saveMeal(input: MealInput, id?: string): Promise<void> {
   const now = Date.now()
   const prev = id ? await db.meals.get(id) : undefined
-  const meal: Meal = { ...input, name: input.name.trim() || 'Meal', id: id ?? newId(), createdAt: prev?.createdAt ?? now, updatedAt: now }
+  const meal: Meal = { ...input, name: input.name.trim() || t('Meal'), id: id ?? newId(), createdAt: prev?.createdAt ?? now, updatedAt: now }
   for (const k of ['time', 'kind', 'calories', 'protein', 'carbs', 'fat', 'estimated'] as const) if (meal[k] === undefined || meal[k] === '' || meal[k] === false) delete meal[k]
   await db.meals.put(meal)
   haptic('success')
 }
 
 export async function deleteMeal(meal: Meal): Promise<void> {
-  await removeWithUndo('meals', meal.id, `${meal.name} deleted`)
+  await removeWithUndo('meals', meal.id, t('{name} deleted', { name: meal.name }))
 }
