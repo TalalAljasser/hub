@@ -7,6 +7,7 @@ import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { EmailCard } from '../features/mail/settings'
 import { AiCard } from '../features/ai/settings'
+import { GoogleCalendarCard } from '../features/calendar/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { AboutCard } from '../features/profile/About'
 import { useFeatures } from '../features/profile/hooks'
@@ -113,6 +114,11 @@ export function SettingsPage({
           {PUSH_URL && (
             <ServerGated>
               <AiCard />
+            </ServerGated>
+          )}
+          {PUSH_URL && (
+            <ServerGated>
+              <GoogleCalendarCard />
             </ServerGated>
           )}
           {/* Connections: add one line per feature here; wrap server ones in <ServerGated>. */}

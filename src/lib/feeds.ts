@@ -53,7 +53,7 @@ export function guessName(url: string): string {
 }
 
 /** Short stable hash for ids. */
-function hash(s: string): string {
+export function hash(s: string): string {
   let h1 = 0xdeadbeef
   let h2 = 0x41c6ce57
   for (let i = 0; i < s.length; i++) {
@@ -160,22 +160,38 @@ export function toTasks(feed: Feed, occ: Occurrence[], now: number): Omit<Task, 
 export function toEvents(feed: Feed, occ: Occurrence[], now: number): CalEvent[] {
   return occ.map((o) => {
     const date = toKey(o.start)
-    const sameDay = o.end && toKey(o.end) === date
-    // An all-day event's end is the next day (exclusive).
-    const multiDay = o.allDay && o.end && toKey(addDays(o.end, -1)) > date
-    return {
+    // An all-day event's end is the day after its last day; a timed one can end after midnight.
+    const endKey = o.end ? toKey(o.allDay ? addDays(o.end, -1) : o.end) : date
+    const ev: CalEvent = {
       id: `feed-${hash(`${feed.id}|${o.uid}|${o.start.getTime()}`)}`,
-      title: multiDay ? `${o.title} (until ${toKey(addDays(o.end!, -1)).slice(5).replace('-', '/')})` : o.title,
+      title: o.title,
       date,
       start: o.allDay ? undefined : toTime(o.start),
-      end: o.allDay || !sameDay ? undefined : toTime(o.end!),
+      end: o.allDay || !o.end || o.end.getTime() <= o.start.getTime() ? undefined : toTime(o.end),
+      endDate: endKey > date ? endKey : undefined,
       location: o.location,
       color: feed.color,
       feedId: feed.id,
       createdAt: now,
       updatedAt: now,
     }
+    if (!ev.endDate) delete ev.endDate
+    return ev
   })
+}
+
+/**
+ * A Google Calendar link (…/calendar/ical/<calendar id>/private-…/basic.ics) → the
+ * calendar's id, so Hub can tell when the same calendar is also connected through Google.
+ */
+export function googleCalendarIdFromUrl(url: string): string | null {
+  const m = /^(?:https?|webcals?):\/\/(?:calendar|www)\.google\.com\/calendar\/ical\/([^/?#]+)\//i.exec(url.trim())
+  if (!m) return null
+  try {
+    return decodeURIComponent(m[1]).toLowerCase()
+  } catch {
+    return null
+  }
 }
 
 /** The window of events kept from a calendar link. */

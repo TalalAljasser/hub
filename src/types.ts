@@ -73,6 +73,19 @@ export interface CalEvent {
   courseId?: string
   /** Imported from a calendar link (Outlook, Google, Moodle); read-only in Hub. */
   feedId?: string
+  /**
+   * The day it ends, yyyy-MM-dd, when that's after `date`: an all-day event over several
+   * days (inclusive), or a timed one past midnight ("7pm–1am": `end` is on this day).
+   */
+  endDate?: string
+  /** Google Calendar (feedId 'gcal:<calendar id>'): Google's id for the event. */
+  externalId?: string
+  /** Opens the event where it lives (Google Calendar's page for it). */
+  externalUrl?: string
+  /** Google Calendar: one occurrence of a repeating event (the series' id); edits in Hub change that one only. */
+  seriesId?: string
+  /** Can't be changed from Hub, e.g. an invitation from someone else in Google Calendar. */
+  readOnly?: boolean
   createdAt: number
   updatedAt: number
 }

@@ -1,0 +1,132 @@
+import { addDays, differenceInCalendarDays } from 'date-fns'
+import { formatTime, fromKey, toKey } from '../../lib/dates'
+import type { CalEvent } from '../../types'
+
+/**
+ * Times in the calendar as minutes. A timed event runs from `start` on `date` to `end` on
+ * `endDate` (or the same day), so "7pm–1am" is one event that crosses midnight.
+ */
+
+export const DAY_MIN = 24 * 60
+/** Moves and resizes snap to this many minutes. */
+export const SNAP = 15
+/** Longest span an event is shown over (a year), so a typo can't make a thousand-day loop. */
+const MAX_SPAN = 366
+
+/** 'HH:mm' → minutes since midnight. */
+export function toMin(t: string): number {
+  const [h, m] = t.split(':').map(Number)
+  return (h || 0) * 60 + (m || 0)
+}
+
+/** Minutes → 'HH:mm' (wrapping round midnight). */
+export function hhmm(min: number): string {
+  const m = ((Math.round(min) % DAY_MIN) + DAY_MIN) % DAY_MIN
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+export function snap(min: number, step = SNAP): number {
+  return Math.round(min / step) * step
+}
+
+/** A day key moved by whole days. */
+export function shiftKey(key: string, days: number): string {
+  return days ? toKey(addDays(fromKey(key), days)) : key
+}
+
+/** Whole days from `a` to `b` (negative when b is earlier). */
+export function daysBetween(a: string, b: string): number {
+  return differenceInCalendarDays(fromKey(b), fromKey(a))
+}
+
+type Timed = Pick<CalEvent, 'date' | 'endDate' | 'start' | 'end'>
+
+/** How many days after its first day it ends (0 = the same day). */
+export function spanDays(ev: Timed): number {
+  if (ev.endDate && ev.endDate > ev.date) return Math.min(daysBetween(ev.date, ev.endDate), MAX_SPAN)
+  // An older event typed as ending "before" it starts runs past midnight.
+  if (ev.start && ev.end && ev.end < ev.start) return 1
+  return 0
+}
+
+/** Length of a timed event in minutes (a start with no end counts as an hour). */
+export function durationMin(ev: Timed): number {
+  if (!ev.start) return 0
+  if (!ev.end) return 60
+  return Math.max(0, spanDays(ev) * DAY_MIN + toMin(ev.end) - toMin(ev.start))
+}
+
+/** The last day an event touches: an end at exactly midnight doesn't reach into that day. */
+export function lastDay(ev: Timed): string {
+  const span = spanDays(ev)
+  if (span === 0) return ev.date
+  if (ev.start && ev.end === '00:00') return shiftKey(ev.date, span - 1)
+  return shiftKey(ev.date, span)
+}
+
+export interface Timing {
+  date: string
+  start?: string
+  end?: string
+  endDate?: string
+}
+
+/**
+ * A timed event from minutes counted from midnight at the start of `day0`, e.g. start
+ * 1140 and end 1500 on day0 = 19:00 to 01:00 the next day.
+ */
+export function timingFromAbs(day0: string, startAbs: number, endAbs: number): Timing {
+  const sDay = Math.floor(startAbs / DAY_MIN)
+  const eDay = Math.floor(endAbs / DAY_MIN)
+  const date = shiftKey(day0, sDay)
+  const endKey = shiftKey(day0, eDay)
+  return { date, start: hhmm(startAbs - sDay * DAY_MIN), end: hhmm(endAbs - eDay * DAY_MIN), endDate: endKey > date ? endKey : undefined }
+}
+
+/**
+ * Where an event goes when one occurrence of it (starting on `occDate`) is moved to
+ * `to`. A repeating event moves as a whole: every repeat shifts by the same days and
+ * takes the new times.
+ */
+export function moveOccurrence(ev: CalEvent, occDate: string, to: Timing): Timing {
+  const date = shiftKey(ev.date, daysBetween(occDate, to.date))
+  const endDate = to.endDate && to.endDate > to.date ? shiftKey(date, daysBetween(to.date, to.endDate)) : undefined
+  return { date, start: to.start, end: to.end, endDate }
+}
+
+/** An all-day event moved by whole days (keeping how many days it covers). */
+export function shiftAllDay(ev: CalEvent, days: number): Timing {
+  return { date: shiftKey(ev.date, days), endDate: ev.endDate ? shiftKey(ev.endDate, days) : undefined }
+}
+
+/** The event with new timing; fields that become empty are removed rather than kept as undefined. */
+export function withTiming<T extends CalEvent>(ev: T, t: Timing): T {
+  const out = { ...ev, ...t }
+  for (const k of ['start', 'end', 'endDate'] as const) if (!out[k]) delete out[k]
+  return out
+}
+
+const dayFmt = (() => {
+  try {
+    return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+  } catch {
+    return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  }
+})()
+
+/** "Tue 22 Dec" (in the device's own date style). */
+export function shortDay(key: string): string {
+  const d = fromKey(key)
+  return Number.isNaN(d.getTime()) ? key : dayFmt.format(d)
+}
+
+/** "All day", "Sat 20 Dec – Tue 22 Dec", "7:00 pm – 8:00 pm", "7:00 pm – 1:00 am next day". */
+export function timeLabel(ev: Timed): string {
+  const span = spanDays(ev)
+  if (!ev.start) return span ? `${shortDay(ev.date)} – ${shortDay(shiftKey(ev.date, span))}` : 'All day'
+  if (!ev.end) return formatTime(ev.start)
+  const range = `${formatTime(ev.start)} – ${formatTime(ev.end)}`
+  if (span === 0) return range
+  if (span === 1) return `${range} next day`
+  return `${formatTime(ev.start)} – ${shortDay(shiftKey(ev.date, span))} ${formatTime(ev.end)}`
+}
