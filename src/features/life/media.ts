@@ -1,4 +1,4 @@
-import { msg, t } from '../../i18n'
+import { LANG, msg, t } from '../../i18n'
 import type { MediaItem, MediaKind } from '../../types'
 
 /**
@@ -23,7 +23,7 @@ export interface MediaResult {
 export const MEDIA_KINDS: Record<MediaKind, { label: string; plural: string; want: string; doing: string; done: string; search: string; named: string; searchable: boolean }> = {
   movie: { label: msg('Film'), plural: msg('Films'), want: msg('Want to watch'), doing: msg('Watching'), done: msg('Watched'), search: msg('Search films'), named: msg('Film name'), searchable: true },
   tv: { label: msg('TV'), plural: msg('TV'), want: msg('Want to watch'), doing: msg('Watching'), done: msg('Watched'), search: msg('Search tv'), named: msg('TV name'), searchable: true },
-  book: { label: msg('Book'), plural: msg('Books'), want: msg('Want to read'), doing: msg('Reading'), done: msg('Read'), search: msg('Search books'), named: msg('Book name'), searchable: true },
+  book: { label: msg('Book'), plural: msg('Books'), want: msg('Want to read'), doing: LANG === 'ar' ? msg('Reading (book)') : msg('Reading'), done: LANG === 'ar' ? msg('Read (finished book)') : msg('Read'), search: msg('Search books'), named: msg('Book name'), searchable: true },
   podcast: { label: msg('Podcast'), plural: msg('Podcasts'), want: msg('Want to listen'), doing: msg('Listening'), done: msg('Listened'), search: msg('Search podcasts'), named: msg('Podcast name'), searchable: true },
   game: { label: msg('Game'), plural: msg('Games'), want: msg('Want to play'), doing: msg('Playing'), done: msg('Played'), search: msg('Search games'), named: msg('Game name'), searchable: false },
 }

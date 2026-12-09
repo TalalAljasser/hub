@@ -217,7 +217,7 @@ export const CORE_AR: Catalogue = {
   'Today · {time}': 'اليوم · {time}',
   'Nothing on the calendar this week.': 'لا شيء في التقويم هذا الأسبوع.',
   '{n} due': 'مستحقة: {n}',
-  '{n} open': 'مفتوحة: {n}',
+  '{n} open': 'متبقية: {n}',
   'All clear ✨': 'كل شيء منجز ✨',
   'Nothing on your list.': 'لا شيء في قائمتك.',
   '{title} (overdue)': '{title} (متأخرة)',

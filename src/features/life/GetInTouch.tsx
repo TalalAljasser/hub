@@ -4,7 +4,7 @@ import { SwipeRow, type SwipeAction } from '../../components/SwipeRow'
 import { toast } from '../../components/Toast'
 import { cx } from '../../components/ui'
 import { APP_NAME } from '../../config'
-import { isRtl, t, tn } from '../../i18n'
+import { t, tn } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import { useProfile } from '../../lib/profile'
 import type { Person } from '../../types'
@@ -86,7 +86,7 @@ function TouchRow({ state, today, country, onOpen }: { state: TouchState<Person>
 
   return (
     <li>
-      <SwipeRow {...(isRtl ? { left: talk } : { right: talk })} className="rounded-xl bg-white dark:bg-slate-900">
+      <SwipeRow right={talk} className="rounded-xl bg-white dark:bg-slate-900">
         <div className="flex items-center gap-2 px-2 py-2">
           <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-start">
             <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold', avatarTone(p.name))}>{initials(p.name)}</span>

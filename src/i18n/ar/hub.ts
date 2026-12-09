@@ -454,7 +454,7 @@ export const HUB_AR: Catalogue = {
   '“tell alex I’m running 15 minutes late for tomorrow’s meeting, ask if we can start at 10:15 instead”':
     '«أخبر أليكس أنني سأتأخر 15 دقيقة عن اجتماع الغد، واسأله إن كان بإمكاننا البدء الساعة 10:15 بدلًا من ذلك»',
   'Signed as {name}.': 'التوقيع باسم {name}.',
-  'Keep it': 'احتفظ به',
+  'Keep it': 'إبقاء',
   '{provider} isn’t connected, so this opens in Outlook for you to send.': '{provider} غير مربوط، لذا ستُفتح الرسالة في Outlook لترسلها منه.',
   '{provider} isn’t connected, so this opens in your mail app for you to send.': '{provider} غير مربوط، لذا ستُفتح الرسالة في تطبيق البريد لديك لترسلها منه.',
   'AI polish turns on once the Claude key is added to the {app} server.': 'يعمل التحسين بالذكاء الاصطناعي بعد إضافة مفتاح Claude إلى خادم {app}.',

@@ -6,7 +6,7 @@ import { SwipeRow, type SwipeAction } from '../../components/SwipeRow'
 import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, Empty, Field, PageHeader, Sheet, cx } from '../../components/ui'
 import { APP_NAME } from '../../config'
-import { formatDateFns, isRtl, t, tn } from '../../i18n'
+import { formatDateFns, t, tn } from '../../i18n'
 import { fromKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { PUSH_CONFIGURED } from '../../lib/push'
@@ -136,7 +136,7 @@ function ParcelRow({ parcel: p, today, onOpen }: { parcel: Parcel; today: string
   const carrier = carrierName(p.carrier)
   return (
     <li>
-      <SwipeRow className="bg-white dark:bg-slate-900" right={isRtl ? remove : arrived} left={isRtl ? arrived : remove}>
+      <SwipeRow className="bg-white dark:bg-slate-900" right={arrived} left={remove}>
         <div className="flex items-center gap-3 px-4 py-3">
           <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-start">
             <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', done ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300')}>
