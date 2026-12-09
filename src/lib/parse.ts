@@ -1,4 +1,5 @@
 import * as chrono from 'chrono-node/en'
+import { addDays } from 'date-fns'
 import { addMinutesToTime, firstOccurrenceFrom, fromKey, isWeekday, nextOccurrence, toKey, toTime } from './dates'
 import type { Priority, Repeat } from '../types'
 
@@ -116,6 +117,8 @@ export interface ParsedEvent {
   date: string
   start?: string
   end?: string
+  /** The day after `date` when it runs past midnight ("dinner 7pm-1am"); `end` is on that day. */
+  endDate?: string
   repeat?: Repeat
   /** false when the text had no date in it (date then defaults to today) */
   hasDate: boolean
@@ -137,6 +140,7 @@ export function parseEvent(input: string, now: Date = new Date()): ParsedEvent {
   let hasDate = false
   let start: string | undefined
   let end: string | undefined
+  let overnight = false
   const results = chrono.parse(text, now, { forwardDate: true })
   if (results.length > 0) {
     const r = results[0]
@@ -145,8 +149,8 @@ export function parseEvent(input: string, now: Date = new Date()): ParsedEvent {
     if (r.start.isCertain('hour')) {
       start = toTime(r.start.date())
       end = r.end && r.end.isCertain('hour') ? toTime(r.end.date()) : addMinutesToTime(start, 60)
-      // "dinner 7pm-1am": events end on the day they start, so run it to midnight.
-      if (end <= start) end = '23:59'
+      // "dinner 7pm-1am": it ends the next day.
+      overnight = end <= start
     }
     text = cutDatePhrase(text, r.index, r.text)
   }
@@ -155,7 +159,8 @@ export function parseEvent(input: string, now: Date = new Date()): ParsedEvent {
     if (results.length === 0) date = firstOccurrenceFrom(now, repeat)
     if (repeat === 'weekdays') date = onWeekday(date)
   }
-  return { title: squash(text) || squash(input), date, start, end, repeat, hasDate }
+  const endDate = overnight ? toKey(addDays(fromKey(date), 1)) : undefined
+  return { title: squash(text) || squash(input), date, start, end, endDate, repeat, hasDate }
 }
 
 /**

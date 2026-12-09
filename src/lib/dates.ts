@@ -149,7 +149,10 @@ export function firstOccurrenceFrom(now: Date, repeat: Repeat): string {
   return toKey(now)
 }
 
-/** Does this (possibly repeating) event happen on the given day? */
+/**
+ * Does this (possibly repeating) event start on the given day? (An all-day event over
+ * several days covers more days: see coversDay.)
+ */
 export function occursOn(ev: Pick<CalEvent, 'date' | 'repeat' | 'repeatUntil'>, key: string): boolean {
   if (!ev.repeat) return ev.date === key
   if (key < ev.date) return false
@@ -170,10 +173,29 @@ export function occursOn(ev: Pick<CalEvent, 'date' | 'repeat' | 'repeatUntil'>, 
   }
 }
 
+/** Longest all-day span looked at (a year), so a typo can't make a long loop. */
+const MAX_SPAN_DAYS = 366
+
+/**
+ * Is the event on this day? Like occursOn, plus every later day an all-day event with an
+ * `endDate` covers (a trip, a conference). Timed events count on the day they start only,
+ * so their reminders and "happening now" never fire twice.
+ */
+export function coversDay(ev: Pick<CalEvent, 'date' | 'endDate' | 'start' | 'repeat' | 'repeatUntil'>, key: string): boolean {
+  if (occursOn(ev, key)) return true
+  if (ev.start || !ev.endDate || ev.endDate <= ev.date || key <= ev.date) return false
+  const span = Math.min(differenceInCalendarDays(fromKey(ev.endDate), fromKey(ev.date)), MAX_SPAN_DAYS)
+  if (!ev.repeat) return key <= ev.endDate
+  // A repeating one: did an occurrence start within `span` days before this day?
+  const day = fromKey(key)
+  for (let i = 1; i <= span; i++) if (occursOn(ev, toKey(addDays(day, -i)))) return true
+  return false
+}
+
 /** Events on a day, all-day first, then by start time. */
 export function eventsOn(events: CalEvent[], key: string): CalEvent[] {
   return events
-    .filter((e) => occursOn(e, key))
+    .filter((e) => coversDay(e, key))
     .sort((a, b) => {
       if (!a.start && b.start) return -1
       if (a.start && !b.start) return 1

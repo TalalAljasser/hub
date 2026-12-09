@@ -1,7 +1,8 @@
+import { addDays } from 'date-fns'
 import { removeWithUndo, toast } from './components/Toast'
 import { db, newId } from './db'
 import { isLate, nextRepeat, snoozePatch } from './features/tasks/logic'
-import { repeatDayOf, todayKey } from './lib/dates'
+import { fromKey, repeatDayOf, toKey, todayKey } from './lib/dates'
 import { haptic } from './lib/haptics'
 import { extractTags, parseEvent, parseTask } from './lib/parse'
 import { COLORS, type CalEvent, type ColorName, type Idea, type Task, type TaskList } from './types'
@@ -282,10 +283,14 @@ export function isOverdue(t: Task, today = todayKey()): boolean {
 export async function addEventFromText(text: string, fallbackDate?: string, color: ColorName = 'teal'): Promise<CalEvent | null> {
   if (!text.trim()) return null
   const { hasDate, ...p } = parseEvent(text)
-  if (!hasDate && fallbackDate) p.date = fallbackDate
+  if (!hasDate && fallbackDate) {
+    p.date = fallbackDate
+    // "7pm-1am" on the chosen day ends the day after it.
+    if (p.endDate) p.endDate = toKey(addDays(fromKey(fallbackDate), 1))
+  }
   const now = Date.now()
   const ev: CalEvent = { id: newId(), ...p, color, createdAt: now, updatedAt: now }
-  for (const k of ['start', 'end', 'repeat'] as const) if (!ev[k]) delete ev[k]
+  for (const k of ['start', 'end', 'endDate', 'repeat'] as const) if (!ev[k]) delete ev[k]
   await db.events.add(ev)
   return ev
 }

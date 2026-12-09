@@ -1,4 +1,6 @@
+import { addDays } from 'date-fns'
 import { db, newId } from '../../db'
+import { fromKey, toKey } from '../../lib/dates'
 import { deleteDraft, newDraft, preferredProvider, saveDraft } from '../../lib/mail'
 import { addIdea, addTask, findOrCreateList } from '../../store'
 import type { CalEvent } from '../../types'
@@ -40,6 +42,8 @@ export async function createDrafts(drafts: Draft[]): Promise<{ text: string; und
       const ev: CalEvent = { id: newId(), title: d.title.trim(), date: d.date, color: 'teal', createdAt: now, updatedAt: now }
       if (d.start) ev.start = d.start
       if (d.start && d.end) ev.end = d.end
+      // "10pm to 1am" ends the next day.
+      if (d.start && d.end && d.end < d.start) ev.endDate = toKey(addDays(fromKey(d.date), 1))
       if (d.location.trim()) ev.location = d.location.trim()
       if (d.notes.trim()) ev.notes = d.notes.trim()
       if (d.weekly) ev.repeat = 'weekly'

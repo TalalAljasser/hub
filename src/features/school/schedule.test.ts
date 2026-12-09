@@ -170,6 +170,13 @@ describe('nowAndNext', () => {
   it('returns nothing without classes', () => {
     expect(nowAndNext([], now)).toEqual({ current: undefined, next: undefined })
   })
+
+  it('keeps one that runs past midnight on until it ends', () => {
+    const late = event({ id: 'late', date: '2026-12-06', start: '22:00', end: '01:00', endDate: '2026-12-07' })
+    expect(nowAndNext([late], new Date(2026, 11, 6, 23, 0)).current).toMatchObject({ key: '2026-12-06', ev: { id: 'late' } })
+    expect(nowAndNext([late], new Date(2026, 11, 7, 0, 30)).current).toMatchObject({ key: '2026-12-06', ev: { id: 'late' } })
+    expect(nowAndNext([late], new Date(2026, 11, 7, 1, 30)).current).toBeUndefined()
+  })
 })
 
 describe('isOver', () => {
@@ -178,6 +185,12 @@ describe('isOver', () => {
     expect(isOver(event({ start: '10:00', end: '11:00' }), today, now)).toBe(false)
     expect(isOver(event({ start: '08:00', end: '09:00' }), '2026-12-06', now)).toBe(true)
     expect(isOver(event({ start: '08:00', end: '09:00' }), '2026-12-08', now)).toBe(false)
+  })
+
+  it('waits for one past midnight to end the next day', () => {
+    const late = event({ start: '22:00', end: '11:00', endDate: today })
+    expect(isOver(late, '2026-12-06', now)).toBe(false)
+    expect(isOver(late, '2026-12-06', new Date(2026, 11, 7, 11, 0))).toBe(true)
   })
 })
 

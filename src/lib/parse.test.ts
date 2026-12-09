@@ -111,8 +111,9 @@ describe('parseEvent', () => {
     })
   })
 
-  it('runs an event that goes past midnight to the end of its day', () => {
-    expect(parseEvent('dinner fri 7pm-1am', NOW)).toMatchObject({ title: 'dinner', start: '19:00', end: '23:59' })
+  it('ends an event that goes past midnight on the next day', () => {
+    expect(parseEvent('dinner fri 7pm-1am', NOW)).toMatchObject({ title: 'dinner', date: '2026-12-11', start: '19:00', end: '01:00', endDate: '2026-12-12' })
+    expect(parseEvent('dinner fri 7pm-10pm', NOW).endDate).toBeUndefined()
   })
 
   it('understands weekly, monthly and yearly repeats', () => {
