@@ -4,6 +4,7 @@ import { ErrorBoundary, SectionCrashed } from './components/ErrorBoundary'
 import { LockScreen } from './components/LockScreen'
 import { Panel } from './components/Panel'
 import { SearchOverlay } from './components/Search'
+import { Toaster } from './components/Toast'
 import { useRoute, useSetting, useTheme } from './lib/hooks'
 import { DEFAULT_LOCK, type LockConfig } from './lib/lock'
 import { CalendarPage } from './pages/Calendar'
@@ -119,6 +120,7 @@ export default function App() {
         </Panel>
       )}
       <SearchOverlay open={searching} onClose={() => setSearching(false)} go={go} />
+      <Toaster />
     </>
   )
 }

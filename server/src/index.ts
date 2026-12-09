@@ -12,7 +12,7 @@
 import { ackPayments, deletePayLink, getPayments, newPayLink, pay, payLinkStatus } from './applepay'
 import { bankCallback, bankDisconnect, bankStart, bankStatus, bankTransactions } from './bank'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
-import { aiDraft } from './ai'
+import { AI_RUN_MAX_BODY, aiDraft, aiRun } from './ai'
 import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction } from './mail'
 import { HttpError, MINUTE, allowedOrigins, json, parseJson, readBody, sha256hex, type Env } from './util'
 import { b64uDecode, b64uEncode, sendPush, type PushSubscriptionJSON, type Vapid } from './webpush'
@@ -93,7 +93,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   // Lets a signed-in device know whether it should upload the schedule.
   if (m === 'GET' && pathname === '/status') {
     const devices = await getDevices(env)
-    return json({ active: Object.values(devices).some((d) => d.sub) })
+    return json({ active: Object.values(devices).some((d) => d.sub), ai: !!env.ANTHROPIC_API_KEY })
   }
 
   if (m === 'POST' && pathname === '/devices') return register(req, env)
@@ -164,6 +164,7 @@ async function route(req: Request, env: Env): Promise<Response> {
   if (m === 'GET' && pathname === '/payments') return getPayments(env)
   if (m === 'POST' && pathname === '/payments/ack') return ackPayments(env, parseJson(await readBody(req)))
   if (m === 'POST' && pathname === '/ai/draft') return aiDraft(env, parseJson(await readBody(req)))
+  if (m === 'POST' && pathname === '/ai/run') return aiRun(env, parseJson(await readBody(req, AI_RUN_MAX_BODY)))
   if (parts[0] === 'mail') {
     if (m === 'GET' && parts.length === 2 && parts[1] === 'status') return mailStatus(env)
     const p = parts[1]

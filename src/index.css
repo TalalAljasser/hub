@@ -217,9 +217,13 @@
 .animate-fade {
   animation: fade-in 150ms ease-out;
 }
+.animate-toast {
+  animation: sheet-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 @media (prefers-reduced-motion: reduce) {
   .animate-panel,
   .animate-sheet,
+  .animate-toast,
   .animate-fade {
     animation: none;
   }

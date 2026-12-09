@@ -2,6 +2,21 @@ import Dexie, { type EntityTable } from 'dexie'
 import dexieCloud from 'dexie-cloud-addon'
 import type {
   Assessment,
+  Countdown,
+  Goal,
+  HealthDay,
+  IOU,
+  Meal,
+  MediaItem,
+  Parcel,
+  PrayerLog,
+  Review,
+  Routine,
+  RoutineLog,
+  SavingsGoal,
+  Trip,
+  VaultItem,
+  WaterLog,
   CalEvent,
   Checklist,
   ChecklistItem,
@@ -60,6 +75,21 @@ export const db = new Dexie('hub', { addons: SYNC_URL ? [dexieCloud] : [] }) as 
   quranLogs: EntityTable<QuranLog, 'id'>
   fasts: EntityTable<Fast, 'id'>
   adhkar: EntityTable<Dhikr, 'id'>
+  goals: EntityTable<Goal, 'id'>
+  prayerLogs: EntityTable<PrayerLog, 'id'>
+  savingsGoals: EntityTable<SavingsGoal, 'id'>
+  ious: EntityTable<IOU, 'id'>
+  trips: EntityTable<Trip, 'id'>
+  parcels: EntityTable<Parcel, 'id'>
+  media: EntityTable<MediaItem, 'id'>
+  vault: EntityTable<VaultItem, 'id'>
+  meals: EntityTable<Meal, 'id'>
+  water: EntityTable<WaterLog, 'id'>
+  healthDays: EntityTable<HealthDay, 'id'>
+  countdowns: EntityTable<Countdown, 'id'>
+  routines: EntityTable<Routine, 'id'>
+  routineLogs: EntityTable<RoutineLog, 'id'>
+  reviews: EntityTable<Review, 'id'>
 }
 
 db.version(2).stores({
@@ -95,6 +125,27 @@ db.version(3).stores({
   adhkar: 'id, order',
 })
 
+// v0.9: sub-tasks, goals, prayer log, savings, IOUs, trips, parcels, watch/read,
+// the vault, meals, water, Apple Health days, countdowns, routines and weekly reviews.
+db.version(4).stores({
+  tasks: 'id, done, due, listId, createdAt, feedId, parentId',
+  goals: 'id, order',
+  prayerLogs: 'id, date',
+  savingsGoals: 'id',
+  ious: 'id, settled, date',
+  trips: 'id, start',
+  parcels: 'id, status',
+  media: 'id, kind, status',
+  vault: 'id',
+  meals: 'id, date',
+  water: 'id, date',
+  healthDays: 'id, date',
+  countdowns: 'id, date',
+  routines: 'id, order',
+  routineLogs: 'id, routineId, date',
+  reviews: 'id, week',
+})
+
 /** Every table that syncs between devices and goes into backups (kv stays per device). */
 export const DATA_TABLES = [
   'tasks',
@@ -120,6 +171,21 @@ export const DATA_TABLES = [
   'quranLogs',
   'fasts',
   'adhkar',
+  'goals',
+  'prayerLogs',
+  'savingsGoals',
+  'ious',
+  'trips',
+  'parcels',
+  'media',
+  'vault',
+  'meals',
+  'water',
+  'healthDays',
+  'countdowns',
+  'routines',
+  'routineLogs',
+  'reviews',
 ] as const
 
 if (SYNC_URL) {

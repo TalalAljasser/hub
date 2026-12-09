@@ -4,7 +4,9 @@ import { SYNC_URL, db, getSetting, setSetting } from '../db'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from './prayer'
 import { toKey } from './dates'
 import { DEFAULT_REMINDER_PREFS, getPref, type ReminderPrefs } from './prefs'
-import { buildPrayerSchedule, buildSchedule, fingerprint, type Reminder, type ScheduleData } from './reminders'
+import { REMINDER_DAYS, buildPrayerSchedule, buildSchedule, fingerprint, type Reminder, type ScheduleData } from './reminders'
+import { extraReminders, reminderSources } from './reminderSources'
+import '../features/reminderSources'
 
 /**
  * Push reminders. The app works out the next two weeks of reminders and uploads them
@@ -344,10 +346,16 @@ export async function uploadReminders(force = false): Promise<void> {
   const stale = (t?: number) => !t || Date.now() - t > 6 * HOUR
   const day = toKey(new Date())
 
-  const [data, prefs] = await Promise.all([scheduleData(), getPref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS)])
-  const dataHash = fingerprint([day, data, prefs])
+  const now = new Date()
+  const [data, prefs, extra] = await Promise.all([
+    scheduleData(),
+    getPref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS),
+    extraReminders(now, REMINDER_DAYS),
+  ])
+  const dataHash = fingerprint([day, data, prefs, extra])
   if (force || dataHash !== st.dataHash || stale(st.scheduleAt)) {
-    await deviceApi(st, '/schedule', 'PUT', { items: buildSchedule(data, new Date(), undefined, prefs) })
+    const items = [...buildSchedule(data, now, undefined, prefs), ...extra].sort((a, b) => a.at - b.at).slice(0, 1500)
+    await deviceApi(st, '/schedule', 'PUT', { items })
     st = await save({ dataHash, scheduleAt: Date.now() })
   }
 
@@ -405,7 +413,11 @@ function runSoon(delay = 2000) {
 /** Keeps reminders current in the background whenever data, sync or the day changes. */
 export function startReminderSync(): void {
   if (!PUSH_CONFIGURED) return
-  liveQuery(() => Promise.all([scheduleData(), db.prefs.get('reminders'), db.kv.get('prayer')])).subscribe({
+  // Features' own reminders (leave-by, bedtime, people…) re-plan when their tables change.
+  const extraTables = () => [...new Set(reminderSources().flatMap((s) => s.tables))].filter((t) => db.tables.some((x) => x.name === t))
+  liveQuery(() =>
+    Promise.all([scheduleData(), db.prefs.get('reminders'), db.kv.get('prayer'), ...extraTables().map((t) => db.table(t).toArray())]),
+  ).subscribe({
     next: () => runSoon(),
     error: (e) => console.warn('Reminders:', e),
   })
