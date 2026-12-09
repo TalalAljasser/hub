@@ -10,7 +10,7 @@ import { closeSheet, openSheet } from './features/hub/sheetStore'
 import { lockVault } from './features/life/vault'
 import { useShortcuts } from './features/hub/useShortcuts'
 import { useTimeOfDayTheme } from './features/hub/useTimeOfDay'
-import { useEnabledSections } from './features/profile/hooks'
+import { useSectionState } from './features/profile/hooks'
 import { SectionOff } from './features/profile/SectionOff'
 import type { PageProps } from './features/types'
 import { AI_CONFIGURED } from './lib/ai'
@@ -99,7 +99,7 @@ export default function App() {
   const [locked, setLocked] = useState(true)
   const hiddenAt = useRef<number | null>(null)
   const [searching, setSearching] = useState(false)
-  const enabled = useEnabledSections()
+  const { enabled, loaded: sectionsLoaded } = useSectionState()
   const unlocked = lockLoaded && !(lock.enabled && locked)
 
   // Keyboard: ⌘K search and commands, n/e/…, g then a letter (see features/hub/shortcuts.ts).
@@ -199,9 +199,10 @@ export default function App() {
       break
   }
   // Faith and School can be turned off (Settings → What's in Hub): an old link or a
-  // notification lands on a note that says so, with a way to turn it back on.
+  // notification lands on a note that says so, with a way to turn it back on. Nothing
+  // shows until the profile has loaded, so neither flashes up first.
   const off = sectionLoc.route === 'prayer' || sectionLoc.route === 'school' ? sectionLoc.route : null
-  if (off && !enabled.has(off)) section = <SectionOff route={off} go={go} />
+  if (off && !enabled.has(off)) section = sectionsLoaded ? <SectionOff route={off} go={go} /> : null
 
   // A page inside Settings (Notifications…) titles the panel and gets "‹ Settings" back to the list.
   const settingsPage = sectionLoc.route === 'settings' ? settingsPageFor(sectionLoc.params) : null

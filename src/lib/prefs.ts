@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback } from 'react'
 import { db, deleteOwn, getOwn, putOwn } from '../db'
+import { countryForTimeZone, currencyForCountry } from '../features/profile/countries'
 
 /**
  * Settings that are the same on every device (they sync, unlike useSetting, which is
@@ -24,6 +25,21 @@ export function setPref<T extends object>(id: string, patch: Partial<T>): Promis
   return db.transaction('rw', db.prefs, async () => {
     const cur = (await getOwn(db.prefs, id))?.value as Partial<T> | undefined
     await putOwn(db.prefs, { id, value: { ...cur, ...patch } })
+  })
+}
+
+/**
+ * Changes a setting depending on what's saved, in one go so nothing can slip in between.
+ * `change` gets the saved value (undefined when there's none) and returns the patch to
+ * merge in, or null to leave it alone. Resolves to whether anything was written.
+ */
+export function updatePref<T extends object>(id: string, change: (saved: Partial<T> | undefined) => Partial<T> | null): Promise<boolean> {
+  return db.transaction('rw', db.prefs, async () => {
+    const cur = (await getOwn(db.prefs, id))?.value as Partial<T> | undefined
+    const patch = change(cur)
+    if (!patch) return false
+    await putOwn(db.prefs, { id, value: { ...cur, ...patch } })
+    return true
   })
 }
 
@@ -77,17 +93,39 @@ export interface MoneyPrefs {
   categories: string[]
 }
 
-/** A sensible default currency from the device's time zone. */
-export function guessCurrency(): string {
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
-  if (/Riyadh/.test(tz)) return 'SAR'
-  if (/Dubai/.test(tz)) return 'AED'
-  if (/Kuwait/.test(tz)) return 'KWD'
-  if (/Qatar/.test(tz)) return 'QAR'
-  if (/Bahrain/.test(tz)) return 'BHD'
-  if (/London/.test(tz)) return 'GBP'
-  if (/^Europe\//.test(tz)) return 'EUR'
-  if (/^America\//.test(tz)) return 'USD'
+/** The region a language tag names ('en-AU' → 'AU'), or the most likely one for it when `likely` ('fr' → 'FR'); '' if none. */
+export function localeRegion(lang: string, likely = false): string {
+  try {
+    const loc = new Intl.Locale(lang)
+    return ((likely ? loc.maximize() : loc).region ?? '').toUpperCase()
+  } catch {
+    return ''
+  }
+}
+
+function deviceLanguage(): string {
+  return typeof navigator !== 'undefined' ? navigator.language || '' : ''
+}
+
+function deviceTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * A sensible default currency: the one for the region in the device's language setting
+ * (en-AU → AUD, fr-CA → CAD); with no region there (a bare 'ar' says little about where
+ * someone lives), the country of the device's time zone; then the most likely region for
+ * the language; then US dollars.
+ */
+export function guessCurrency(lang = deviceLanguage(), tz = deviceTimeZone()): string {
+  for (const country of [localeRegion(lang), countryForTimeZone(tz), localeRegion(lang, true)]) {
+    const currency = country && currencyForCountry(country)
+    if (currency) return currency
+  }
   return 'USD'
 }
 

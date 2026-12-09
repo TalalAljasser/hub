@@ -1,6 +1,8 @@
+import { useObservable } from 'dexie-react-hooks'
 import { ChevronLeft } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, cx } from '../../components/ui'
+import { APP_NAME, TERMS_VERSION } from '../../config'
 import { SYNC_URL, db } from '../../db'
 import { guessCurrency, readPref, setPref, type MoneyPrefs } from '../../lib/prefs'
 import { NEW_PROFILE, type Profile } from '../../lib/profile'
@@ -10,29 +12,41 @@ import { seedPatch } from '../profile/existing'
 import { adoptExistingInstall } from '../profile/existingDb'
 import { setHome, setHomeByName } from '../profile/location'
 import type { ThemeProps } from '../profile/ThemePicker'
-import { STEPS, healthChoice, healthPatch, suggestedCurrency, type StepId } from './steps'
-import { DoneStep, LookStep, MoneyStep, NameStep, PlaceStep, SectionsStep, WelcomeStep, type Draft } from './StepViews'
+import { agreement, hasAgreed, healthChoice, healthPatch, stepsFor, suggestedCurrency, type StepId } from './steps'
+import { AccountStep, AgreeStep, DoneStep, LookStep, MoneyStep, NameStep, PlaceStep, SectionsStep, WelcomeStep, type Draft } from './StepViews'
 
-/** First-run setup: a few short steps, each saved as you go; skippable at any point. */
+/** What setup starts with: a saved (partly answered) profile over a new person's defaults. */
+function draftFrom(saved: Partial<Profile> | undefined, currency: string): Draft {
+  const p = { ...NEW_PROFILE, ...saved }
+  return {
+    name: p.name,
+    place: p.city && typeof p.lat === 'number' && typeof p.lng === 'number' ? { name: p.city, country: p.country, lat: p.lat, lng: p.lng, timezone: p.timezone } : null,
+    manual: p.city && typeof p.lat !== 'number' ? { city: p.city, country: p.country } : null,
+    faith: p.faith !== 'none',
+    student: p.student,
+    health: healthChoice(p),
+    music: p.music,
+    currency,
+    second: p.secondCurrency,
+    agreed: hasAgreed(saved, TERMS_VERSION),
+  }
+}
+
+/**
+ * First-run setup: a few short steps, each saved as you go. Everything is optional except
+ * agreeing to the terms at the end: Skip jumps there, and setup can't finish without it.
+ */
 export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<Profile> }) {
-  const start = { ...NEW_PROFILE, ...saved }
+  const steps = stepsFor(!!SYNC_URL)
+  const user = useObservable(db.cloud.currentUser)
+  const signedIn = !!SYNC_URL && !!user?.isLoggedIn
   const [step, setStep] = useState<StepId>('welcome')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [moneySaved, setMoneySaved] = useState<string>()
-  const [draft, setDraft] = useState<Draft>(() => ({
-    name: start.name,
-    place: start.city && typeof start.lat === 'number' && typeof start.lng === 'number' ? { name: start.city, country: start.country, lat: start.lat, lng: start.lng, timezone: start.timezone } : null,
-    manual: start.city && typeof start.lat !== 'number' ? { city: start.city, country: start.country } : null,
-    faith: start.faith !== 'none',
-    student: start.student,
-    health: healthChoice(start),
-    music: start.music,
-    currency: guessCurrency(),
-    second: start.secondCurrency,
-  }))
+  const [draft, setDraft] = useState<Draft>(() => draftFrom(saved, guessCurrency()))
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
-  const index = STEPS.indexOf(step)
+  const index = steps.indexOf(step)
 
   // A money currency saved already (only read here; written at the money step).
   useEffect(() => {
@@ -80,6 +94,10 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
         await setPref<MoneyPrefs>('money', { currency: draft.currency })
         await saveProfile({ secondCurrency: draft.second })
         break
+      case 'agree':
+        if (!draft.agreed) throw new Error('Tick the box to agree before you carry on.')
+        await saveProfile(agreement(TERMS_VERSION, new Date()))
+        break
     }
   }
 
@@ -89,7 +107,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
     setError('')
     try {
       await commit(step)
-      const to = STEPS[index + 1]
+      const to = steps[index + 1]
       // Starting the money step: suggest the home country's currency.
       if (to === 'money') update({ currency: suggestedCurrency(draft.place?.country ?? draft.manual?.country ?? '', moneySaved, guessCurrency()) })
       setStep(to)
@@ -102,7 +120,14 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
 
   async function finish() {
     setBusy(true)
+    setError('')
     try {
+      // Never finish without the agreement (it may have been skipped past somehow).
+      if (!hasAgreed(await readPref<Partial<Profile>>('profile'), TERMS_VERSION)) {
+        setStep('agree')
+        setBusy(false)
+        return
+      }
       await saveProfile({ onboarded: true })
       platform.haptic('success')
     } catch (e) {
@@ -111,34 +136,46 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
     }
   }
 
-  /** Skip the rest: keep what's saved, fill the gaps with a new person's defaults. */
+  /** Skip the questions: keep what's saved, fill the gaps with a new person's defaults, then the agreement. */
   async function skip() {
     platform.haptic()
     setBusy(true)
+    setError('')
     try {
       const row = await readPref<Partial<Profile>>('profile')
       const { onboarded: _o, ...base } = NEW_PROFILE
-      await setPref<Profile>('profile', seedPatch(row, base))
+      await setPref<Profile>('profile', { ...seedPatch(row, base), onboarded: false })
+      if (hasAgreed(row, TERMS_VERSION)) {
+        await saveProfile({ onboarded: true })
+        platform.haptic('success')
+        return
+      }
+      setStep('agree')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Couldn’t save that. Try again.')
+    } finally {
       setBusy(false)
     }
   }
 
-  /** Signed in on the welcome step: an account that's already set up skips the rest. */
+  /** Signed in on the account step: an account that's already set up skips the rest. */
   async function afterSignIn(): Promise<void> {
     await Promise.race([db.cloud.sync({ wait: true, purpose: 'pull' }), new Promise((r) => setTimeout(r, 20_000))])
     const p = await readPref<Partial<Profile>>('profile')
+    // Set up already: the gate sees the profile and closes setup.
     if (p?.onboarded) return
     if (await adoptExistingInstall()) return
-    setStep('name')
+    // Setup started on another device: carry on from its answers.
+    if (p) setDraft((d) => ({ ...draftFrom(p, d.currency), agreed: d.agreed || hasAgreed(p, TERMS_VERSION) }))
+    setStep(steps[steps.indexOf('account') + 1])
   }
 
-  const middle = STEPS.slice(1, -1)
+  const middle = steps.slice(1, -1)
   const at = middle.indexOf(step)
+  const canSkip = step !== 'agree' && step !== 'done'
 
   return (
-    <div className="animate-fade fixed inset-0 z-[90] flex flex-col bg-slate-50 dark:bg-slate-950" role="dialog" aria-modal="true" aria-label="Set up Hub">
+    <div className="animate-fade fixed inset-0 z-[90] flex flex-col bg-slate-50 dark:bg-slate-950" role="dialog" aria-modal="true" aria-label={`Set up ${APP_NAME}`}>
       <header className="pt-safe shrink-0">
         <div className="mx-auto flex h-14 w-full max-w-lg items-center justify-between gap-3 px-3">
           {index > 0 && step !== 'done' ? (
@@ -146,11 +183,12 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
               type="button"
               onClick={() => {
                 platform.haptic()
-                setStep(STEPS[index - 1])
+                setError('')
+                setStep(steps[index - 1])
               }}
               className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[17px] text-accent-600 dark:text-accent-400"
             >
-              <ChevronLeft size={22} strokeWidth={2.25} /> Back
+              <ChevronLeft size={22} strokeWidth={2.25} className="rtl:-scale-x-100" /> Back
             </button>
           ) : (
             <span className="w-16" />
@@ -164,8 +202,8 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
           ) : (
             <span />
           )}
-          {step !== 'done' ? (
-            <button type="button" onClick={() => void skip()} disabled={busy} className="w-16 rounded-lg px-1.5 py-1 text-right text-[15px] text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100">
+          {canSkip ? (
+            <button type="button" onClick={() => void skip()} disabled={busy} className="w-16 rounded-lg px-1.5 py-1 text-end text-[15px] text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100">
               Skip
             </button>
           ) : (
@@ -176,12 +214,14 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
 
       <main className="flex-1 overflow-y-auto overscroll-contain">
         <div key={step} className="animate-panel mx-auto w-full max-w-lg px-5 pt-2 pb-6">
-          {step === 'welcome' && <WelcomeStep canSignIn={!!SYNC_URL} afterSignIn={afterSignIn} />}
+          {step === 'welcome' && <WelcomeStep />}
+          {step === 'account' && <AccountStep afterSignIn={afterSignIn} />}
           {step === 'name' && <NameStep draft={draft} update={update} onEnter={() => void next()} />}
           {step === 'place' && <PlaceStep draft={draft} update={update} />}
           {step === 'sections' && <SectionsStep draft={draft} update={update} />}
           {step === 'money' && <MoneyStep draft={draft} update={update} />}
           {step === 'look' && <LookStep {...theme} />}
+          {step === 'agree' && <AgreeStep draft={draft} update={update} />}
           {step === 'done' && <DoneStep name={draft.name} />}
           {error && <p className="mt-4 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
         </div>
@@ -191,11 +231,11 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
         <div className="mx-auto w-full max-w-lg px-5 py-3">
           {step === 'done' ? (
             <Button variant="primary" className="w-full py-3 text-base" disabled={busy} onClick={() => void finish()}>
-              Open Hub
+              {`Open ${APP_NAME}`}
             </Button>
           ) : (
-            <Button variant="primary" className="w-full py-3 text-base" disabled={busy} onClick={() => void next()}>
-              {step === 'welcome' ? 'Get started' : nextLabel(step, draft)}
+            <Button variant="primary" className="w-full py-3 text-base" disabled={busy || (step === 'agree' && !draft.agreed)} onClick={() => void next()}>
+              {nextLabel(step, draft, signedIn)}
             </Button>
           )}
         </div>
@@ -204,8 +244,11 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
   )
 }
 
-function nextLabel(step: StepId, d: Draft): string {
+function nextLabel(step: StepId, d: Draft, signedIn: boolean): string {
+  if (step === 'welcome') return 'Get started'
+  if (step === 'account' && !signedIn) return 'Skip for now'
   if (step === 'name' && !d.name.trim()) return 'Skip for now'
   if (step === 'place' && !d.place && !d.manual) return 'Skip for now'
+  if (step === 'agree') return 'Agree and continue'
   return 'Next'
 }

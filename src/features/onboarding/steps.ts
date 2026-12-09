@@ -3,9 +3,30 @@ import { currencyForCountry } from '../profile/countries'
 
 /** First-run setup: the steps, and the small decisions behind them. */
 
-export type StepId = 'welcome' | 'name' | 'place' | 'sections' | 'money' | 'look' | 'done'
+export type StepId = 'welcome' | 'account' | 'name' | 'place' | 'sections' | 'money' | 'look' | 'agree' | 'done'
 
-export const STEPS: StepId[] = ['welcome', 'name', 'place', 'sections', 'money', 'look', 'done']
+/**
+ * Every step, in order. The account comes straight after welcome, before anything is
+ * saved: signing in to an account that's already set up then brings its profile here
+ * instead of overwriting it with half-finished answers. Agreeing comes last, and setup
+ * can't finish without it (Skip jumps to it).
+ */
+export const STEPS: StepId[] = ['welcome', 'account', 'name', 'place', 'sections', 'money', 'look', 'agree', 'done']
+
+/** The steps for this copy of Hub: no account step when there's no sync server. */
+export function stepsFor(canSync: boolean): StepId[] {
+  return canSync ? STEPS : STEPS.filter((s) => s !== 'account')
+}
+
+/** Whether the profile holds an agreement to this version of the terms. */
+export function hasAgreed(p: Partial<Profile> | null | undefined, version: string): boolean {
+  return !!p?.termsAgreedAt && p.termsVersion === version
+}
+
+/** The profile change that records agreeing to the terms. */
+export function agreement(version: string, at: Date): Pick<Profile, 'termsVersion' | 'termsAgreedAt'> {
+  return { termsVersion: version, termsAgreedAt: at.toISOString() }
+}
 
 export type HealthChoice = 'whoop' | 'apple' | 'both' | 'neither'
 
@@ -22,7 +43,7 @@ export function healthPatch(c: HealthChoice): Pick<Profile, 'whoop' | 'appleHeal
 
 /**
  * The main currency to start the money step with: the home country's, unless one was
- * already chosen by hand (anything other than the time-zone guess Hub starts with).
+ * already chosen by hand (anything other than the guess Hub starts with).
  */
 export function suggestedCurrency(country: string, saved: string | undefined, guess: string): string {
   if (saved && saved !== guess) return saved

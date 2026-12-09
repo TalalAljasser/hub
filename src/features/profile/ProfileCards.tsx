@@ -1,18 +1,18 @@
-import { HeartPulse, LayoutList, MapPin, UserRound } from 'lucide-react'
+import { HeartPulse, LayoutList, UserRound } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Button, Card, Sheet, Toggle } from '../../components/ui'
-import { toast } from '../../components/Toast'
+import { Card, Toggle } from '../../components/ui'
 import { DEFAULT_MONEY_PREFS, usePref, type MoneyPrefs } from '../../lib/prefs'
 import { useProfile, type MusicApp, type Profile } from '../../lib/profile'
 import { platform } from '../../platform'
 import { MUSIC_SERVICES, SERVICE_NAME } from '../connect/music'
-import { homeOf, locatedHome, saveName } from './actions'
+import { saveName } from './actions'
 import { CurrencySelect } from './CurrencySelect'
-import { setHome, setHomeByName } from './location'
-import { PlacePicker, PlaceText } from './PlacePicker'
 import { OPTIONAL_SECTIONS, isSectionOn, sectionPatch } from './sections'
 
-/* Settings → You and What's in Hub: everything first-run setup asked, to change later. */
+/*
+ * Settings → You and What's in Hub: everything first-run setup asked, to change later.
+ * Where you live has its own card, LocationCard.tsx (Settings → You → Location).
+ */
 
 export function SettingRow({ title, desc, control }: { title: ReactNode; desc?: ReactNode; control: ReactNode }) {
   return (
@@ -32,8 +32,6 @@ export function YouCard() {
   // null: not being edited, so it follows the saved name (which can change on another device).
   const [typed, setName] = useState<string | null>(null)
   const name = typed ?? p.name
-  const [placing, setPlacing] = useState(false)
-  const home = homeOf(p)
 
   return (
     <Card title="You" icon={<UserRound size={16} className="text-accent-500" />}>
@@ -54,15 +52,6 @@ export function YouCard() {
           />
         </label>
         <SettingRow
-          title="Where you live"
-          desc={<PlaceText place={home} empty="Not set: used for weather, prayer times and local extras." />}
-          control={
-            <Button size="sm" onClick={() => setPlacing(true)}>
-              <MapPin size={14} /> {home ? 'Change' : 'Set'}
-            </Button>
-          }
-        />
-        <SettingRow
           title="Main currency"
           desc="Totals and budgets in Money."
           control={<CurrencySelect className="w-40 py-1.5 sm:w-56" label="Main currency" value={money.currency} onChange={(currency) => void setMoney({ currency })} />}
@@ -73,25 +62,6 @@ export function YouCard() {
           control={<CurrencySelect className="w-40 py-1.5 sm:w-56" label="Second currency" none="None" value={p.secondCurrency} onChange={(secondCurrency) => void setP({ secondCurrency })} />}
         />
       </div>
-      <Sheet open={placing} onClose={() => setPlacing(false)} title="Where you live">
-        <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
-          Same on all your devices. This device’s weather{p.faith !== 'none' ? ' and prayer times' : ''} switch to it too.
-        </p>
-        <PlacePicker
-          autoFocus
-          current={locatedHome(p)}
-          onPick={async (place) => {
-            await setHome(place)
-            setPlacing(false)
-            toast(`Home set to ${place.name}.`, { tone: 'success' })
-          }}
-          onManual={async (city, country) => {
-            await setHomeByName(city, country)
-            setPlacing(false)
-            toast(`Home set to ${city.trim()}.`, { tone: 'success' })
-          }}
-        />
-      </Sheet>
     </Card>
   )
 }

@@ -21,6 +21,19 @@ describe('isExistingInstall', () => {
     expect(isExistingInstall({ ...empty, kv: ['prayer'] })).toBe(true)
     expect(isExistingInstall({ ...empty, kv: ['hub-grid'] })).toBe(true)
   })
+
+  it('never adopts once setup has started, or on a device set up before', () => {
+    // Setup saves the location, money and name as it goes: that isn't an old install.
+    const halfSetUp = { counts: { tasks: 0 }, prefs: ['profile', 'money', 'mail'], kv: ['prayer', 'auto-located'] }
+    expect(isExistingInstall(halfSetUp)).toBe(true)
+    expect(isExistingInstall({ ...halfSetUp, onboarded: false })).toBe(false)
+    // Signed out: the device keeps its lock, location and layout, but the person may be new.
+    const signedOut = { ...empty, kv: ['lock', 'prayer', 'hub-grid', 'push'] }
+    expect(isExistingInstall({ ...signedOut, setUpBefore: true })).toBe(false)
+    expect(isExistingInstall({ ...empty, counts: { tasks: 3 }, setUpBefore: true })).toBe(false)
+    // A profile from before setup existed (no flag) still counts.
+    expect(isExistingInstall({ ...empty, counts: { tasks: 3 }, onboarded: undefined })).toBe(true)
+  })
 })
 
 describe('profileFromExisting', () => {
