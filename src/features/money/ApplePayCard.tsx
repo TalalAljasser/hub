@@ -85,7 +85,7 @@ function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
         </p>
 
         {!user?.isLoggedIn ? (
-          <p className="text-slate-500 dark:text-slate-400">Sign in to sync first (Settings → Sync).</p>
+          <p className="text-slate-500 dark:text-slate-400">Sign in to sync first (Settings → Sync & account).</p>
         ) : !prefs.on || !saved.url ? (
           <>
             {prefs.on && !saved.url && (

@@ -59,7 +59,7 @@ export function PrayerPage({ go }: { go: Go }) {
             <p className="font-medium">Set your location for prayer times</p>
             <p className="text-sm text-slate-500 dark:text-slate-400">They’re worked out on this device, so they work offline. You can log your prayers either way.</p>
           </div>
-          <Button variant="primary" onClick={() => go('settings')}>
+          <Button variant="primary" onClick={() => go('settings', { focus: 'location' })}>
             <MapPin size={15} /> Set location
           </Button>
         </section>
@@ -82,7 +82,7 @@ export function PrayerPage({ go }: { go: Go }) {
           <span>
             {method} · {prayer.madhab === 'hanafi' ? 'Hanafi' : 'Standard'} Asr
           </span>
-          <Button size="sm" variant="ghost" onClick={() => go('settings')}>
+          <Button size="sm" variant="ghost" onClick={() => go('settings', { focus: 'location' })}>
             <Settings2 size={14} /> Change location or method
           </Button>
         </div>

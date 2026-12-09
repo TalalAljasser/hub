@@ -113,7 +113,7 @@ function someOf(names: string[], max = 3): string {
 }
 
 /**
- * Reminders shared by every device (times come from Settings → Reminders):
+ * Reminders shared by every device (times come from Settings → Notifications):
  * - each morning: the day's tasks, events, exams and birthdays (with the icon badge)
  * - tasks with a time: when they're due; events: a few minutes before
  * - tasks with an early reminder (Task.remindBefore): that long before, too

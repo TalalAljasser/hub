@@ -110,7 +110,7 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                 {online ? (
                   <span>
                     Turn on reminders in{' '}
-                    <button type="button" className="font-medium text-accent-600 underline-offset-2 hover:underline dark:text-accent-400" onClick={() => go('settings')}>
+                    <button type="button" className="font-medium text-accent-600 underline-offset-2 hover:underline dark:text-accent-400" onClick={() => go('settings', { focus: 'reminders' })}>
                       Settings
                     </button>{' '}
                     to get a notification when it ends.

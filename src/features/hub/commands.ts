@@ -1,7 +1,7 @@
 import type { Route } from '../../lib/hooks'
 
 /**
- * ⌘K commands: "new task essay fri", "new event lunch tomorrow 1pm", "start focus",
+ * ⌘K commands: "new task dentist fri", "new event lunch tomorrow 1pm", "start focus",
  * "log coffee 3.50", "go to money", "ask what's due this week". The search box shows
  * any that match at the top; Enter runs the first.
  */

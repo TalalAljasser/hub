@@ -55,8 +55,8 @@ function cutDatePhrase(text: string, index: number, phrase: string): string {
  * Natural-language quick add:
  *   "call dentist friday 3pm !high #personal"
  *   "gym every weekday 6am"
- *   "submit essay by dec 12 #school p1"
- *   "essay due fri 5pm remind 2d ~hard" (an early reminder and how much energy it takes)
+ *   "send the report by dec 12 #work p1"
+ *   "report due fri 5pm remind 2d ~hard" (an early reminder and how much energy it takes)
  */
 export function parseTask(input: string, now: Date = new Date()): ParsedTask {
   let text = ` ${input} `

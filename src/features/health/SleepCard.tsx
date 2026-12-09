@@ -81,8 +81,8 @@ export function SleepCard({ go, bedEarlier = 0 }: { go: Go; bedEarlier?: number 
       {fajr && !hasLocation(prayer) && (
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           Add your location in{' '}
-          <button type="button" onClick={() => go('settings')} className="font-medium text-accent-600 hover:underline dark:text-accent-400">
-            Settings → Prayer times
+          <button type="button" onClick={() => go('settings', { focus: 'location' })} className="font-medium text-accent-600 hover:underline dark:text-accent-400">
+            Settings → Location
           </button>{' '}
           to plan bed around Fajr.
         </p>
@@ -111,7 +111,7 @@ export function SleepCard({ go, bedEarlier = 0 }: { go: Go; bedEarlier?: number 
           {mode === 'fixed' && `Every night at ${formatTime(windDownTime(reminders.bedtime, reminders.bedtimeLead))}. `}
           {mode === 'off' ? 'No reminder.' : 'Needs reminders on in '}
           {mode !== 'off' && (
-            <button type="button" onClick={() => go('settings')} className="font-medium text-accent-600 hover:underline dark:text-accent-400">
+            <button type="button" onClick={() => go('settings', { focus: 'reminders' })} className="font-medium text-accent-600 hover:underline dark:text-accent-400">
               Settings
             </button>
           )}

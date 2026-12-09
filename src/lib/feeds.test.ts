@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { googleCalendarIdFromUrl, guessKind, guessName, readCalendar, toEvents, toTasks, type Feed } from './feeds'
+import { googleCalendarIdFromUrl, guessKind, guessName, toEvents, toTasks, type Feed } from './feeds'
+import { readCalendar } from './icalRead'
 
 const moodle = `BEGIN:VCALENDAR
 VERSION:2.0

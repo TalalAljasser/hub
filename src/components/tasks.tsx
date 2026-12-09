@@ -513,7 +513,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
         )}
         {(draft.dueTime || draft.remindBefore) && (
           <p className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Clock size={12} /> With reminders on (Settings → Reminders), you get a notification{draft.dueTime ? ' at this time' : ''}
+            <Clock size={12} /> With reminders on (Settings → Notifications), you get a notification{draft.dueTime ? ' at this time' : ''}
             {draft.remindBefore && draft.due ? `${draft.dueTime ? ' and ' : ' '}${remindLabel(draft.remindBefore)}${draft.dueTime ? '' : ' (at your morning time)'}` : ''}.
           </p>
         )}

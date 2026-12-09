@@ -8,7 +8,7 @@ export function ReminderNote() {
   const [push] = useSetting<PushState>('push', DEFAULT_PUSH)
   if (!PUSH_CONFIGURED) return <p className="text-xs text-slate-500 dark:text-slate-400">Notifications aren’t set up in this copy of Hub.</p>
   if (push.on) return null
-  return <p className="text-xs text-slate-500 dark:text-slate-400">To get these as notifications here, turn on reminders in Settings → Reminders.</p>
+  return <p className="text-xs text-slate-500 dark:text-slate-400">To get these as notifications here, turn on reminders in Settings → Notifications.</p>
 }
 
 /** A setting with a title, a short description and a switch. */

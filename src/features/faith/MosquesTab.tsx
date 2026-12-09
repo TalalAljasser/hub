@@ -61,7 +61,7 @@ export function MosquesTab({ go }: { go: Go }) {
         <Empty icon={<Landmark size={36} />} title="Set your location first">
           Mosques are found near your prayer location.
           <div className="mt-4">
-            <Button variant="primary" onClick={() => go('settings')}>
+            <Button variant="primary" onClick={() => go('settings', { focus: 'location' })}>
               <MapPin size={15} /> Set location
             </Button>
           </div>

@@ -147,7 +147,7 @@ export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: D
         <Bell size={13} className="mt-0.5 shrink-0" />
         <span>
           Hub reminds you before each renewal. Renewal dates move on by themselves once they pass.{' '}
-          <button type="button" onClick={() => go('settings')} className="font-medium text-accent-600 dark:text-accent-400">
+          <button type="button" onClick={() => go('settings', { focus: 'reminders' })} className="font-medium text-accent-600 dark:text-accent-400">
             Reminder settings
           </button>
         </span>

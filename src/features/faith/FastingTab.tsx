@@ -66,7 +66,7 @@ function RamadanView({ now, go }: { now: Date; go: Go }) {
               <p className="text-sm text-white/85">Set your location to see suhoor and iftar times, even offline.</p>
               <button
                 type="button"
-                onClick={() => go('settings')}
+                onClick={() => go('settings', { focus: 'location' })}
                 className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-3 py-1.5 text-sm font-medium hover:bg-white/25"
               >
                 <MapPin size={14} /> Set location

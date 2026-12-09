@@ -11,7 +11,7 @@ import { platform } from '../platform'
 import { addTaskFromText, findOrCreateList } from '../store'
 import type { CalEvent, ColorName, Task } from '../types'
 import { todayKey } from './dates'
-import { DEFAULT_FEEDS, feedWindow, guessKind, guessName, readCalendar, toEvents, toTasks, type Feed, type FeedPrefs } from './feeds'
+import { DEFAULT_FEEDS, feedWindow, guessKind, guessName, toEvents, toTasks, type Feed, type FeedPrefs } from './feeds'
 import { getPref, setPref } from './prefs'
 import { PUSH_URL, serverApi, serverText } from './push'
 
@@ -88,6 +88,7 @@ export async function syncFeed(feed: Feed): Promise<number> {
     const text = await serverText(`/ical?url=${encodeURIComponent(feed.url)}`)
     const now = new Date()
     const [from, to] = feedWindow(now)
+    const { readCalendar } = await import('./icalRead')
     const occ = readCalendar(text, from, to)
     const stamp = Date.now()
     let count = 0

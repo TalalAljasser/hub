@@ -200,7 +200,7 @@ interface Row {
   run: () => Promise<void> | void
 }
 
-const HINTS = ['new task essay due fri 5pm', 'log coffee 3.50', 'go to money', 'start focus 25']
+const HINTS = ['new task call the dentist fri 5pm', 'log coffee 3.50', 'go to money', 'start focus 25']
 
 /** Search everything, and run commands (⌘K / Ctrl+K, or the magnifier on the hub). */
 export function SearchOverlay({ open, onClose, go }: { open: boolean; onClose: () => void; go: Go }) {

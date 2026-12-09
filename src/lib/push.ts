@@ -123,7 +123,7 @@ async function signInToken(): Promise<string> {
   const fresh = (u?: Partial<UserLogin>) =>
     !!u?.isLoggedIn && !!u.accessToken && (!u.accessTokenExpiration || new Date(u.accessTokenExpiration).getTime() > Date.now() + 60_000)
   let user: Partial<UserLogin> | undefined = db.cloud.currentUser.value
-  if (!user?.isLoggedIn) throw new PushError('Sign in to sync first (Settings → Sync).')
+  if (!user?.isLoggedIn) throw new PushError('Sign in to sync first (Settings → Sync & account).')
   if (!fresh(user)) {
     // Syncing renews the sign-in token.
     await db.cloud.sync({ wait: true, purpose: 'pull' })

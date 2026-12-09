@@ -119,7 +119,7 @@ export function QiblaTab({ go }: { go: Go }) {
       <Empty icon={<Compass size={36} />} title="Set your location first">
         The Qibla direction is worked out from your location on this device, so it works offline.
         <div className="mt-4">
-          <Button variant="primary" onClick={() => go('settings')}>
+          <Button variant="primary" onClick={() => go('settings', { focus: 'location' })}>
             <MapPin size={15} /> Set location
           </Button>
         </div>
@@ -204,7 +204,7 @@ export function QiblaTab({ go }: { go: Go }) {
             </div>
           )}
         </dl>
-        <Button size="sm" variant="ghost" className="mt-3 -ml-2" onClick={() => go('settings')}>
+        <Button size="sm" variant="ghost" className="mt-3 -ml-2" onClick={() => go('settings', { focus: 'location' })}>
           <MapPin size={14} /> Change location
         </Button>
       </Card>
