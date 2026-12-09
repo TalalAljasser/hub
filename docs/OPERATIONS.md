@@ -71,28 +71,41 @@ they aren't available.
 
 1. `cd server && npm install`, then `npx wrangler login`.
 2. Create the KV namespace (`npx wrangler kv namespace create HUB`) and put its id in `wrangler.toml`.
-3. Secrets: `VAPID_PRIVATE_JWK` (from `npm run vapid`, kept in the git-ignored `.vapid.json`)
-   and `OWNER_SUB_SHA256` (SHA-256 hex of your Dexie Cloud user id).
-4. `npx wrangler deploy`, then put the Worker's address in `.env` as `VITE_PUSH_URL` (and
+3. Create the database (`npx wrangler d1 create hub`), put its `database_id` in
+   `wrangler.toml`, then `npx wrangler d1 migrations apply hub --remote`.
+4. Secrets (`npx wrangler secret put <NAME>`):
+   - `VAPID_PRIVATE_JWK` (from `npm run vapid`, kept in the git-ignored `.vapid.json`)
+   - `OWNER_SUB_SHA256` (SHA-256 hex of your Dexie Cloud user id: you're never limited)
+   - `DEXIE_CLIENT_ID` and `DEXIE_CLIENT_SECRET` (from `dexie-cloud.key`; Delete account
+     uses them to delete the person's sync account)
+   - `ANTHROPIC_API_KEY` for AI, and the provider secrets below for each connection
+5. `npx wrangler deploy`, then put the Worker's address in `.env` as `VITE_PUSH_URL` (and
    the VAPID public key as `VITE_VAPID_PUBLIC_KEY`) and publish the app.
 
 ### Who may use it
 
-Only you, and people you let in, can register a device: the app proves who it is with its
-Dexie Cloud sign-in token. Anyone else gets the same refusal as always, and the app tells
-them the server isn't open to them.
+Anyone signed in to Hub's sync can use the server: the app proves who it is with its Dexie
+Cloud sign-in token, which the server checks with Dexie Cloud. Everything is kept per user
+(KV keys under `u:<their hash>:`, and devices, reminders, AI counts and the morning brief
+in D1), and deleting an account (Settings → Sync & account) removes all of it.
 
-- **Letting someone in**: get the SHA-256 hex of their Dexie Cloud user id (for an email
-  sign-in, the email shown in their Settings → Sync: `printf %s 'friend@example.com' | shasum -a 256`),
-  then `cd server && npx wrangler secret put ALLOWED_SUBS_SHA256` and paste every hash,
-  comma-separated (it replaces the whole list; empty or unset means only you). No deploy
-  needed. Taking someone off signs out all their devices and stops their links and
-  reminders; what they stored stays under `u:<their hash>:` in KV.
-- **Per user**: each user has their own devices, reminders, Siri inbox, Apple Pay and Apple
-  Health links, Whoop, email, Google Calendar and bank sign-ins. The owner's stay on the KV
-  keys they always had; other users' go under `u:<their hash>:<key>`. Secret links and
-  sign-ins (OAuth) are tied to whoever made them, and the cron sends each user's reminders
-  to their own devices only.
+- **AI limits** (`wrangler.toml` `[vars]`, no deploy needed after `wrangler deploy` picks
+  them up): `AI_DAILY_LIMIT` requests a day per person (UTC), `AI_PLUS_DAILY_LIMIT` with
+  Plus, `AI_DEVICE_PER_MINUTE` / `_PER_HOUR` per device, and `AI_MONTHLY_BUDGET_USD`, the
+  most all AI may cost in a month: reaching it pauses AI for everyone but you until the next
+  month. `AI_PAUSED = "1"` is the off switch. The month's spending is in D1:
+  `npx wrangler d1 execute hub --remote --command "SELECT * FROM ai_spend"` (millionths of a dollar).
+- **Plus** (more AI a day, ready for a paid tier later):
+  `npx wrangler d1 execute hub --remote --command "UPDATE accounts SET plus = 1 WHERE uid = '<sha256 of their user id>'"`.
+  For an email sign-in, the user id is the email: `printf %s 'friend@example.com' | shasum -a 256`.
+- **Connections that need a provider's approval** (Gmail, Outlook, Google Calendar, Whoop,
+  the bank) show "Coming soon" to everyone but you and testers until the provider approves
+  Hub for public use. Then add it to `PUBLIC_PROVIDERS` (comma-separated: `gmail`,
+  `outlook`, `gcal`, `whoop`, `bank`). Testers: the secret `TESTER_SUBS_SHA256`, their
+  hashes comma-separated.
+- **Crash reports**: people who turn them on (Settings → Privacy & data) send the error and
+  the part of the app to `POST /crash`, which writes it to the Worker logs (`app crash`),
+  without query strings, email addresses or long numbers. Nothing is stored.
 - **Sign-ins are claimed**: a Whoop, email, Google Calendar or bank callback saves nothing.
   It keeps the provider's one-time code for 5 minutes under a fresh claim code and sends the
   browser back to the app, which claims it with its device sign-in (`POST /oauth/claim`); the
@@ -135,9 +148,9 @@ Tests: `npm test` covers the schedule, the push encryption and keeping users apa
   approve mail access, Hub says so and drafts open in Outlook to send there instead.
 - **AI**: `POST /ai/draft` asks Claude to turn notes into an email or change one, returning
   `{to, subject, body}` as structured output; `POST /ai/run` serves the other AI features.
-  Needs the secret `ANTHROPIC_API_KEY`. Everyone's AI runs on that key, so users other than
-  the owner get `AI_DAILY_LIMIT` Claude requests a day (UTC; in `wrangler.toml`'s `[vars]`,
-  40 when unset) and then a polite 429.
+  Needs the secret `ANTHROPIC_API_KEY`. The instructions and models are the server's
+  (`server/src/prompts.ts`); the app only names a feature and sends its data. Everyone's AI
+  runs on that key, within the limits above.
 - Other users share the same developer apps: Gmail needs the Google app published (or them
   added as test users), Outlook only works for accounts `MS_TENANT_ID` allows (one
   organisation, unless it's `common`), and the bank link (Enable Banking restricted mode)
