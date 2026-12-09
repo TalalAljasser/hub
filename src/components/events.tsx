@@ -1,6 +1,8 @@
 import { ExternalLink, Loader2, MapPin, Plus, Repeat as RepeatIcon, Trash2, WifiOff } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { APP_NAME } from '../config'
 import { newId } from '../db'
+import { t } from '../i18n'
 import { asColor } from '../lib/colors'
 import { formatTime, relativeDay } from '../lib/dates'
 import { useOnline } from '../lib/hooks'
@@ -30,18 +32,18 @@ export function EventRow({ ev, onOpen, now, seg }: { ev: CalEvent; onOpen: (e: C
   const timed = !!ev.start
   const past = now && timed && end <= nowMin
   const live = now && timed && start <= nowMin && nowMin < end
-  const label = seg?.fromPrev ? (timed ? (seg.toNext ? 'All day' : `Until ${formatTime(hhmm(seg.end))}`) : timeLabel(ev)) : timeLabel(ev)
+  const label = seg?.fromPrev ? (timed ? (seg.toNext ? t('All day') : t('Until {time}', { time: formatTime(hhmm(seg.end)) })) : timeLabel(ev)) : timeLabel(ev)
   return (
     <li>
       <button
         onClick={() => onOpen(ev)}
-        className={cx('flex w-full items-start gap-3 rounded-lg border-l-4 px-3 py-2 text-left transition hover:brightness-[0.97]', BLOCK[c], past && 'opacity-50')}
+        className={cx('flex w-full items-start gap-3 rounded-lg border-s-4 px-3 py-2 text-start transition hover:brightness-[0.97]', BLOCK[c], past && 'opacity-50')}
       >
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{ev.title}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs opacity-80">
             {label}
-            {live && <span className="rounded bg-white/70 px-1 font-semibold dark:bg-black/20">Now</span>}
+            {live && <span className="rounded bg-white/70 px-1 font-semibold dark:bg-black/20">{t('Now')}</span>}
             {(ev.repeat || ev.seriesId) && <RepeatIcon size={11} />}
             {ev.location && (
               <span className="inline-flex items-center gap-0.5 truncate">
@@ -91,7 +93,7 @@ export function QuickAddEvent({ date }: { date: string }) {
       if (p.repeat) ev.repeat = p.repeat
       try {
         await createGoogleEvent(target, ev)
-        done(`Added to Google Calendar for ${relativeDay(ev.date)}`)
+        done(t('Added to Google Calendar for {day}', { day: relativeDay(ev.date) }))
       } catch (e) {
         setText(value)
         toast(errorText(e), { tone: 'error' })
@@ -99,10 +101,11 @@ export function QuickAddEvent({ date }: { date: string }) {
       return
     }
     const ev = await addEventFromText(value, date)
-    if (ev) done(target ? `You’re offline, so it’s saved in Hub for ${relativeDay(ev.date)}` : `Added for ${relativeDay(ev.date)}`)
+    if (ev) done(target ? t('You’re offline, so it’s saved in {app} for {day}', { app: APP_NAME, day: relativeDay(ev.date) }) : t('Added for {day}', { day: relativeDay(ev.date) }))
   }
 
   const overnight = preview?.start && preview.end && preview.end <= preview.start
+  const range = preview?.start ? `${formatTime(preview.start)}–${formatTime(preview.end ?? preview.start)}` : ''
   return (
     <div>
       <form
@@ -112,22 +115,22 @@ export function QuickAddEvent({ date }: { date: string }) {
           void submit()
         }}
       >
-        <Plus size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+        <Plus size={18} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
-          className="field pl-9"
+          className="field ps-9"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add event, e.g. “Team meeting every mon 10-11:30am”"
+          placeholder={t('Add event, e.g. “Team meeting every mon 10-11:30am”')}
           enterKeyHint="done"
-          aria-label="New event"
+          aria-label={t('New event')}
         />
       </form>
       {preview && (
         <p className="mt-1 px-1 text-xs text-slate-500 dark:text-slate-400">
           {preview.title} ·{' '}
           {relativeDay(preview.hasDate ? preview.date : date)}
-          {preview.start ? ` · ${formatTime(preview.start)}–${formatTime(preview.end ?? preview.start)}${overnight ? ' next day' : ''}` : ' · all day'}
-          {preview.repeat && ` · ${REPEAT_LABELS[preview.repeat].toLowerCase()}`}
+          {range ? ` · ${overnight ? t('{range} next day', { range }) : range}` : ` · ${t('all day')}`}
+          {preview.repeat && ` · ${t(REPEAT_LABELS[preview.repeat]).toLowerCase()}`}
           {target && ' · Google Calendar'}
         </p>
       )}
@@ -215,7 +218,7 @@ function EventEditorInner({ event, onClose }: { event: CalEvent; onClose: () => 
   }
 
   async function remove() {
-    if (google && event.seriesId && !confirm(`Delete “${event.title}” on this day from Google Calendar? The other repeats stay.`)) return
+    if (google && event.seriesId && !confirm(t('Delete “{title}” on this day from Google Calendar? The other repeats stay.', { title: event.title }))) return
     setBusy(true)
     setErr('')
     try {
@@ -230,7 +233,7 @@ function EventEditorInner({ event, onClose }: { event: CalEvent; onClose: () => 
 
   const openInGoogle = event.externalUrl ? (
     <a href={event.externalUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-accent-700 hover:underline dark:text-accent-400">
-      Open in Google Calendar <ExternalLink size={12} />
+      {t('Open in Google Calendar')} <ExternalLink size={12} className="rtl:-scale-x-100" />
     </a>
   ) : null
   const reason = !isNew ? lockedReason(event, ctx) : ''
@@ -239,30 +242,30 @@ function EventEditorInner({ event, onClose }: { event: CalEvent; onClose: () => 
     <Sheet
       open
       onClose={onClose}
-      title={isNew ? 'New event' : locked ? 'Event' : 'Edit event'}
+      title={isNew ? t('New event') : locked ? t('Event') : t('Edit event')}
       footer={
         locked ? (
           <>
-            <span className="min-w-0 text-xs text-slate-500 dark:text-slate-400">{google ? openInGoogle : 'Read only'}</span>
+            <span className="min-w-0 text-xs text-slate-500 dark:text-slate-400">{google ? openInGoogle : t('Read only')}</span>
             <Button variant="ghost" onClick={onClose}>
-              Close
+              {t('Close')}
             </Button>
           </>
         ) : (
           <>
             {!isNew ? (
               <Button variant="danger" onClick={() => void remove()} disabled={busy}>
-                <Trash2 size={16} /> {event.seriesId ? 'Delete this one' : 'Delete'}
+                <Trash2 size={16} /> {event.seriesId ? t('Delete this one') : t('Delete')}
               </Button>
             ) : (
               <span />
             )}
             <div className="flex gap-2">
               <Button variant="ghost" onClick={onClose}>
-                Cancel
+                {t('Cancel')}
               </Button>
               <Button variant="primary" onClick={() => void save()} disabled={busy || !d.title.trim() || ends}>
-                {busy && <Loader2 size={14} className="animate-spin" />} Save
+                {busy && <Loader2 size={14} className="animate-spin" />} {t('Save')}
               </Button>
             </div>
           </>
@@ -279,12 +282,12 @@ function EventEditorInner({ event, onClose }: { event: CalEvent; onClose: () => 
           <div className="mb-4 space-y-1 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
             {offline && (
               <p className="flex items-center gap-1.5 font-medium text-amber-700 dark:text-amber-300">
-                <WifiOff size={13} /> {OFFLINE_MSG}
+                <WifiOff size={13} /> {t(OFFLINE_MSG)}
               </p>
             )}
             {reason && <p>{reason}</p>}
-            {google && !reason && <p>In Google Calendar{calName ? ` · ${calName}` : ''}</p>}
-            {google && event.seriesId && !locked && <p>One of a repeating series: changes here are for this day only. To change them all, open it in Google Calendar.</p>}
+            {google && !reason && <p>{calName ? t('In Google Calendar · {calendar}', { calendar: calName }) : t('In Google Calendar')}</p>}
+            {google && event.seriesId && !locked && <p>{t('One of a repeating series: changes here are for this day only. To change them all, open it in Google Calendar.')}</p>}
             {google && !locked && openInGoogle && <p>{openInGoogle}</p>}
           </div>
         )}
@@ -293,14 +296,14 @@ function EventEditorInner({ event, onClose }: { event: CalEvent; onClose: () => 
             className="field text-base font-medium"
             value={d.title}
             autoFocus={isNew}
-            placeholder="Title"
+            placeholder={t('Title')}
             onChange={(e) => set('title', e.target.value)}
-            aria-label="Title"
+            aria-label={t('Title')}
           />
           {isNew && calendars.length > 0 && (
-            <Field label="Calendar">
+            <Field label={t('Calendar')}>
               <select className="field" value={dest} onChange={(e) => setTarget(e.target.value)}>
-                <option value="">Hub</option>
+                <option value="">{APP_NAME}</option>
                 {calendars.map((c) => (
                   <option key={c.id} value={c.id}>
                     Google · {c.name}
@@ -310,61 +313,61 @@ function EventEditorInner({ event, onClose }: { event: CalEvent; onClose: () => 
             </Field>
           )}
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">All day</span>
+            <span className="text-sm font-medium">{t('All day')}</span>
             <Toggle
-              label="All day"
+              label={t('All day')}
               checked={allDay}
               onChange={(v) => setD((x) => (v ? { ...x, start: undefined, end: undefined, endDate: undefined } : { ...x, start: '09:00', end: '10:00', endDate: undefined }))}
             />
           </div>
           <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-2">
-            <Field label={d.repeat ? 'Starts (first time)' : 'Starts'}>
+            <Field label={d.repeat ? t('Starts (first time)') : t('Starts')}>
               <input type="date" className="field" value={d.date} onChange={(e) => setStartDate(e.target.value)} />
             </Field>
             {!allDay ? (
-              <Field label="At">
+              <Field label={t('At')}>
                 <input type="time" className="field" value={d.start ?? ''} onChange={(e) => setStartTime(e.target.value)} />
               </Field>
             ) : (
               <span />
             )}
-            <Field label="Ends">
+            <Field label={t('Ends')}>
               <input type="date" className="field" value={endDay} min={d.date} onChange={(e) => set('endDate', e.target.value && e.target.value > d.date ? e.target.value : undefined)} />
             </Field>
             {!allDay && (
-              <Field label="At">
+              <Field label={t('At')}>
                 <input type="time" className="field" value={d.end ?? ''} onChange={(e) => setEndTime(e.target.value)} />
               </Field>
             )}
           </div>
-          {ends && <p className="-mt-2 text-xs text-rose-600 dark:text-rose-400">It ends before it starts.</p>}
+          {ends && <p className="-mt-2 text-xs text-rose-600 dark:text-rose-400">{t('It ends before it starts.')}</p>}
           {(!google || isNew) && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Repeat">
+              <Field label={t('Repeat')}>
                 <select className="field" value={d.repeat ?? ''} onChange={(e) => set('repeat', (e.target.value || undefined) as Repeat | undefined)}>
-                  <option value="">Never</option>
+                  <option value="">{t('Never')}</option>
                   {(Object.keys(REPEAT_LABELS) as Repeat[]).map((r) => (
                     <option key={r} value={r}>
-                      {REPEAT_LABELS[r]}
+                      {t(REPEAT_LABELS[r])}
                     </option>
                   ))}
                 </select>
               </Field>
               {d.repeat && (
-                <Field label="Until (optional)">
+                <Field label={t('Until (optional)')}>
                   <input type="date" className="field" value={d.repeatUntil ?? ''} min={d.date} onChange={(e) => set('repeatUntil', e.target.value || undefined)} />
                 </Field>
               )}
             </div>
           )}
-          <Field label="Location">
-            <input className="field" value={d.location ?? ''} onChange={(e) => set('location', e.target.value)} placeholder="Room, building, address…" />
+          <Field label={t('Location')}>
+            <input className="field" value={d.location ?? ''} onChange={(e) => set('location', e.target.value)} placeholder={t('Room, building, address…')} />
           </Field>
-          <Field label="Notes">
+          <Field label={t('Notes')}>
             <textarea className="field min-h-16" value={d.notes ?? ''} onChange={(e) => set('notes', e.target.value)} />
           </Field>
           {!toGoogle && !event.feedId && (
-            <Field label="Colour">
+            <Field label={t('Colour')}>
               <ColorPicker value={asColor(d.color)} onChange={(c) => set('color', c)} />
             </Field>
           )}

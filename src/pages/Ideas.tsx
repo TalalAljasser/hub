@@ -1,4 +1,3 @@
-import { formatDistanceToNowStrict } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Archive, ArchiveRestore, Lightbulb, ListPlus, Pin, Search, Star, Trash2 } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -6,8 +5,26 @@ import { db } from '../db'
 import { SwipeRow } from '../components/SwipeRow'
 import { removeWithUndo, toast } from '../components/Toast'
 import { Button, Empty, IconButton, PageHeader, Sheet, Skeleton, cx } from '../components/ui'
+import { LOCALE, formatNumber, t, tn } from '../i18n'
 import { addIdea, ideaToTask, updateIdea } from '../store'
 import type { Idea } from '../types'
+
+const MINUTE = 60_000
+const DAY = 1440 * MINUTE
+const ago = new Intl.RelativeTimeFormat(LOCALE, { numeric: 'always' })
+
+/** "3 days ago" in the app's language, in the largest whole unit (as date-fns' formatDistanceToNowStrict). */
+function timeAgo(when: number, now = Date.now()): string {
+  const abs = Math.abs(when - now)
+  // Rounded as a distance, then given its direction (-0 still reads "0 seconds ago").
+  const whole = (unit: number) => (when > now ? 1 : -1) * Math.round(abs / unit)
+  if (abs < MINUTE) return ago.format(whole(1000), 'second')
+  if (abs < 60 * MINUTE) return ago.format(whole(MINUTE), 'minute')
+  if (abs < DAY) return ago.format(whole(60 * MINUTE), 'hour')
+  if (abs < 30 * DAY) return ago.format(whole(DAY), 'day')
+  if (abs < 365 * DAY && Math.round(abs / (30 * DAY)) < 12) return ago.format(whole(30 * DAY), 'month')
+  return ago.format(whole(365 * DAY), 'year')
+}
 
 export function IdeaComposer({ compact }: { compact?: boolean }) {
   const [text, setText] = useState('')
@@ -41,19 +58,19 @@ export function IdeaComposer({ compact }: { compact?: boolean }) {
             void save()
           }
         }}
-        placeholder={compact ? 'Jot down an idea…' : 'What’s the idea? Add #tags to group them. Enter to save.'}
-        aria-label="New idea"
+        placeholder={compact ? t('Jot down an idea…') : t('What’s the idea? Add #tags to group them. Enter to save.')}
+        aria-label={t('New idea')}
         enterKeyHint="done"
       />
       {!compact && (
         <div className="mt-2 flex items-center justify-between">
-          <span className="text-xs text-accent-700 dark:text-accent-400">{saved && '✓ Saved'}</span>
+          <span className="text-xs text-accent-700 dark:text-accent-400">{saved && `✓ ${t('Saved')}`}</span>
           <Button type="submit" variant="primary" size="sm" disabled={!text.trim()}>
-            Save idea
+            {t('Save idea')}
           </Button>
         </div>
       )}
-      {compact && saved && <p className="mt-1 text-xs text-accent-700 dark:text-accent-400">✓ Saved to Ideas</p>}
+      {compact && saved && <p className="mt-1 text-xs text-accent-700 dark:text-accent-400">✓ {t('Saved to Ideas')}</p>}
     </form>
   )
 }
@@ -89,7 +106,7 @@ export function IdeasPage() {
 
   const tags = useMemo(() => {
     const m = new Map<string, number>()
-    for (const i of ideas) if (!i.archived) for (const t of i.tags) m.set(t, (m.get(t) ?? 0) + 1)
+    for (const i of ideas) if (!i.archived) for (const tag of i.tags) m.set(tag, (m.get(tag) ?? 0) + 1)
     return [...m.entries()].sort((a, b) => b[1] - a[1])
   }, [ideas])
 
@@ -108,7 +125,7 @@ export function IdeasPage() {
 
   return (
     <div>
-      <PageHeader title="Ideas" subtitle={`${activeCount} idea${activeCount === 1 ? '' : 's'}`} />
+      <PageHeader title={t('Ideas')} subtitle={tn(activeCount, '{n} idea', '{n} ideas')} />
 
       <div className="card mb-4 p-3 md:p-4">
         <IdeaComposer />
@@ -116,23 +133,23 @@ export function IdeasPage() {
 
       <div className="mb-3 flex flex-col gap-3 md:flex-row md:items-center">
         <div className="relative md:w-64">
-          <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
-          <input className="field py-1.5 pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ideas" aria-label="Search ideas" />
+          <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input className="field py-1.5 ps-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search ideas')} aria-label={t('Search ideas')} />
         </div>
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:px-0">
           <FilterChip active={filter.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>
-            All
+            {t('All')}
           </FilterChip>
           <FilterChip active={filter.kind === 'starred'} onClick={() => setFilter({ kind: 'starred' })}>
-            <Star size={13} /> Starred
+            <Star size={13} /> {t('Starred')}
           </FilterChip>
-          {tags.map(([t, n]) => (
-            <FilterChip key={t} active={filter.kind === 'tag' && filter.tag === t} onClick={() => setFilter({ kind: 'tag', tag: t })}>
-              #{t} <span className="opacity-60">{n}</span>
+          {tags.map(([tag, n]) => (
+            <FilterChip key={tag} active={filter.kind === 'tag' && filter.tag === tag} onClick={() => setFilter({ kind: 'tag', tag })}>
+              #{tag} <span className="opacity-60">{formatNumber(n)}</span>
             </FilterChip>
           ))}
           <FilterChip active={filter.kind === 'archived'} onClick={() => setFilter({ kind: 'archived' })}>
-            <Archive size={13} /> Archived
+            <Archive size={13} /> {t('Archived')}
           </FilterChip>
         </div>
       </div>
@@ -148,16 +165,16 @@ export function IdeasPage() {
           ))}
         </div>
       ) : shown.length === 0 ? (
-        <Empty icon={<Lightbulb size={40} />} title={q || filter.kind !== 'all' ? 'No matching ideas' : 'No ideas yet'}>
-          {!q && filter.kind === 'all' && 'Big or small, put them here so they don’t get lost.'}
+        <Empty icon={<Lightbulb size={40} />} title={q || filter.kind !== 'all' ? t('No matching ideas') : t('No ideas yet')}>
+          {!q && filter.kind === 'all' && t('Big or small, put them here so they don’t get lost.')}
         </Empty>
       ) : (
         <>
           {pinned.length > 0 && (
             <>
-              <h3 className="mb-2 px-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">Pinned</h3>
+              <h3 className="mb-2 px-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">{t('Pinned')}</h3>
               <IdeaGrid ideas={pinned} onOpen={setEditing} />
-              {rest.length > 0 && <h3 className="mt-5 mb-2 px-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">Others</h3>}
+              {rest.length > 0 && <h3 className="mt-5 mb-2 px-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">{t('Others')}</h3>}
             </>
           )}
           <IdeaGrid ideas={rest} onOpen={setEditing} />
@@ -188,7 +205,7 @@ function FilterChip({ active, onClick, children }: { active: boolean; onClick: (
 /** Archive or restore, with Undo in the toast. */
 async function setArchived(idea: Idea, archived: boolean, text?: string) {
   await updateIdea(idea.id, { archived: archived ? 1 : 0, ...(text !== undefined && { text }) })
-  toast(archived ? 'Idea archived' : 'Idea restored', { undo: () => updateIdea(idea.id, { archived: idea.archived ? 1 : 0 }) })
+  toast(archived ? t('Idea archived') : t('Idea restored'), { undo: () => updateIdea(idea.id, { archived: idea.archived ? 1 : 0 }) })
 }
 
 function IdeaGrid({ ideas, onOpen }: { ideas: Idea[]; onOpen: (i: Idea) => void }) {
@@ -199,13 +216,13 @@ function IdeaGrid({ ideas, onOpen }: { ideas: Idea[]; onOpen: (i: Idea) => void 
           key={i.id}
           className="animate-enter mb-3 break-inside-avoid rounded-2xl"
           right={{
-            label: i.pinned ? 'Unpin' : 'Pin',
+            label: i.pinned ? t('Unpin') : t('Pin'),
             icon: <Pin size={16} />,
             tone: 'bg-accent-600',
             onAction: () => void updateIdea(i.id, { pinned: i.pinned ? 0 : 1 }),
           }}
           left={{
-            label: i.archived ? 'Restore' : 'Archive',
+            label: i.archived ? t('Restore') : t('Archive'),
             icon: i.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />,
             tone: 'bg-slate-500',
             exit: true,
@@ -218,17 +235,17 @@ function IdeaGrid({ ideas, onOpen }: { ideas: Idea[]; onOpen: (i: Idea) => void 
           >
             <IdeaText text={i.text} className="text-[15px] leading-relaxed" />
             <footer className="mt-2 flex items-center justify-between text-xs text-slate-400">
-              <span>{formatDistanceToNowStrict(i.createdAt, { addSuffix: true })}</span>
+              <span>{timeAgo(i.createdAt)}</span>
               <div className="flex items-center" onClick={(e) => e.stopPropagation()}>
                 <IconButton
-                  label={i.pinned ? 'Unpin' : 'Pin'}
+                  label={i.pinned ? t('Unpin') : t('Pin')}
                   className={cx('h-7 w-7', i.pinned && 'text-accent-600 dark:text-accent-400')}
                   onClick={() => updateIdea(i.id, { pinned: i.pinned ? 0 : 1 })}
                 >
                   <Pin size={14} fill={i.pinned ? 'currentColor' : 'none'} />
                 </IconButton>
                 <IconButton
-                  label={i.starred ? 'Unstar' : 'Star'}
+                  label={i.starred ? t('Unstar') : t('Star')}
                   className={cx('h-7 w-7', i.starred && 'text-amber-500')}
                   onClick={() => updateIdea(i.id, { starred: i.starred ? 0 : 1 })}
                 >
@@ -255,7 +272,7 @@ function IdeaEditor({ idea, onClose }: { idea: Idea; onClose: () => void }) {
     <Sheet
       open
       onClose={save}
-      title="Idea"
+      title={t('Idea')}
       footer={
         <>
           <Button
@@ -264,18 +281,18 @@ function IdeaEditor({ idea, onClose }: { idea: Idea; onClose: () => void }) {
               // Keeps any edits, so Undo brings back what was on screen.
               if (text.trim() && text !== idea.text) await updateIdea(idea.id, { text: text.trim() })
               onClose()
-              await removeWithUndo('ideas', idea.id, 'Idea deleted')
+              await removeWithUndo('ideas', idea.id, t('Idea deleted'))
             }}
           >
-            <Trash2 size={16} /> Delete
+            <Trash2 size={16} /> {t('Delete')}
           </Button>
           <Button variant="primary" onClick={save}>
-            Done
+            {t('Done')}
           </Button>
         </>
       }
     >
-      <textarea className="field min-h-40 leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} aria-label="Idea text" />
+      <textarea className="field min-h-40 leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} aria-label={t('Idea text')} />
       <div className="mt-3 flex flex-wrap gap-2">
         <Button
           size="sm"
@@ -283,7 +300,7 @@ function IdeaEditor({ idea, onClose }: { idea: Idea; onClose: () => void }) {
             if (text !== idea.text) await updateIdea(idea.id, { text })
             const task = await ideaToTask({ ...idea, text })
             onClose()
-            toast('Added to Tasks (and archived here)', {
+            toast(t('Added to Tasks (and archived here)'), {
               tone: 'success',
               undo: async () => {
                 await db.tasks.delete(task.id)
@@ -292,7 +309,7 @@ function IdeaEditor({ idea, onClose }: { idea: Idea; onClose: () => void }) {
             })
           }}
         >
-          <ListPlus size={15} /> Make it a task
+          <ListPlus size={15} /> {t('Make it a task')}
         </Button>
         <Button
           size="sm"
@@ -302,12 +319,13 @@ function IdeaEditor({ idea, onClose }: { idea: Idea; onClose: () => void }) {
           }}
         >
           {idea.archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-          {idea.archived ? 'Restore' : 'Archive'}
+          {idea.archived ? t('Restore') : t('Archive')}
         </Button>
       </div>
       <p className="mt-4 text-xs text-slate-400">
-        Created {new Date(idea.createdAt).toLocaleString()}
-        {idea.updatedAt !== idea.createdAt && ` · edited ${formatDistanceToNowStrict(idea.updatedAt, { addSuffix: true })}`}
+        {idea.updatedAt !== idea.createdAt
+          ? t('Created {date} · edited {ago}', { date: new Date(idea.createdAt).toLocaleString(LOCALE), ago: timeAgo(idea.updatedAt) })
+          : t('Created {date}', { date: new Date(idea.createdAt).toLocaleString(LOCALE) })}
       </p>
     </Sheet>
   )

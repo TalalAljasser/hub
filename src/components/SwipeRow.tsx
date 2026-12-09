@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { isRtl } from '../i18n'
 import { haptic } from '../lib/haptics'
 import { cx, reducedMotion } from './ui'
 
@@ -15,11 +16,15 @@ export interface SwipeAction {
 const TRIGGER = 72
 const MAX = 200
 
+/** Towards the end of the line (right, or left in right-to-left layouts) counts as positive. */
+const FORWARD = isRtl ? -1 : 1
+
 /**
  * A row you can swipe: right reveals `right` (e.g. Done), left reveals `left` (e.g.
- * Snooze or Delete). The colour fills in as you drag; past the trigger point it ticks
- * (haptic) and runs on release. A quick flick counts too. Vertical scrolling still
- * works; taps pass through to the children.
+ * Snooze or Delete). In right-to-left layouts it's mirrored: left reveals `right` and
+ * right reveals `left`, each from the side the line starts or ends on. The colour fills
+ * in as you drag; past the trigger point it ticks (haptic) and runs on release. A quick
+ * flick counts too. Vertical scrolling still works; taps pass through to the children.
  */
 export function SwipeRow({
   children,
@@ -70,7 +75,9 @@ export function SwipeRow({
     }
   }
 
-  const action = dx > 0 ? right : dx < 0 ? left : undefined
+  // dx is on screen (positive = moved right); `along` is the same along the line, so RTL mirrors.
+  const along = dx * FORWARD
+  const action = along > 0 ? right : along < 0 ? left : undefined
   const reveal = Math.min(1, Math.abs(dx) / TRIGGER)
   const offset = leaving ? (leaving === 'right' ? '110%' : '-110%') : dx ? `${dx}px` : undefined
   return (
@@ -78,7 +85,7 @@ export function SwipeRow({
       {action && (
         <div
           aria-hidden="true"
-          className={cx('absolute inset-0 flex items-center px-5 text-sm font-medium text-white', action.tone, dx > 0 ? 'justify-start' : 'justify-end')}
+          className={cx('absolute inset-0 flex items-center px-5 text-sm font-medium text-white', action.tone, along > 0 ? 'justify-start' : 'justify-end')}
           style={{ opacity: leaving ? 1 : 0.35 + reveal * 0.65 }}
         >
           <span
@@ -115,7 +122,7 @@ export function SwipeRow({
           }
           if (s.locked !== 'x') return
           last.current = { x: e.clientX, t: e.timeStamp }
-          const has = (mx > 0 && right) || (mx < 0 && left)
+          const has = (mx * FORWARD > 0 && right) || (mx * FORWARD < 0 && left)
           // Free up to the trigger, then it gets heavier; no action that way: barely moves.
           const abs = Math.abs(mx)
           const eased = !has ? abs / 6 : abs <= TRIGGER ? abs : TRIGGER + (abs - TRIGGER) * 0.45
@@ -133,7 +140,7 @@ export function SwipeRow({
           const v = s && last.current ? (e.clientX - s.x) / Math.max(1, e.timeStamp - s.t) : 0
           const flick = s?.locked === 'x' && Math.abs(v) > 0.6 && Math.abs(dx) > 32
           const dir = dx > 0 ? 'right' : 'left'
-          const a = armed.current || flick ? (dx > 0 ? right : dx < 0 ? left : undefined) : undefined
+          const a = armed.current || flick ? (along > 0 ? right : along < 0 ? left : undefined) : undefined
           if (a) {
             if (!armed.current) haptic()
             start.current = null

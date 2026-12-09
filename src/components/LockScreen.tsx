@@ -1,5 +1,7 @@
 import { Delete, Loader2, ScanFace } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { APP_NAME } from '../config'
+import { formatNumber, t } from '../i18n'
 import { afterWrongPin, checkBiometric, checkPin, lockMessage, readLockWait, type LockConfig, type LockWait } from '../lib/lock'
 import { useProfile } from '../lib/profile'
 import { biometricName, platform } from '../platform'
@@ -39,7 +41,7 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
   const len = config.pinLength ?? 4
   const blocked = wait.until > now
   const bioName = biometricName(platform.device)
-  const message = bio === 'failed' && !wait.tries && !blocked ? `${bioName} didn’t work. Enter your PIN.` : lockMessage(wait, now)
+  const message = bio === 'failed' && !wait.tries && !blocked ? t('{method} didn’t work. Enter your PIN.', { method: bioName }) : lockMessage(wait, now)
 
   // Tick while waiting, so the countdown moves and the keypad comes back on its own.
   useEffect(() => {
@@ -127,14 +129,15 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
       )}
       role="dialog"
       aria-modal="true"
-      aria-label="Hub is locked"
+      aria-label={t('{app} is locked', { app: APP_NAME })}
     >
       <div className="animate-panel flex flex-col items-center">
         <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mb-4 h-14 w-14 rounded-2xl shadow-md shadow-slate-900/10" />
-        <h1 className="text-lg font-semibold">{first ? `Welcome back, ${first}` : 'Hub is locked'}</h1>
-        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{config.credentialId ? `Use ${bioName} or your PIN` : 'Enter your PIN'}</p>
+        <h1 className="text-lg font-semibold">{first ? t('Welcome back, {name}', { name: first }) : t('{app} is locked', { app: APP_NAME })}</h1>
+        <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{config.credentialId ? t('Use {method} or your PIN', { method: bioName }) : t('Enter your PIN')}</p>
 
-        <div className={cx('my-7 flex h-4 items-center gap-3.5', shake && 'motion-safe:animate-[shake_0.35s]', checking && 'animate-pulse')} aria-hidden="true">
+        {/* A PIN reads left to right, and the keypad keeps its usual layout, in Arabic too (as on a phone). */}
+        <div dir="ltr" className={cx('my-7 flex h-4 items-center gap-3.5', shake && 'motion-safe:animate-[shake_0.35s]', checking && 'animate-pulse')} aria-hidden="true">
           {Array.from({ length: len }, (_, i) => (
             <span
               key={i}
@@ -149,28 +152,28 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
           {message}
         </p>
 
-        <div className="grid grid-cols-3 gap-x-6 gap-y-4">
+        <div dir="ltr" className="grid grid-cols-3 gap-x-6 gap-y-4">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
             <Key key={d} onClick={() => press(d)} disabled={blocked || checking}>
-              {d}
+              {formatNumber(Number(d))}
             </Key>
           ))}
           {config.credentialId ? (
-            <Key onClick={() => void tryBiometric()} label={`Unlock with ${bioName}`} plain disabled={bio === 'checking' || leaving}>
+            <Key onClick={() => void tryBiometric()} label={t('Unlock with {method}', { method: bioName })} plain disabled={bio === 'checking' || leaving}>
               {bio === 'checking' ? <Loader2 size={24} className="animate-spin" /> : <ScanFace size={28} />}
             </Key>
           ) : (
             <span />
           )}
           <Key onClick={() => press('0')} disabled={blocked || checking}>
-            0
+            {formatNumber(0)}
           </Key>
-          <Key onClick={back} label="Delete" plain disabled={!pin || checking}>
+          <Key onClick={back} label={t('Delete')} plain disabled={!pin || checking}>
             <Delete size={24} />
           </Key>
         </div>
 
-        <p className="mt-8 h-5 text-xs text-slate-400">{blocked ? 'The keypad comes back when the wait is over.' : ''}</p>
+        <p className="mt-8 h-5 text-xs text-slate-400">{blocked ? t('The keypad comes back when the wait is over.') : ''}</p>
       </div>
       <style>{`@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-10px)}40%{transform:translateX(8px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}`}</style>
     </div>

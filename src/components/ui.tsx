@@ -1,5 +1,6 @@
 import { Check, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
+import { msg, t } from '../i18n'
 import { COLORS, type ColorName, type Priority } from '../types'
 import { DOT } from '../lib/colors'
 import { haptic } from '../lib/haptics'
@@ -315,7 +316,7 @@ export function Sheet({
         >
           <span aria-hidden className="absolute top-1.5 left-1/2 h-1 w-9 -translate-x-1/2 rounded-full bg-slate-200 md:hidden dark:bg-slate-700" />
           <h2 className="font-semibold">{shown.title}</h2>
-          <IconButton label="Close" onClick={onClose}>
+          <IconButton label={t('Close')} onClick={onClose}>
             <X size={18} />
           </IconButton>
         </header>
@@ -423,7 +424,7 @@ export function Toggle({
       <span
         className={cx(
           'inline-block h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-[cubic-bezier(0.3,1.4,0.5,1)]',
-          checked ? 'translate-x-5.5' : 'translate-x-0.5',
+          checked ? 'translate-x-5.5 rtl:-translate-x-5.5' : 'translate-x-0.5 rtl:-translate-x-0.5',
         )}
       />
     </button>
@@ -508,6 +509,17 @@ export function CheckCircle({
   )
 }
 
+/** Each colour's name, for screen readers. */
+const COLOR_NAMES: Record<ColorName, string> = {
+  teal: msg('teal'),
+  sky: msg('sky'),
+  violet: msg('violet'),
+  rose: msg('rose'),
+  amber: msg('amber'),
+  lime: msg('lime'),
+  slate: msg('slate'),
+}
+
 export function ColorPicker({ value, onChange }: { value: ColorName; onChange: (c: ColorName) => void }) {
   return (
     <div className="flex flex-wrap gap-2">
@@ -515,7 +527,7 @@ export function ColorPicker({ value, onChange }: { value: ColorName; onChange: (
         <button
           key={c}
           type="button"
-          aria-label={c}
+          aria-label={t(COLOR_NAMES[c])}
           onClick={() => onChange(c)}
           className={cx(
             'h-7 w-7 rounded-full ring-offset-2 transition ring-offset-white dark:ring-offset-slate-900',

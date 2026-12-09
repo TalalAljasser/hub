@@ -1,12 +1,13 @@
-import { addDays, format } from 'date-fns'
+import { addDays } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { db } from '../../db'
 import { eventTimeLabel } from '../../components/events'
 import { Square } from '../../components/Square'
 import { CheckCircle, Skeleton, cx } from '../../components/ui'
+import { formatNumber, t } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
-import { eventsOn, formatTime, occursOn, relativeDay, toKey, todayKey } from '../../lib/dates'
+import { eventsOn, formatDate, formatTime, occursOn, relativeDay, toKey, todayKey } from '../../lib/dates'
 import { countdown } from '../../lib/prayer'
 import { DAY_MIN, durationMin, toMin } from '../calendar/time'
 import { IdeaText } from '../../pages/Ideas'
@@ -50,12 +51,14 @@ function upcoming(events: CalEvent[], now: Date, limit: number): Upcoming[] {
 }
 
 function whenLabel(next: Upcoming, now: Date): string {
-  if (next.live) return `Now · until ${formatTime(next.ev.end!)}`
+  if (next.live) return t('Now · until {time}', { time: formatTime(next.ev.end!) })
   if (next.key !== todayKey(now)) return `${relativeDay(next.key, now)} · ${eventTimeLabel(next.ev)}`
   const start = new Date(now)
   const [h, m] = next.ev.start!.split(':').map(Number)
   start.setHours(h, m, 0, 0)
-  return start.getTime() - now.getTime() < 3 * 3600_000 ? `In ${countdown(start, now)} · ${formatTime(next.ev.start!)}` : `Today · ${formatTime(next.ev.start!)}`
+  return start.getTime() - now.getTime() < 3 * 3600_000
+    ? t('In {countdown} · {time}', { countdown: countdown(start, now), time: formatTime(next.ev.start!) })
+    : t('Today · {time}', { time: formatTime(next.ev.start!) })
 }
 
 function SquareLoading() {
@@ -82,7 +85,7 @@ export function CalendarSquare({ go, now, size = 'small' }: SquareProps) {
       {!events ? (
         <SquareLoading />
       ) : !next ? (
-        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Nothing on the calendar this week.</p>
+        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">{t('Nothing on the calendar this week.')}</p>
       ) : (
         <ul className={cx('min-h-0', size === 'wide' && list.length > 1 ? 'grid grid-cols-2 gap-3' : 'space-y-2')}>
           {list.map((u, i) => (
@@ -91,21 +94,21 @@ export function CalendarSquare({ go, now, size = 'small' }: SquareProps) {
                 <span className={cx('mt-[7px] h-2 w-2 shrink-0 rounded-full', DOT[asColor(u.ev.color)])} />
                 <p className={cx('leading-snug font-semibold', i === 0 && size !== 'wide' ? 'line-clamp-2 text-[15px]' : 'truncate text-sm')}>{u.ev.title}</p>
               </div>
-              <p className={cx('mt-0.5 truncate pl-3.5 text-xs', u.live ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400')}>{whenLabel(u, now)}</p>
+              <p className={cx('mt-0.5 truncate ps-3.5 text-xs', u.live ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400')}>{whenLabel(u, now)}</p>
             </li>
           ))}
         </ul>
       )}
       <div className="mt-auto grid grid-cols-7 pt-2 text-center" aria-hidden>
         {days.map(({ d, key, events: evs }, i) => (
-          <div key={key} className="flex flex-col items-center" title={format(d, 'EEEE')}>
+          <div key={key} className="flex flex-col items-center" title={formatDate(d, { weekday: 'long' })}>
             <span
               className={cx(
                 'flex h-[22px] w-[22px] items-center justify-center rounded-full text-xs font-semibold tabular-nums',
                 i === 0 ? 'bg-accent-600 text-white' : 'text-slate-600 dark:text-slate-300',
               )}
             >
-              {format(d, 'd')}
+              {formatDate(d, { day: 'numeric' })}
             </span>
             <span className="mt-0.5 flex h-1 gap-px">
               {evs.slice(0, 2).map((ev) => (
@@ -126,57 +129,57 @@ export function TasksSquare({ go, now, size = 'small' }: SquareProps) {
   // Ticked tasks stay visible, crossed out, for a moment before they leave.
   const [ticked, setTicked] = useState<Record<string, Task>>({})
 
-  const open = (tasks ?? []).filter((t) => !t.parentId)
-  const shown = new Map(open.map((t) => [t.id, t]))
-  for (const t of Object.values(ticked)) shown.set(t.id, { ...t, done: 1 })
+  const open = (tasks ?? []).filter((x) => !x.parentId)
+  const shown = new Map(open.map((x) => [x.id, x]))
+  for (const x of Object.values(ticked)) shown.set(x.id, { ...x, done: 1 })
   const all = [...shown.values()]
   // Steps aren't tasks on their own; snoozed ones wait for their day (see features/tasks/logic.ts).
-  const isDue = (t: Task) => inToday({ ...t, done: 0 }, today)
+  const isDue = (x: Task) => inToday({ ...x, done: 0 }, today)
   const due = sortTasks(all.filter(isDue))
-  const rest = sortTasks(all.filter((t) => !isDue(t)))
+  const rest = sortTasks(all.filter((x) => !isDue(x)))
   // Three fit a small square on a phone and five on a laptop; a large one takes more.
   const [phone, wide] = size === 'large' ? [8, 10] : [3, 5]
   const top = [...due, ...rest].slice(0, wide)
-  const left = (n: number) => open.length - top.slice(0, n).filter((t) => !t.done).length
+  const left = (n: number) => open.length - top.slice(0, n).filter((x) => !x.done).length
   const more = left(phone)
   const moreWide = left(wide)
-  const dueCount = open.filter((t) => inToday(t, today)).length
+  const dueCount = open.filter((x) => inToday(x, today)).length
 
-  async function tick(t: Task) {
-    setTicked((m) => ({ ...m, [t.id]: t }))
-    await tickTask(t)
-    setTimeout(() => setTicked(({ [t.id]: _gone, ...m }) => m), 900)
+  async function tick(task: Task) {
+    setTicked((m) => ({ ...m, [task.id]: task }))
+    await tickTask(task)
+    setTimeout(() => setTicked(({ [task.id]: _gone, ...m }) => m), 900)
   }
 
   return (
-    <Square section="tasks" go={go} size={size} meta={dueCount > 0 ? `${dueCount} due` : open.length > 0 ? `${open.length} open` : undefined}>
+    <Square section="tasks" go={go} size={size} meta={dueCount > 0 ? t('{n} due', { n: dueCount }) : open.length > 0 ? t('{n} open', { n: open.length }) : undefined}>
       {!tasks ? (
         <SquareLoading />
       ) : top.length === 0 ? (
         <>
-          <p className="font-semibold">All clear ✨</p>
-          <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Nothing on your list.</p>
+          <p className="font-semibold">{t('All clear ✨')}</p>
+          <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">{t('Nothing on your list.')}</p>
         </>
       ) : (
         <ul className="-mt-1">
-          {top.map((t, i) => {
-            const late = isLate(t, today)
+          {top.map((task, i) => {
+            const late = isLate(task, today)
             return (
-              <li key={t.id} className={cx('items-center gap-2 py-[3px]', i < phone ? 'flex' : 'hidden md:flex', t.done && 'animate-leave')}>
-                <CheckCircle checked={!!t.done} onToggle={() => void tick(t)} priority={t.priority} label={`Complete ${t.title}`} />
+              <li key={task.id} className={cx('items-center gap-2 py-[3px]', i < phone ? 'flex' : 'hidden md:flex', task.done && 'animate-leave')}>
+                <CheckCircle checked={!!task.done} onToggle={() => void tick(task)} priority={task.priority} label={t('Complete {title}', { title: task.title })} />
                 <p
                   className={cx(
                     'min-w-0 flex-1 truncate text-[13px] leading-snug',
-                    t.done ? 'text-slate-400 line-through dark:text-slate-500' : late && 'text-rose-600 dark:text-rose-400',
+                    task.done ? 'text-slate-400 line-through dark:text-slate-500' : late && 'text-rose-600 dark:text-rose-400',
                   )}
-                  title={late ? `${t.title} (overdue)` : t.title}
+                  title={late ? t('{title} (overdue)', { title: task.title }) : task.title}
                 >
-                  {t.title}
+                  {task.title}
                 </p>
-                {size !== 'small' && t.due && (
-                  <span className={cx('shrink-0 text-[11px] tabular-nums', late ? 'text-rose-500' : 'text-slate-400 dark:text-slate-500')}>
-                    {relativeDay(t.due, now)}
-                    {t.dueTime ? ` ${formatTime(t.dueTime)}` : ''}
+                {size !== 'small' && task.due && (
+                  <span className={cx('shrink-0 text-xs tabular-nums', late ? 'text-rose-500' : 'text-slate-400 dark:text-slate-500')}>
+                    {relativeDay(task.due, now)}
+                    {task.dueTime ? ` ${formatTime(task.dueTime)}` : ''}
                   </span>
                 )}
               </li>
@@ -184,8 +187,8 @@ export function TasksSquare({ go, now, size = 'small' }: SquareProps) {
           })}
         </ul>
       )}
-      {more > 0 && <p className="mt-auto text-xs font-medium text-accent-600 md:hidden dark:text-accent-400">+{more} more</p>}
-      {moreWide > 0 && <p className="mt-auto hidden text-xs font-medium text-accent-600 md:block dark:text-accent-400">+{moreWide} more</p>}
+      {more > 0 && <p className="mt-auto text-xs font-medium text-accent-600 md:hidden dark:text-accent-400">{t('+{n} more', { n: more })}</p>}
+      {moreWide > 0 && <p className="mt-auto hidden text-xs font-medium text-accent-600 md:block dark:text-accent-400">{t('+{n} more', { n: moreWide })}</p>}
     </Square>
   )
 }
@@ -196,7 +199,7 @@ export function IdeasSquare({ go, size = 'small' }: SquareProps) {
   const [phone, wide] = size === 'large' ? [6, 7] : [2, 3]
   const shown = ideas ? [...ideas.filter((i) => i.pinned), ...ideas.filter((i) => !i.pinned)].slice(0, wide) : []
   return (
-    <Square section="ideas" go={go} size={size} meta={ideas && ideas.length > 0 ? ideas.length : undefined}>
+    <Square section="ideas" go={go} size={size} meta={ideas && ideas.length > 0 ? formatNumber(ideas.length) : undefined}>
       {!ideas ? (
         <SquareLoading />
       ) : shown.length > 0 ? (
@@ -208,7 +211,7 @@ export function IdeasSquare({ go, size = 'small' }: SquareProps) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">No ideas yet. Jot one down above.</p>
+        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">{t('No ideas yet. Jot one down above.')}</p>
       )}
     </Square>
   )

@@ -19,6 +19,7 @@ import {
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
+import { formatNumber, t } from '../i18n'
 import { asColor, DOT } from '../lib/colors'
 import { formatTime, relativeDay, todayKey } from '../lib/dates'
 import { haptic } from '../lib/haptics'
@@ -48,7 +49,7 @@ export function useLists(): TaskList[] {
 /** Text box with natural-language parsing and a live preview. */
 export function QuickAddTask({
   defaults,
-  placeholder = 'Add a task, e.g. “call the dentist fri 5pm #personal !high”',
+  placeholder = t('Add a task, e.g. “call the dentist fri 5pm #personal !high”'),
   autoFocus,
 }: {
   defaults?: { due?: string; listId?: string; goalId?: string }
@@ -63,10 +64,10 @@ export function QuickAddTask({
     const value = text
     if (!value.trim()) return
     setText('') // clear right away so fast typing starts a fresh task
-    const t = await addTaskFromText(value, defaults)
-    if (t) {
+    const task = await addTaskFromText(value, defaults)
+    if (task) {
       haptic()
-      setFlash(t.due ? `Added for ${relativeDay(t.due)}` : 'Added')
+      setFlash(task.due ? t('Added for {day}', { day: relativeDay(task.due) }) : t('Added'))
       setTimeout(() => setFlash(''), 1600)
     }
   }
@@ -81,15 +82,15 @@ export function QuickAddTask({
           void submit()
         }}
       >
-        <Plus size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+        <Plus size={18} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
-          className="field pl-9"
+          className="field ps-9"
           value={text}
           autoFocus={autoFocus}
           onChange={(e) => setText(e.target.value)}
           placeholder={placeholder}
           enterKeyHint="done"
-          aria-label="New task"
+          aria-label={t('New task')}
         />
       </form>
       <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-1.5 px-1 text-xs">
@@ -103,7 +104,7 @@ export function QuickAddTask({
             )}
             {preview.repeat && (
               <Chip className="bg-violet-50 text-violet-800 dark:bg-violet-500/15 dark:text-violet-200">
-                <RepeatIcon size={12} /> {REPEAT_LABELS[preview.repeat]}
+                <RepeatIcon size={12} /> {t(REPEAT_LABELS[preview.repeat])}
               </Chip>
             )}
             {preview.remindBefore && (
@@ -113,12 +114,12 @@ export function QuickAddTask({
             )}
             {preview.priority > 0 && (
               <Chip className="bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-200">
-                <Flag size={12} /> {PRIORITY_LABELS[preview.priority]}
+                <Flag size={12} /> {t(PRIORITY_LABELS[preview.priority])}
               </Chip>
             )}
             {preview.energy && (
               <Chip className="bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">
-                {preview.energy === 'low' ? <Feather size={12} /> : <Zap size={12} />} {preview.energy === 'low' ? 'Easy' : 'Hard'}
+                {preview.energy === 'low' ? <Feather size={12} /> : <Zap size={12} />} {preview.energy === 'low' ? t('Easy') : t('Hard')}
               </Chip>
             )}
             {preview.listName && (
@@ -136,7 +137,8 @@ export function QuickAddTask({
 
 /**
  * One task. Tap to open; tick to finish (with Undo). Swipe right to finish, left to snooze
- * a day; press and hold (or right-click, or the clock on a laptop) for more snooze times.
+ * a day (mirrored in right-to-left layouts); press and hold (or right-click, or the clock
+ * on a laptop) for more snooze times.
  * `steps` shows progress like "2/5"; without it the row looks its steps up itself.
  */
 export function TaskRow({
@@ -180,8 +182,8 @@ export function TaskRow({
     <li className="list-none">
       <SwipeRow
         className="rounded-xl bg-white dark:bg-slate-900"
-        right={task.done ? undefined : { label: 'Done', icon: <Check size={18} />, tone: 'bg-emerald-500', onAction: () => void finishTask(task) }}
-        left={task.done ? undefined : { label: 'Snooze', icon: <AlarmClock size={18} />, tone: 'bg-amber-500', onAction: () => void snoozeWithUndo(task, laterDay(task, today)) }}
+        right={task.done ? undefined : { label: t('Done'), icon: <Check size={18} />, tone: 'bg-emerald-500', onAction: () => void finishTask(task) }}
+        left={task.done ? undefined : { label: t('Snooze'), icon: <AlarmClock size={18} />, tone: 'bg-amber-500', onAction: () => void snoozeWithUndo(task, laterDay(task, today)) }}
       >
         <div
           role="button"
@@ -196,11 +198,11 @@ export function TaskRow({
             if (e.target === e.currentTarget && e.key === 'Enter') onOpen(task)
           }}
         >
-          <CheckCircle checked={!!task.done} onToggle={() => void tick()} priority={task.priority} label={`Complete ${task.title}`} />
+          <CheckCircle checked={!!task.done} onToggle={() => void tick()} priority={task.priority} label={t('Complete {title}', { title: task.title })} />
           <div className="min-w-0 flex-1">
             <p className={cx('leading-snug break-words', task.done && 'text-slate-400 line-through dark:text-slate-500')}>{task.title}</p>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-              {task.status === 'doing' && !task.done && <span className="rounded bg-accent-50 px-1 font-medium text-accent-700 dark:bg-accent-500/15 dark:text-accent-300">Doing</span>}
+              {task.status === 'doing' && !task.done && <span className="rounded bg-accent-50 px-1 font-medium text-accent-700 dark:bg-accent-500/15 dark:text-accent-300">{t('Doing')}</span>}
               {task.due && (
                 <span
                   className={cx(
@@ -216,21 +218,21 @@ export function TaskRow({
               )}
               {snoozed && !task.done && (
                 <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400">
-                  <AlarmClock size={12} /> Until {dayWords(task.snoozedUntil!)}
+                  <AlarmClock size={12} /> {t('Until {day}', { day: dayWords(task.snoozedUntil!) })}
                 </span>
               )}
               {progress && (
                 <span className={cx('inline-flex items-center gap-1 tabular-nums', progress.done === progress.total && 'text-emerald-600 dark:text-emerald-400')}>
-                  <ListChecks size={12} /> {progress.done}/{progress.total}
+                  <ListChecks size={12} /> {formatNumber(progress.done)}/{formatNumber(progress.total)}
                 </span>
               )}
               {task.repeat && (
-                <span className="inline-flex items-center gap-1" title={REPEAT_LABELS[task.repeat]}>
+                <span className="inline-flex items-center gap-1" title={t(REPEAT_LABELS[task.repeat])}>
                   <RepeatIcon size={12} />
                 </span>
               )}
               {task.remindBefore && task.due && !task.done ? (
-                <span className="inline-flex items-center" title={`Reminder ${remindLabel(task.remindBefore)}`}>
+                <span className="inline-flex items-center" title={t('Reminder {when}', { when: remindLabel(task.remindBefore) })}>
                   <BellRing size={12} />
                 </span>
               ) : null}
@@ -240,11 +242,11 @@ export function TaskRow({
                 </span>
               )}
               {task.energy && (
-                <span className="inline-flex items-center" title={task.energy === 'low' ? 'Easy' : 'Takes energy'}>
+                <span className="inline-flex items-center" title={task.energy === 'low' ? t('Easy') : t('Takes energy')}>
                   {task.energy === 'low' ? <Feather size={12} /> : <Zap size={12} />}
                 </span>
               )}
-              {task.goalId && <Target size={12} aria-label="Counts towards a goal" />}
+              {task.goalId && <Target size={12} aria-label={t('Counts towards a goal')} />}
               {task.notes && <NotebookText size={12} />}
               {list && (
                 <span className="inline-flex items-center gap-1">
@@ -257,8 +259,8 @@ export function TaskRow({
           {!task.done && (
             <button
               type="button"
-              aria-label={`Snooze ${task.title}`}
-              title="Snooze"
+              aria-label={t('Snooze {title}', { title: task.title })}
+              title={t('Snooze')}
               className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 opacity-0 transition group-hover:opacity-100 hover:bg-slate-100 hover:text-slate-700 focus:opacity-100 md:inline-flex dark:hover:bg-slate-800 dark:hover:text-slate-200"
               onClick={(e) => {
                 e.stopPropagation()
@@ -280,6 +282,15 @@ export function TaskEditor({ task, onClose }: { task: Task | null; onClose: () =
 }
 
 type Energy = '' | 'low' | 'high'
+
+/** The notifications a task's time and early reminder bring, in one sentence. */
+function reminderNote(d: Task): string {
+  const early = d.remindBefore && d.due ? remindLabel(d.remindBefore) : ''
+  if (d.dueTime && early) return t('With reminders on (Settings → Notifications), you get a notification at this time and {early}.', { early })
+  if (d.dueTime) return t('With reminders on (Settings → Notifications), you get a notification at this time.')
+  if (early) return t('With reminders on (Settings → Notifications), you get a notification {early} (at your morning time).', { early })
+  return t('With reminders on (Settings → Notifications), you get a notification.')
+}
 
 function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void }) {
   const lists = useLists()
@@ -328,18 +339,18 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
     <Sheet
       open
       onClose={onClose}
-      title="Edit task"
+      title={t('Edit task')}
       footer={
         <>
           <Button variant="danger" onClick={() => void remove()}>
-            <Trash2 size={16} /> Delete
+            <Trash2 size={16} /> {t('Delete')}
           </Button>
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button variant="primary" onClick={() => void save()} disabled={!draft.title.trim()}>
-              Save
+              {t('Save')}
             </Button>
           </div>
         </>
@@ -352,7 +363,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
           void save()
         }}
       >
-        <input className="field text-base font-medium" value={draft.title} onChange={(e) => set('title', e.target.value)} aria-label="Title" />
+        <input className="field text-base font-medium" value={draft.title} onChange={(e) => set('title', e.target.value)} aria-label={t('Title')} />
 
         {!task.parentId && (
           <div>
@@ -360,34 +371,34 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
             {allDone && (
               <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 p-2.5 text-sm text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-100">
                 <PartyPopper size={16} className="shrink-0" />
-                <span className="min-w-0 flex-1">All steps done. Finish the task too?</span>
+                <span className="min-w-0 flex-1">{t('All steps done. Finish the task too?')}</span>
                 <Button size="sm" variant="ghost" onClick={() => setAllDone(false)}>
-                  Not yet
+                  {t('Not yet')}
                 </Button>
                 <Button size="sm" variant="primary" onClick={() => void finish()}>
-                  <Check size={14} /> Finish
+                  <Check size={14} /> {t('Finish')}
                 </Button>
               </div>
             )}
           </div>
         )}
 
-        <Field label="Notes">
-          <textarea className="field min-h-20" value={draft.notes ?? ''} onChange={(e) => set('notes', e.target.value)} placeholder="Details, links…" />
+        <Field label={t('Notes')}>
+          <textarea className="field min-h-20" value={draft.notes ?? ''} onChange={(e) => set('notes', e.target.value)} placeholder={t('Details, links…')} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Date">
+          <Field label={t('Date')}>
             <input type="date" className="field" value={draft.due ?? ''} onChange={(e) => setDue(e.target.value || undefined)} />
           </Field>
-          <Field label="Time">
+          <Field label={t('Time')}>
             <input type="time" className="field" value={draft.dueTime ?? ''} disabled={!draft.due} onChange={(e) => set('dueTime', e.target.value || undefined)} />
           </Field>
         </div>
         <div className="flex flex-wrap gap-2">
           {[
-            ['Today', 0],
-            ['Tomorrow', 1],
-            ['Next week', 7],
+            [t('Today'), 0],
+            [t('Tomorrow'), 1],
+            [t('Next week'), 7],
           ].map(([label, days]) => (
             <Button
               key={label}
@@ -403,21 +414,21 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
           ))}
           {draft.due && (
             <Button size="sm" variant="ghost" onClick={() => setDue(undefined)}>
-              No date
+              {t('No date')}
             </Button>
           )}
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="List">
+          <Field label={t('List')}>
             <select className="field" value={draft.listId ?? ''} onChange={(e) => set('listId', e.target.value || undefined)}>
-              <option value="">No list</option>
+              <option value="">{t('No list')}</option>
               {plain.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
                 </option>
               ))}
               {projects.length > 0 && (
-                <optgroup label="Projects">
+                <optgroup label={t('Projects')}>
                   {projects.map((l) => (
                     <option key={l.id} value={l.id}>
                       {l.name}
@@ -427,7 +438,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
               )}
             </select>
           </Field>
-          <Field label="Repeat">
+          <Field label={t('Repeat')}>
             <select
               className="field"
               value={draft.repeat ?? ''}
@@ -436,51 +447,51 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
                 setDraft((d) => ({ ...d, repeat: r, due: r && !d.due ? todayKey() : d.due, repeatDay: undefined }))
               }}
             >
-              <option value="">Never</option>
+              <option value="">{t('Never')}</option>
               {(Object.keys(REPEAT_LABELS) as Repeat[]).map((r) => (
                 <option key={r} value={r}>
-                  {REPEAT_LABELS[r]}
+                  {t(REPEAT_LABELS[r])}
                 </option>
               ))}
             </select>
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Early reminder">
+          <Field label={t('Early reminder')}>
             <select
               className="field"
               value={draft.remindBefore ?? ''}
               disabled={!draft.due}
               onChange={(e) => set('remindBefore', e.target.value ? Number(e.target.value) : undefined)}
             >
-              <option value="">{draft.due ? 'None' : 'Set a date first'}</option>
+              <option value="">{draft.due ? t('None') : t('Set a date first')}</option>
               {remindOptions.map((o) => (
                 <option key={o.value} value={o.value}>
-                  {o.label}
+                  {t(o.label)}
                 </option>
               ))}
             </select>
           </Field>
           <GoalSelect value={draft.goalId} onChange={(id) => set('goalId', id)} />
         </div>
-        <Field label="Priority">
+        <Field label={t('Priority')}>
           <Segmented
             value={String(draft.priority) as '0' | '1' | '2' | '3'}
             onChange={(v) => set('priority', Number(v) as Priority)}
-            options={([0, 1, 2, 3] as Priority[]).map((p) => ({ value: String(p) as '0', label: PRIORITY_LABELS[p] }))}
+            options={([0, 1, 2, 3] as Priority[]).map((p) => ({ value: String(p) as '0', label: t(PRIORITY_LABELS[p]) }))}
           />
         </Field>
-        <Field label="Energy">
+        <Field label={t('Energy')}>
           <Segmented<Energy>
             value={draft.energy ?? ''}
             onChange={(v) => set('energy', v || undefined)}
             options={[
-              { value: '', label: 'Any' },
+              { value: '', label: t('Any') },
               {
                 value: 'low',
                 label: (
                   <span className="inline-flex items-center gap-1">
-                    <Feather size={13} /> Easy
+                    <Feather size={13} /> {t('Easy')}
                   </span>
                 ),
               },
@@ -488,7 +499,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
                 value: 'high',
                 label: (
                   <span className="inline-flex items-center gap-1">
-                    <Zap size={13} /> Hard
+                    <Zap size={13} /> {t('Hard')}
                   </span>
                 ),
               },
@@ -497,7 +508,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
         </Field>
         {!task.done && (
           <div>
-            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Snooze</span>
+            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Snooze')}</span>
             <SnoozeOptions
               task={draft}
               onPick={(day) => {
@@ -507,14 +518,13 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
               onUnsnooze={() => set('snoozedUntil', undefined)}
             />
             <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-              {draft.snoozedUntil && isSnoozed(draft, today) ? `Snoozed until ${dayWords(draft.snoozedUntil)}. Save to keep it.` : snoozeNote(draft)}
+              {draft.snoozedUntil && isSnoozed(draft, today) ? t('Snoozed until {day}. Save to keep it.', { day: dayWords(draft.snoozedUntil) }) : snoozeNote(draft)}
             </p>
           </div>
         )}
         {(draft.dueTime || draft.remindBefore) && (
           <p className="flex items-center gap-1.5 text-xs text-slate-400">
-            <Clock size={12} /> With reminders on (Settings → Notifications), you get a notification{draft.dueTime ? ' at this time' : ''}
-            {draft.remindBefore && draft.due ? `${draft.dueTime ? ' and ' : ' '}${remindLabel(draft.remindBefore)}${draft.dueTime ? '' : ' (at your morning time)'}` : ''}.
+            <Clock size={12} /> {reminderNote(draft)}
           </p>
         )}
         <button type="submit" hidden />

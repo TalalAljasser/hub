@@ -24,7 +24,9 @@ import { useEnabledSections, useFeatures } from '../features/profile/hooks'
 import type { SectionRoute } from '../features/profile/sections'
 import { AI_CONFIGURED } from '../lib/ai'
 import { haptic } from '../lib/haptics'
+import { APP_NAME } from '../config'
 import { db } from '../db'
+import { formatNumber, msg, t } from '../i18n'
 import { relativeDay } from '../lib/dates'
 import type { Go, Route } from '../lib/hooks'
 import { SECTIONS } from '../sections'
@@ -46,64 +48,67 @@ const MAX = 40
 /** Things only some people have: Whoop, Apple Health, London's TfL. */
 type Needs = 'whoop' | 'appleHealth' | 'london'
 
-/** Words that jump straight to a part of Hub (tab ids as each page reads them). */
+/**
+ * Words that jump straight to a part of Hub (tab ids as each page reads them). The words
+ * stay English; the title is shown (and found) in the app's language and in English.
+ */
 const SHORTCUTS: { words: string; title: string; route: Route; params?: Record<string, string>; needs?: Needs }[] = [
-  { words: 'upcoming later week', title: 'Upcoming tasks', route: 'tasks', params: { tab: 'upcoming' } },
-  { words: 'board kanban doing columns', title: 'Task board', route: 'tasks', params: { tab: 'board' } },
-  { words: 'projects project github links', title: 'Projects', route: 'tasks', params: { tab: 'projects' } },
-  { words: 'goals goal targets progress', title: 'Goals', route: 'tasks', params: { tab: 'goals' } },
-  { words: 'prayer times salah fajr dhuhr asr maghrib isha log qada missed', title: 'Prayer times & log', route: 'prayer', params: { tab: 'prayer' } },
-  { words: 'quran khatma pages surah ayah reader recitation bookmarks', title: 'Quran', route: 'prayer', params: { tab: 'quran' } },
-  { words: 'dhikr adhkar azkar tasbih morning evening', title: 'Adhkar & tasbih', route: 'prayer', params: { tab: 'dhikr' } },
-  { words: 'fasting ramadan suhoor iftar qada', title: 'Fasting', route: 'prayer', params: { tab: 'fasting' } },
-  { words: 'islamic calendar hijri eid ramadan sunnah dates', title: 'Islamic calendar', route: 'prayer', params: { tab: 'calendar' } },
-  { words: 'zakat nisab gold silver charity', title: 'Zakat', route: 'prayer', params: { tab: 'zakat' } },
-  { words: 'qibla compass kaaba direction', title: 'Qibla', route: 'prayer', params: { tab: 'qibla' } },
-  { words: 'mosques mosque masjid jumuah nearby', title: 'Mosques nearby', route: 'prayer', params: { tab: 'mosques' } },
-  { words: 'timetable classes courses schedule', title: 'Timetable', route: 'school', params: { tab: 'timetable' } },
-  { words: 'exams midterm final revision', title: 'Exams', route: 'school', params: { tab: 'exams' } },
-  { words: 'grades gpa marks', title: 'Grades & GPA', route: 'school', params: { tab: 'grades' } },
-  { words: 'study focus timer pomodoro', title: 'Study timer', route: 'school', params: { tab: 'study' } },
-  { words: 'applications apply university college ucas common app jobs internships scholarships offers deadlines', title: 'Applications', route: 'school', params: { tab: 'applications' } },
-  { words: 'health today coach bedtime sleep wind', title: 'Health today', route: 'health', params: { tab: 'today' } },
-  { words: 'habits streak', title: 'Habits', route: 'health', params: { tab: 'habits' } },
-  { words: 'food meals calories protein water drink', title: 'Food & water', route: 'health', params: { tab: 'food' } },
-  { words: 'workout gym sets reps split records plates rest', title: 'Workouts', route: 'health', params: { tab: 'workouts' } },
-  { words: 'body steps weight apple health', title: 'Body', route: 'health', params: { tab: 'body' }, needs: 'appleHealth' },
+  { words: 'upcoming later week', title: msg('Upcoming tasks'), route: 'tasks', params: { tab: 'upcoming' } },
+  { words: 'board kanban doing columns', title: msg('Task board'), route: 'tasks', params: { tab: 'board' } },
+  { words: 'projects project github links', title: msg('Projects'), route: 'tasks', params: { tab: 'projects' } },
+  { words: 'goals goal targets progress', title: msg('Goals'), route: 'tasks', params: { tab: 'goals' } },
+  { words: 'prayer times salah fajr dhuhr asr maghrib isha log qada missed', title: msg('Prayer times & log'), route: 'prayer', params: { tab: 'prayer' } },
+  { words: 'quran khatma pages surah ayah reader recitation bookmarks', title: msg('Quran'), route: 'prayer', params: { tab: 'quran' } },
+  { words: 'dhikr adhkar azkar tasbih morning evening', title: msg('Adhkar & tasbih'), route: 'prayer', params: { tab: 'dhikr' } },
+  { words: 'fasting ramadan suhoor iftar qada', title: msg('Fasting'), route: 'prayer', params: { tab: 'fasting' } },
+  { words: 'islamic calendar hijri eid ramadan sunnah dates', title: msg('Islamic calendar'), route: 'prayer', params: { tab: 'calendar' } },
+  { words: 'zakat nisab gold silver charity', title: msg('Zakat'), route: 'prayer', params: { tab: 'zakat' } },
+  { words: 'qibla compass kaaba direction', title: msg('Qibla'), route: 'prayer', params: { tab: 'qibla' } },
+  { words: 'mosques mosque masjid jumuah nearby', title: msg('Mosques nearby'), route: 'prayer', params: { tab: 'mosques' } },
+  { words: 'timetable classes courses schedule', title: msg('Timetable'), route: 'school', params: { tab: 'timetable' } },
+  { words: 'exams midterm final revision', title: msg('Exams'), route: 'school', params: { tab: 'exams' } },
+  { words: 'grades gpa marks', title: msg('Grades & GPA'), route: 'school', params: { tab: 'grades' } },
+  { words: 'study focus timer pomodoro', title: msg('Study timer'), route: 'school', params: { tab: 'study' } },
+  { words: 'applications apply university college ucas common app jobs internships scholarships offers deadlines', title: msg('Applications'), route: 'school', params: { tab: 'applications' } },
+  { words: 'health today coach bedtime sleep wind', title: msg('Health today'), route: 'health', params: { tab: 'today' } },
+  { words: 'habits streak', title: msg('Habits'), route: 'health', params: { tab: 'habits' } },
+  { words: 'food meals calories protein water drink', title: msg('Food & water'), route: 'health', params: { tab: 'food' } },
+  { words: 'workout gym sets reps split records plates rest', title: msg('Workouts'), route: 'health', params: { tab: 'workouts' } },
+  { words: 'body steps weight apple health', title: msg('Body'), route: 'health', params: { tab: 'body' }, needs: 'appleHealth' },
   { words: 'whoop recovery sleep strain hrv', title: 'Whoop', route: 'health', params: { tab: 'whoop' }, needs: 'whoop' },
-  { words: 'spending expenses money safe', title: 'Spending', route: 'money', params: { tab: 'spending' } },
-  { words: 'report monthly summary', title: 'Monthly reports', route: 'money', params: { tab: 'spending' } },
-  { words: 'budget', title: 'Budget', route: 'money', params: { tab: 'budget' } },
-  { words: 'savings save goal pot', title: 'Savings', route: 'money', params: { tab: 'savings' } },
-  { words: 'ious owe owed lent borrowed split debt', title: 'IOUs', route: 'money', params: { tab: 'ious' } },
-  { words: 'subscriptions netflix spotify renewals', title: 'Subscriptions', route: 'money', params: { tab: 'subscriptions' } },
-  { words: 'import bank csv statement apple pay revolut', title: 'Import a bank statement', route: 'money', params: { tab: 'import' } },
-  { words: 'journal diary mood', title: 'Journal', route: 'life', params: { tab: 'journal' } },
-  { words: 'people birthdays gifts friends family keep in touch', title: 'People & birthdays', route: 'life', params: { tab: 'people' } },
-  { words: 'lists grocery shopping packing', title: 'Lists', route: 'life', params: { tab: 'lists' } },
-  { words: 'trips travel flights holiday packing', title: 'Trips', route: 'life', params: { tab: 'trips' } },
-  { words: 'getting around tfl tube bus train arrivals transit', title: 'Getting around', route: 'life', params: { tab: 'transit' }, needs: 'london' },
-  { words: 'watch read films movies tv shows books podcasts', title: 'Watch & read', route: 'life', params: { tab: 'media' } },
-  { words: 'parcels deliveries tracking packages', title: 'Parcels', route: 'life', params: { tab: 'parcels' } },
-  { words: 'renewals passport id licence license insurance car service expiry', title: 'Renewals', route: 'life', params: { tab: 'renewals' } },
-  { words: 'vault secret private encrypted documents', title: 'Vault', route: 'life', params: { tab: 'vault' } },
-  { words: 'insights patterns trends', title: 'Insights', route: 'life', params: { tab: 'insights' } },
+  { words: 'spending expenses money safe', title: msg('Spending'), route: 'money', params: { tab: 'spending' } },
+  { words: 'report monthly summary', title: msg('Monthly reports'), route: 'money', params: { tab: 'spending' } },
+  { words: 'budget', title: msg('Budget'), route: 'money', params: { tab: 'budget' } },
+  { words: 'savings save goal pot', title: msg('Savings'), route: 'money', params: { tab: 'savings' } },
+  { words: 'ious owe owed lent borrowed split debt', title: msg('IOUs'), route: 'money', params: { tab: 'ious' } },
+  { words: 'subscriptions netflix spotify renewals', title: msg('Subscriptions'), route: 'money', params: { tab: 'subscriptions' } },
+  { words: 'import bank csv statement apple pay revolut', title: msg('Import a bank statement'), route: 'money', params: { tab: 'import' } },
+  { words: 'journal diary mood', title: msg('Journal'), route: 'life', params: { tab: 'journal' } },
+  { words: 'people birthdays gifts friends family keep in touch', title: msg('People & birthdays'), route: 'life', params: { tab: 'people' } },
+  { words: 'lists grocery shopping packing', title: msg('Lists'), route: 'life', params: { tab: 'lists' } },
+  { words: 'trips travel flights holiday packing', title: msg('Trips'), route: 'life', params: { tab: 'trips' } },
+  { words: 'getting around tfl tube bus train arrivals transit', title: msg('Getting around'), route: 'life', params: { tab: 'transit' }, needs: 'london' },
+  { words: 'watch read films movies tv shows books podcasts', title: msg('Watch & read'), route: 'life', params: { tab: 'media' } },
+  { words: 'parcels deliveries tracking packages', title: msg('Parcels'), route: 'life', params: { tab: 'parcels' } },
+  { words: 'renewals passport id licence license insurance car service expiry', title: msg('Renewals'), route: 'life', params: { tab: 'renewals' } },
+  { words: 'vault secret private encrypted documents', title: msg('Vault'), route: 'life', params: { tab: 'vault' } },
+  { words: 'insights patterns trends', title: msg('Insights'), route: 'life', params: { tab: 'insights' } },
   // Settings: ?tab= opens a page, ?focus= the page holding that card (ids in pages/settingsPages.ts).
-  { words: 'profile name currency home you', title: 'Your name and currency', route: 'settings', params: { focus: 'you' } },
-  { words: 'profile faith school sections whats in hub', title: 'What’s in Hub', route: 'settings', params: { focus: 'profile' } },
-  { words: 'location city place country', title: 'Location', route: 'settings', params: { focus: 'location' } },
-  { words: 'theme colours colors dark light appearance palette', title: 'Appearance', route: 'settings', params: { tab: 'appearance' } },
-  { words: 'haptics celebrations feel keyboard', title: 'Feel', route: 'settings', params: { focus: 'feel' } },
-  { words: 'edit hub tiles squares layout', title: 'Edit hub', route: 'settings', params: { focus: 'edit-hub' } },
-  { words: 'reminders notifications morning summary push', title: 'Reminder settings', route: 'settings', params: { focus: 'reminders' } },
-  { words: 'alerts notifications rain nudges trips', title: 'Notifications', route: 'settings', params: { tab: 'notifications' } },
-  { words: 'sync account sign devices', title: 'Sync & account', route: 'settings', params: { tab: 'sync' } },
-  { words: 'siri shortcut voice capture', title: 'Siri setup', route: 'settings', params: { focus: 'siri' } },
-  { words: 'moodle outlook google calendar link ics', title: 'Calendar links', route: 'settings', params: { focus: 'calendar-links' } },
-  { words: 'music youtube spotify apple playlist', title: 'Music playlists', route: 'settings', params: { focus: 'music' } },
-  { words: 'lock pin face id touch passcode', title: 'App lock', route: 'settings', params: { focus: 'lock' } },
-  { words: 'backup export restore erase data storage', title: 'Backup and data', route: 'settings', params: { focus: 'data' } },
-  { words: 'about version feedback help problem bug support whats new', title: 'About, feedback and what’s new', route: 'settings', params: { tab: 'about' } },
+  { words: 'profile name currency home you', title: msg('Your name and currency'), route: 'settings', params: { focus: 'you' } },
+  { words: 'profile faith school sections whats in hub', title: msg('What’s in {app}'), route: 'settings', params: { focus: 'profile' } },
+  { words: 'location city place country', title: msg('Location'), route: 'settings', params: { focus: 'location' } },
+  { words: 'theme colours colors dark light appearance palette', title: msg('Appearance'), route: 'settings', params: { tab: 'appearance' } },
+  { words: 'haptics celebrations feel keyboard', title: msg('Feel'), route: 'settings', params: { focus: 'feel' } },
+  { words: 'edit hub tiles squares layout', title: msg('Edit hub'), route: 'settings', params: { focus: 'edit-hub' } },
+  { words: 'reminders notifications morning summary push', title: msg('Reminder settings'), route: 'settings', params: { focus: 'reminders' } },
+  { words: 'alerts notifications rain nudges trips', title: msg('Notifications'), route: 'settings', params: { tab: 'notifications' } },
+  { words: 'sync account sign devices', title: msg('Sync & account'), route: 'settings', params: { tab: 'sync' } },
+  { words: 'siri shortcut voice capture', title: msg('Siri setup'), route: 'settings', params: { focus: 'siri' } },
+  { words: 'moodle outlook google calendar link ics', title: msg('Calendar links'), route: 'settings', params: { focus: 'calendar-links' } },
+  { words: 'music youtube spotify apple playlist', title: msg('Music playlists'), route: 'settings', params: { focus: 'music' } },
+  { words: 'lock pin face id touch passcode', title: msg('App lock'), route: 'settings', params: { focus: 'lock' } },
+  { words: 'backup export restore erase data storage', title: msg('Backup and data'), route: 'settings', params: { focus: 'data' } },
+  { words: 'about version feedback help problem bug support whats new', title: msg('About, feedback and what’s new'), route: 'settings', params: { tab: 'about' } },
 ]
 
 /** What's on for this person: sections (Faith, School) and extras (Whoop…). */
@@ -147,40 +152,44 @@ function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string,
   const school = scope.sections.has('school')
 
   const sections = SECTIONS.filter((s) => scope.sections.has(s.route))
-  for (const s of sections) if (matches(q, s.title, s.label)) push({ key: `s-${s.route}`, icon: s.icon, title: s.title, sub: 'Open section', route: s.route })
+  // Sections and shortcuts are found by their name in the app's language and in English.
+  for (const s of sections)
+    if (matches(q, t(s.title), t(s.label), s.title, s.label)) push({ key: `s-${s.route}`, icon: s.icon, title: t(s.title), sub: t('Open section'), route: s.route })
   const section = new Map(sections.map((s) => [s.route, s]))
   for (const c of SHORTCUTS) {
     const s = section.get(c.route as SectionRoute)
     if (!s || (c.needs && !scope.has[c.needs])) continue
-    if (c.words.split(' ').some((w) => w.startsWith(q)) || c.title.toLowerCase().includes(q))
-      push({ key: `go-${c.title}`, icon: s.icon, title: c.title, sub: s.title, route: c.route, params: c.params })
+    const title = t(c.title, { app: APP_NAME })
+    if (c.words.split(' ').some((w) => w.startsWith(q)) || matches(q, title, t(c.title, { app: APP_NAME }, 'en')))
+      push({ key: `go-${c.title}`, icon: s.icon, title, sub: t(s.title), route: c.route, params: c.params })
   }
   // Steps belong to their task: search finds the tasks themselves.
-  for (const t of all.tasks)
-    if (!t.parentId && matches(q, t.title, t.notes))
-      push({ key: `t-${t.id}`, icon: ListChecks, title: t.title, sub: [t.done ? 'Done' : 'Task', t.due && relativeDay(t.due)].filter(Boolean).join(' · '), route: 'tasks' })
+  for (const task of all.tasks)
+    if (!task.parentId && matches(q, task.title, task.notes))
+      push({ key: `t-${task.id}`, icon: ListChecks, title: task.title, sub: [task.done ? t('Done') : t('Task'), task.due && relativeDay(task.due)].filter(Boolean).join(' · '), route: 'tasks' })
   for (const e of all.events)
     if (matches(q, e.title, e.location, e.notes))
       push({ key: `e-${e.id}`, icon: CalendarDays, title: e.title, sub: [relativeDay(e.date), e.location].filter(Boolean).join(' · '), route: 'calendar', params: { d: e.date } })
   for (const c of school ? all.courses : [])
-    if (matches(q, c.name, c.code, c.teacher, c.room)) push({ key: `c-${c.id}`, icon: GraduationCap, title: c.name, sub: c.code ?? 'Course', route: 'school' })
+    if (matches(q, c.name, c.code, c.teacher, c.room)) push({ key: `c-${c.id}`, icon: GraduationCap, title: c.name, sub: c.code ?? t('Course'), route: 'school' })
   for (const x of school ? all.exams : [])
-    if (matches(q, x.title, x.room, x.notes)) push({ key: `x-${x.id}`, icon: GraduationCap, title: x.title, sub: `Exam · ${relativeDay(x.date)}`, route: 'school', params: { tab: 'exams' } })
+    if (matches(q, x.title, x.room, x.notes)) push({ key: `x-${x.id}`, icon: GraduationCap, title: x.title, sub: t('Exam · {day}', { day: relativeDay(x.date) }), route: 'school', params: { tab: 'exams' } })
   for (const p of all.people)
-    if (matches(q, p.name, p.giftIdeas, p.notes)) push({ key: `p-${p.id}`, icon: User, title: p.name, sub: 'Person', route: 'life', params: { tab: 'people' } })
-  for (const l of all.checklists) if (matches(q, l.name)) push({ key: `l-${l.id}`, icon: ListTodo, title: l.name, sub: 'List', route: 'life', params: { tab: 'lists' } })
+    if (matches(q, p.name, p.giftIdeas, p.notes)) push({ key: `p-${p.id}`, icon: User, title: p.name, sub: t('Person'), route: 'life', params: { tab: 'people' } })
+  for (const l of all.checklists) if (matches(q, l.name)) push({ key: `l-${l.id}`, icon: ListTodo, title: l.name, sub: t('List'), route: 'life', params: { tab: 'lists' } })
   const listName = new Map(all.checklists.map((l) => [l.id, l.name]))
   for (const i of all.items)
-    if (matches(q, i.text)) push({ key: `i-${i.id}`, icon: ListTodo, title: i.text, sub: `In ${listName.get(i.listId) ?? 'a list'}`, route: 'life', params: { tab: 'lists' } })
-  for (const s of all.subs) if (matches(q, s.name)) push({ key: `sub-${s.id}`, icon: CreditCard, title: s.name, sub: 'Subscription', route: 'money', params: { tab: 'subscriptions' } })
+    if (matches(q, i.text)) push({ key: `i-${i.id}`, icon: ListTodo, title: i.text, sub: t('In {list}', { list: listName.get(i.listId) ?? t('a list') }), route: 'life', params: { tab: 'lists' } })
+  for (const s of all.subs) if (matches(q, s.name)) push({ key: `sub-${s.id}`, icon: CreditCard, title: s.name, sub: t('Subscription'), route: 'money', params: { tab: 'subscriptions' } })
   for (const x of all.expiries)
-    if (matches(q, x.name, x.notes)) push({ key: `ex-${x.id}`, icon: FileClock, title: x.name, sub: `Expires ${relativeDay(x.date)}`, route: 'life', params: { tab: 'renewals' } })
-  for (const h of all.habits) if (matches(q, h.name)) push({ key: `h-${h.id}`, icon: HeartPulse, title: h.name, sub: 'Habit', route: 'health', params: { tab: 'habits' } })
-  for (const i of all.ideas) if (matches(q, i.text)) push({ key: `idea-${i.id}`, icon: Lightbulb, title: i.text.split('\n')[0].slice(0, 90), sub: 'Idea', route: 'ideas' })
+    if (matches(q, x.name, x.notes)) push({ key: `ex-${x.id}`, icon: FileClock, title: x.name, sub: t('Expires {day}', { day: relativeDay(x.date) }), route: 'life', params: { tab: 'renewals' } })
+  for (const h of all.habits) if (matches(q, h.name)) push({ key: `h-${h.id}`, icon: HeartPulse, title: h.name, sub: t('Habit'), route: 'health', params: { tab: 'habits' } })
+  for (const i of all.ideas) if (matches(q, i.text)) push({ key: `idea-${i.id}`, icon: Lightbulb, title: i.text.split('\n')[0].slice(0, 90), sub: t('Idea'), route: 'ideas' })
   for (const j of all.journal)
-    if (matches(q, j.text)) push({ key: `j-${j.id}`, icon: BookOpen, title: j.text.split('\n')[0].slice(0, 90) || 'Journal', sub: `Journal · ${relativeDay(j.date)}`, route: 'life', params: { tab: 'journal' } })
+    if (matches(q, j.text))
+      push({ key: `j-${j.id}`, icon: BookOpen, title: j.text.split('\n')[0].slice(0, 90) || t('Journal'), sub: t('Journal · {day}', { day: relativeDay(j.date) }), route: 'life', params: { tab: 'journal' } })
   for (const x of all.expenses)
-    if (matches(q, x.note, x.category)) push({ key: `m-${x.id}`, icon: Receipt, title: x.note || x.category, sub: `${x.amount} ${x.currency} · ${relativeDay(x.date)}`, route: 'money' })
+    if (matches(q, x.note, x.category)) push({ key: `m-${x.id}`, icon: Receipt, title: x.note || x.category, sub: `${formatNumber(x.amount)} ${x.currency} · ${relativeDay(x.date)}`, route: 'money' })
 
   // Titles that start with the query first.
   return out
@@ -200,6 +209,7 @@ interface Row {
   run: () => Promise<void> | void
 }
 
+/** Commands to try. They stay English, the language the command parser reads. */
 const HINTS = ['new task call the dentist fri 5pm', 'log coffee 3.50', 'go to money', 'start focus 25']
 
 /** Search everything, and run commands (⌘K / Ctrl+K, or the magnifier on the hub). */
@@ -231,11 +241,11 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
     rows.push({
       key: 'add',
       icon: Plus,
-      title: `Add task “${q.trim()}”`,
+      title: t('Add task “{text}”', { text: q.trim() }),
       kind: 'add',
       run: async () => {
-        const t = await addTaskFromText(q)
-        if (t) toast(`Task added: ${t.title}`, { undo: () => db.tasks.delete(t.id), action: { label: 'Open', run: () => go('tasks') } })
+        const task = await addTaskFromText(q)
+        if (task) toast(t('Task added: {title}', { title: task.title }), { undo: () => db.tasks.delete(task.id), action: { label: t('Open'), run: () => go('tasks') } })
       },
     })
   const active = Math.min(sel, Math.max(rows.length - 1, 0))
@@ -256,7 +266,7 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
       onClose()
       await row.run()
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'That didn’t work. Try again.', { tone: 'error' })
+      toast(e instanceof Error ? e.message : t('That didn’t work. Try again.'), { tone: 'error' })
     } finally {
       setBusy(false)
     }
@@ -281,7 +291,7 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
       className={cx('fixed inset-0 z-50 flex justify-center md:items-start md:pt-[12vh]', closing && 'pointer-events-none')}
       role="dialog"
       aria-modal="true"
-      aria-label="Search"
+      aria-label={t('Search')}
       data-closing={closing || undefined}
     >
       <div className={cx('absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]', closing ? 'animate-fade-out' : 'animate-fade')} onClick={onClose} />
@@ -302,17 +312,17 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
               setSel(0)
             }}
             onKeyDown={onKey}
-            placeholder="Search, or type a command…"
-            aria-label="Search or type a command"
+            placeholder={t('Search, or type a command…')}
+            aria-label={t('Search or type a command')}
             enterKeyHint="go"
             autoComplete="off"
             className="min-w-0 flex-1 bg-transparent py-4 text-[17px] outline-none placeholder:text-slate-400"
           />
           <button onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-sm font-medium text-accent-600 active:scale-95 dark:text-accent-400">
-            Cancel
+            {t('Cancel')}
           </button>
         </div>
-        <ul className="flex-1 overflow-y-auto overscroll-contain p-2" role="listbox" aria-label="Results">
+        <ul className="flex-1 overflow-y-auto overscroll-contain p-2" role="listbox" aria-label={t('Results')}>
           {rows.map((r, i) => {
             const Icon = r.icon
             const prevKind = rows[i - 1]?.kind
@@ -323,7 +333,7 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
                   onClick={() => void choose(r)}
                   onMouseMove={() => setSel(i)}
                   className={cx(
-                    'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors',
+                    'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start transition-colors',
                     i === active && 'bg-slate-100 dark:bg-slate-800',
                     r.kind !== 'result' && 'text-accent-700 dark:text-accent-300',
                   )}
@@ -334,16 +344,16 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
                     {r.sub && <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{r.sub}</span>}
                   </span>
                   {i === active && r.kind === 'command' && (
-                    <kbd className="hidden shrink-0 rounded border border-slate-200 px-1.5 text-[11px] text-slate-400 md:inline dark:border-slate-700">↵</kbd>
+                    <kbd className="hidden shrink-0 rounded border border-slate-200 px-1.5 text-xs text-slate-400 md:inline dark:border-slate-700">↵</kbd>
                   )}
                 </button>
               </li>
             )
           })}
-          {q.trim() && rows.length === 0 && <li className="px-3 py-6 text-center text-sm text-slate-500">Nothing found.</li>}
+          {q.trim() && rows.length === 0 && <li className="px-3 py-6 text-center text-sm text-slate-500">{t('Nothing found.')}</li>}
           {!q.trim() && (
             <li className="px-3 py-5 text-sm text-slate-500 dark:text-slate-400">
-              <p>Type to search everything in Hub, or try a command:</p>
+              <p>{t('Type to search everything in {app}, or try a command:', { app: APP_NAME })}</p>
               <ul className="mt-2 flex flex-wrap gap-1.5">
                 {HINTS.map((h) => (
                   <li key={h}>
@@ -369,7 +379,7 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
                 }}
                 className="mt-3 hidden text-xs font-medium text-accent-600 md:inline dark:text-accent-400"
               >
-                All shortcuts and commands (?)
+                {t('All shortcuts and commands (?)')}
               </button>
             </li>
           )}
