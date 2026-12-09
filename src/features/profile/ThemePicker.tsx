@@ -1,5 +1,6 @@
 import { Monitor, Moon, Sun } from 'lucide-react'
 import { Segmented, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import type { Theme } from '../../lib/hooks'
 import { PALETTES, type PaletteId } from '../../lib/palette'
 import { platform } from '../../platform'
@@ -26,7 +27,7 @@ export function ThemePicker({ theme, setTheme, palette, setPalette }: ThemeProps
             }}
             aria-pressed={palette === p.id}
             className={cx(
-              'rounded-xl border p-2 text-left transition active:scale-[0.98]',
+              'rounded-xl border p-2 text-start transition active:scale-[0.98]',
               palette === p.id ? 'border-accent-500 ring-2 ring-accent-500/30' : 'border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600',
             )}
           >
@@ -34,23 +35,23 @@ export function ThemePicker({ theme, setTheme, palette, setPalette }: ThemeProps
               <Swatch colors={p.light} />
               <Swatch colors={p.dark} />
             </span>
-            <span className="mt-1.5 block text-sm font-semibold">{p.name}</span>
-            <span className="block text-xs leading-snug text-slate-500 dark:text-slate-400">{p.blurb}</span>
+            <span className="mt-1.5 block text-sm font-semibold">{t(p.name)}</span>
+            <span className="block text-xs leading-snug text-slate-500 dark:text-slate-400">{t(p.blurb)}</span>
           </button>
         ))}
       </div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <span className="text-sm text-slate-600 dark:text-slate-300">Light or dark</span>
+        <span className="text-sm text-slate-600 dark:text-slate-300">{t('Light or dark')}</span>
         <Segmented
           value={theme}
-          onChange={(t) => {
+          onChange={(v) => {
             platform.haptic()
-            setTheme(t)
+            setTheme(v)
           }}
           options={[
-            { value: 'system', label: <span className="flex items-center gap-1.5"><Monitor size={14} /> Auto</span> },
-            { value: 'light', label: <span className="flex items-center gap-1.5"><Sun size={14} /> Light</span> },
-            { value: 'dark', label: <span className="flex items-center gap-1.5"><Moon size={14} /> Dark</span> },
+            { value: 'system', label: <span className="flex items-center gap-1.5"><Monitor size={14} /> {t('Auto')}</span> },
+            { value: 'light', label: <span className="flex items-center gap-1.5"><Sun size={14} /> {t('Light')}</span> },
+            { value: 'dark', label: <span className="flex items-center gap-1.5"><Moon size={14} /> {t('Dark')}</span> },
           ]}
         />
       </div>

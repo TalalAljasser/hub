@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { db } from '../db'
+import { t } from '../i18n'
 import { useLocation } from '../features/profile/useLocation'
 import { useSetting } from './hooks'
 
@@ -34,7 +35,7 @@ export async function fetchWeather(lat: number, lng: number): Promise<Weather> {
     '&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max' +
     '&timezone=auto&forecast_days=4'
   const res = await fetch(url)
-  if (!res.ok) throw new Error(`Weather unavailable (${res.status})`)
+  if (!res.ok) throw new Error(t('Weather unavailable ({status})', { status: res.status }))
   const d = (await res.json()) as {
     current: { temperature_2m: number; weather_code: number; is_day: number }
     daily: { time: string[]; temperature_2m_max: number[]; temperature_2m_min: number[]; weather_code: number[]; precipitation_probability_max: (number | null)[] }
@@ -61,18 +62,18 @@ export async function fetchWeather(lat: number, lng: number): Promise<Weather> {
   return w
 }
 
-/** WMO weather code → words. */
+/** WMO weather code → words, in the app's language. */
 export function describe(code: number): string {
-  if (code === 0) return 'Clear'
-  if (code <= 2) return 'Partly cloudy'
-  if (code === 3) return 'Cloudy'
-  if (code <= 48) return 'Fog'
-  if (code <= 57) return 'Drizzle'
-  if (code <= 67) return 'Rain'
-  if (code <= 77) return 'Snow'
-  if (code <= 82) return 'Showers'
-  if (code <= 86) return 'Snow showers'
-  return 'Thunderstorm'
+  if (code === 0) return t('Clear')
+  if (code <= 2) return t('Partly cloudy')
+  if (code === 3) return t('Cloudy')
+  if (code <= 48) return t('Fog')
+  if (code <= 57) return t('Drizzle')
+  if (code <= 67) return t('Rain')
+  if (code <= 77) return t('Snow')
+  if (code <= 82) return t('Showers')
+  if (code <= 86) return t('Snow showers')
+  return t('Thunderstorm')
 }
 
 export type WeatherKind = 'clear' | 'partly' | 'cloud' | 'fog' | 'drizzle' | 'rain' | 'snow' | 'storm'

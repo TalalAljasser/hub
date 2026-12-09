@@ -1,4 +1,5 @@
 import { Skeleton, cx } from '../../components/ui'
+import { t } from '../../i18n'
 
 /**
  * Grey placeholders shaped like a tab (its summary line and button, then a few rows) while
@@ -6,7 +7,7 @@ import { Skeleton, cx } from '../../components/ui'
  */
 export function TabSkeleton({ rows = 3, header = true, grid = false, className }: { rows?: number; header?: boolean; grid?: boolean; className?: string }) {
   return (
-    <div className={className} role="status" aria-busy="true" aria-label="Loading">
+    <div className={className} role="status" aria-busy="true" aria-label={t('Loading')}>
       {header && (
         <div className="mb-4 flex min-h-9 items-center justify-between gap-3">
           <Skeleton className="h-3.5 w-40 max-w-[50%]" />

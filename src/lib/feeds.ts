@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns'
+import { t } from '../i18n'
 import type { CalEvent, ColorName, Task } from '../types'
 import { toKey, toTime } from './dates'
 
@@ -41,14 +42,14 @@ export function guessKind(url: string): FeedKind {
 
 export function guessName(url: string): string {
   if (/moodle/i.test(url)) return 'Moodle'
-  if (guessKind(url) === 'tasks') return 'Course deadlines'
+  if (guessKind(url) === 'tasks') return t('Course deadlines')
   if (/outlook|office365|live\.com/i.test(url)) return 'Outlook'
   if (/google\.com/i.test(url)) return 'Google Calendar'
   if (/icloud\.com/i.test(url)) return 'iCloud'
   try {
     return new URL(url.replace(/^webcals?:/i, 'https:')).hostname.replace(/^www\./, '')
   } catch {
-    return 'Calendar'
+    return t('Calendar')
   }
 }
 
@@ -90,7 +91,7 @@ export function toTasks(feed: Feed, occ: Occurrence[], now: number): Omit<Task, 
     dueTime: o.allDay ? undefined : toTime(o.start),
     priority: 0,
     done: 0,
-    notes: o.categories ? `${o.categories} · from ${feed.name}` : `From ${feed.name}`,
+    notes: o.categories ? t('{course} · from {name}', { course: o.categories, name: feed.name }) : t('From {name}', { name: feed.name }),
     feedId: feed.id,
     createdAt: now,
     updatedAt: now,

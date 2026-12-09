@@ -3,6 +3,7 @@ import { autoLocate } from './autolocate'
 import { DEFAULT_APPLE_PAY, pullPayments, type ApplePayPrefs } from './applepay'
 import { syncBankIfDue } from './bank'
 import { SYNC_URL, db, newId } from '../db'
+import { t } from '../i18n'
 import { syncGoogleIfDue } from '../features/calendar/gcal'
 import { pullHealthIfDue } from '../features/health/appleHealthApi'
 import { knownServerAccess } from '../features/profile/serverAccess'
@@ -54,7 +55,7 @@ export async function pullInbox(): Promise<number> {
 
 export async function addFeed(url: string, name?: string, color: ColorName = 'violet'): Promise<Feed> {
   const clean = url.trim()
-  if (!/^(https|webcals?):\/\//i.test(clean)) throw new Error('Paste a link that starts with https:// or webcal://')
+  if (!/^(https|webcals?):\/\//i.test(clean)) throw new Error(t('Paste a link that starts with https:// or webcal://'))
   const feed: Feed = { id: newId(), name: name?.trim() || guessName(clean), url: clean, kind: guessKind(clean), color }
   const prefs = await getPref<FeedPrefs>('feeds', DEFAULT_FEEDS)
   await setPref<FeedPrefs>('feeds', { list: [...prefs.list, feed] })
@@ -142,7 +143,7 @@ export async function syncFeed(feed: Feed): Promise<number> {
     await updateFeed(feed.id, { lastSync: Date.now(), lastError: undefined, count, seen })
     return count
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Couldn’t read that calendar.'
+    const msg = e instanceof Error ? e.message : t('Couldn’t read that calendar.')
     await updateFeed(feed.id, { lastSync: Date.now(), lastError: msg })
     throw e
   }

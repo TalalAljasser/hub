@@ -24,6 +24,12 @@ export const APP_URL = noSlash(env('VITE_APP_URL')) || (typeof location !== 'und
 /** The Hub server (server/, a Cloudflare Worker) for reminders, email, AI and more; '' = none. */
 export const SERVER_URL = noSlash(env('VITE_PUSH_URL'))
 
+/** The server's public key for push notifications (not a secret); '' = none. */
+export const VAPID_PUBLIC_KEY = env('VITE_VAPID_PUBLIC_KEY')
+
+/** The Dexie Cloud database that syncs between devices; '' = no sync. */
+export const SYNC_URL = env('VITE_DEXIE_CLOUD_URL')
+
 /** Who to write to for help; '' = no email address shown. */
 export const SUPPORT_EMAIL = env('VITE_SUPPORT_EMAIL')
 

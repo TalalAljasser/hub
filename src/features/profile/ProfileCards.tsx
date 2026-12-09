@@ -1,6 +1,8 @@
 import { HeartPulse, LayoutList, UserRound } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Card, Toggle } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { msg, t } from '../../i18n'
 import { DEFAULT_MONEY_PREFS, usePref, type MoneyPrefs } from '../../lib/prefs'
 import { useProfile, type MusicApp, type Profile } from '../../lib/profile'
 import { platform } from '../../platform'
@@ -34,10 +36,10 @@ export function YouCard() {
   const name = typed ?? p.name
 
   return (
-    <Card title="You" icon={<UserRound size={16} className="text-accent-500" />}>
+    <Card title={t('You')} icon={<UserRound size={16} className="text-accent-500" />}>
       <div className="divide-y divide-slate-100 dark:divide-slate-800">
         <label className="block pb-3">
-          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Your name</span>
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Your name')}</span>
           <input
             className="field"
             value={name}
@@ -48,25 +50,26 @@ export function YouCard() {
               setName(null)
             }}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-            placeholder="For greetings and signing emails"
+            placeholder={t('For greetings and signing emails')}
           />
         </label>
         <SettingRow
-          title="Main currency"
-          desc="Totals and budgets in Money."
-          control={<CurrencySelect className="w-40 py-1.5 sm:w-56" label="Main currency" value={money.currency} onChange={(currency) => void setMoney({ currency })} />}
+          title={t('Main currency')}
+          desc={t('Totals and budgets in Money.')}
+          control={<CurrencySelect className="w-40 py-1.5 sm:w-56" label={t('Main currency')} value={money.currency} onChange={(currency) => void setMoney({ currency })} />}
         />
         <SettingRow
-          title="Second currency"
-          desc="Shown alongside, e.g. a home currency while you study abroad."
-          control={<CurrencySelect className="w-40 py-1.5 sm:w-56" label="Second currency" none="None" value={p.secondCurrency} onChange={(secondCurrency) => void setP({ secondCurrency })} />}
+          title={t('Second currency')}
+          desc={t('Shown alongside, e.g. a home currency while you study abroad.')}
+          control={<CurrencySelect className="w-40 py-1.5 sm:w-56" label={t('Second currency')} none={t('None')} value={p.secondCurrency} onChange={(secondCurrency) => void setP({ secondCurrency })} />}
         />
       </div>
     </Card>
   )
 }
 
-const MUSIC_CHOICES: { value: MusicApp; label: string }[] = [...MUSIC_SERVICES.map((s) => ({ value: s as MusicApp, label: SERVICE_NAME[s] })), { value: 'none', label: 'No music buttons' }]
+/** Service names are brands; 'No music buttons' is msg() text (shown with t()). */
+const MUSIC_CHOICES: { value: MusicApp; label: string }[] = [...MUSIC_SERVICES.map((s) => ({ value: s as MusicApp, label: SERVICE_NAME[s] })), { value: 'none', label: msg('No music buttons') }]
 
 export function WhatsInHubCard() {
   const [p, setP] = useProfile()
@@ -75,15 +78,15 @@ export function WhatsInHubCard() {
     void setP(patch)
   }
   return (
-    <Card title="What’s in Hub" icon={<LayoutList size={16} className="text-accent-500" />}>
-      <p className="mb-1 text-sm text-slate-500 dark:text-slate-400">Same on all your devices. Anything turned off is hidden everywhere; nothing is deleted.</p>
+    <Card title={t('What’s in {app}', { app: APP_NAME })} icon={<LayoutList size={16} className="text-accent-500" />}>
+      <p className="mb-1 text-sm text-slate-500 dark:text-slate-400">{t('Same on all your devices. Anything turned off is hidden everywhere; nothing is deleted.')}</p>
       <div className="divide-y divide-slate-100 dark:divide-slate-800">
         {OPTIONAL_SECTIONS.map((s) => (
           <SettingRow
             key={s.route}
-            title={s.title}
-            desc={s.desc}
-            control={<Toggle label={s.title} checked={isSectionOn(p, s.route)} onChange={(on) => set(sectionPatch(s.route, on))} />}
+            title={t(s.title)}
+            desc={t(s.desc)}
+            control={<Toggle label={t(s.title)} checked={isSectionOn(p, s.route)} onChange={(on) => set(sectionPatch(s.route, on))} />}
           />
         ))}
         <SettingRow
@@ -92,7 +95,7 @@ export function WhatsInHubCard() {
               <HeartPulse size={14} className="text-rose-500" /> Whoop
             </span>
           }
-          desc="Recovery, sleep and strain from your Whoop band."
+          desc={t('Recovery, sleep and strain from your Whoop band.')}
           control={<Toggle label="Whoop" checked={p.whoop} onChange={(whoop) => set({ whoop })} />}
         />
         <SettingRow
@@ -101,17 +104,17 @@ export function WhatsInHubCard() {
               <HeartPulse size={14} className="text-rose-500" /> Apple Health
             </span>
           }
-          desc="Steps, sleep and weight from your iPhone, through a Shortcut."
+          desc={t('Steps, sleep and weight from your iPhone, through a Shortcut.')}
           control={<Toggle label="Apple Health" checked={p.appleHealth} onChange={(appleHealth) => set({ appleHealth })} />}
         />
         <SettingRow
-          title="Music app"
-          desc="Playlist buttons on the hub open in it."
+          title={t('Music app')}
+          desc={t('Playlist buttons on the hub open in it.')}
           control={
-            <select className="field w-40 py-1.5 sm:w-48" aria-label="Music app" value={p.music} onChange={(e) => set({ music: e.target.value as MusicApp })}>
+            <select className="field w-40 py-1.5 sm:w-48" aria-label={t('Music app')} value={p.music} onChange={(e) => set({ music: e.target.value as MusicApp })}>
               {MUSIC_CHOICES.map((m) => (
                 <option key={m.value} value={m.value}>
-                  {m.label}
+                  {m.value === 'none' ? t(m.label) : m.label}
                 </option>
               ))}
             </select>

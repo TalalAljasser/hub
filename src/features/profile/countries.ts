@@ -1,6 +1,8 @@
+import { LOCALE, msg, t } from '../../i18n'
+
 /**
  * Countries and currencies for the profile: names come from the browser (Intl), so
- * they're in the user's language and there's no big list to keep up to date.
+ * they're in the app's language and there's no big list to keep up to date.
  */
 
 /** ISO 3166 country → the currency people there usually pay in (ISO 4217). */
@@ -136,7 +138,7 @@ export function countryCodes(): string[] {
 
 function displayNames(type: 'region' | 'currency'): Intl.DisplayNames | null {
   try {
-    return new Intl.DisplayNames([typeof navigator !== 'undefined' ? navigator.language : 'en', 'en'], { type })
+    return new Intl.DisplayNames([LOCALE, 'en'], { type })
   } catch {
     return null
   }
@@ -145,7 +147,7 @@ function displayNames(type: 'region' | 'currency'): Intl.DisplayNames | null {
 let regionNames: Intl.DisplayNames | null | undefined
 let currencyNames: Intl.DisplayNames | null | undefined
 
-/** "GB" → "United Kingdom" (in the device's language); the code itself if unknown. */
+/** "GB" → "United Kingdom" (in the app's language); the code itself if unknown. */
 export function countryName(code: string): string {
   if (!code) return ''
   regionNames ??= displayNames('region')
@@ -167,22 +169,22 @@ export function currencyName(code: string): string {
   } catch {
     /* unknown code */
   }
-  return name === c ? (NEWER_CURRENCIES[c] ?? c) : name
+  return name === c ? (NEWER_CURRENCIES[c] ? t(NEWER_CURRENCIES[c]) : c) : name
 }
 
-// Newer currencies some browsers don't have names for yet.
+// Newer currencies some browsers don't have names for yet (msg() text).
 const NEWER_CURRENCIES: Record<string, string> = {
-  SLE: 'Sierra Leonean Leone',
-  XCG: 'Caribbean Guilder',
-  ZWG: 'Zimbabwe Gold',
-  VED: 'Venezuelan Bolívar',
+  SLE: msg('Sierra Leonean Leone'),
+  XCG: msg('Caribbean Guilder'),
+  ZWG: msg('Zimbabwe Gold'),
+  VED: msg('Venezuelan Bolívar'),
 }
 
 /** Countries sorted by name, for a picker. */
 export function countryOptions(): { code: string; name: string }[] {
   return countryCodes()
     .map((code) => ({ code, name: countryName(code) }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort((a, b) => a.name.localeCompare(b.name, LOCALE))
 }
 
 /** Currency codes for a picker: `first` (e.g. the one in use), the common ones, then the rest A–Z. */

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { t } from '../../i18n'
 import { usePref } from '../../lib/prefs'
 import { fetchArrivals, fetchLineStatuses, type Arrival, type LineStatus } from './tfl'
 
@@ -22,7 +23,7 @@ export const DEFAULT_TRANSIT: TransitPrefs = { lines: [], stops: [] }
 
 /** "Stop CA · towards Piccadilly Circus" */
 export function stopDetail(stop: Pick<SavedStop, 'letter' | 'towards'>): string {
-  return [stop.letter && `Stop ${stop.letter}`, stop.towards && `towards ${stop.towards}`].filter(Boolean).join(' · ')
+  return [stop.letter && t('Stop {letter}', { letter: stop.letter }), stop.towards && t('towards {place}', { place: stop.towards })].filter(Boolean).join(' · ')
 }
 
 export function useTransitPrefs() {
@@ -69,7 +70,7 @@ export function useLive<T>(key: string | null, load: (signal: AbortSignal) => Pr
         setErrors((e) => ({ ...e, [key]: '' }))
       } catch (e) {
         if (ctrl.signal.aborted) return
-        setErrors((x) => ({ ...x, [key]: e instanceof Error ? e.message : 'Couldn’t load that.' }))
+        setErrors((x) => ({ ...x, [key]: e instanceof Error ? e.message : t('Couldn’t load that.') }))
       } finally {
         busy = false
         if (!ctrl.signal.aborted) {

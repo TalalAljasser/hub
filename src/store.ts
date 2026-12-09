@@ -2,6 +2,7 @@ import { addDays } from 'date-fns'
 import { removeWithUndo, toast } from './components/Toast'
 import { db, newId } from './db'
 import { isLate, nextRepeat, snoozePatch } from './features/tasks/logic'
+import { t, tn } from './i18n'
 import { fromKey, repeatDayOf, toKey, todayKey } from './lib/dates'
 import { haptic } from './lib/haptics'
 import { extractTags, parseEvent, parseTask } from './lib/parse'
@@ -50,7 +51,7 @@ export async function deleteList(id: string) {
     await db.lists.delete(id)
   })
   haptic('warning')
-  toast(`Deleted “${list.name}”. Its tasks are kept.`, {
+  toast(t('Deleted “{name}”. Its tasks are kept.', { name: list.name }), {
     undo: () =>
       db.transaction('rw', db.lists, db.tasks, async () => {
         await db.lists.put(list)
@@ -167,7 +168,7 @@ export async function deleteTask(id: string) {
   const task = await db.tasks.get(id)
   if (!task) return
   const steps = await db.tasks.where('parentId').equals(id).primaryKeys()
-  const text = task.parentId ? 'Step deleted' : steps.length ? `Deleted “${task.title}” and its steps` : `Deleted “${task.title}”`
+  const text = task.parentId ? t('Step deleted') : steps.length ? t('Deleted “{title}” and its steps', { title: task.title }) : t('Deleted “{title}”', { title: task.title })
   await removeWithUndo('tasks', [id, ...steps], text)
 }
 
@@ -184,7 +185,7 @@ export async function clearCompleted(): Promise<number> {
     .primaryKeys()
   if (!done.length) return 0
   const steps = await db.tasks.where('parentId').anyOf(done).primaryKeys()
-  await removeWithUndo('tasks', [...done, ...steps], `Cleared ${done.length} finished task${done.length === 1 ? '' : 's'}`)
+  await removeWithUndo('tasks', [...done, ...steps], tn(done.length, 'Cleared {n} finished task', 'Cleared {n} finished tasks'))
   return done.length
 }
 
@@ -336,7 +337,7 @@ export async function deleteIdea(id: string) {
 export async function ideaToTask(idea: Idea): Promise<Task> {
   const firstLine = idea.text.split('\n')[0].replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' ').replace(/\s+/g, ' ').trim()
   const task = await addTask({
-    title: firstLine.slice(0, 140) || 'Idea',
+    title: firstLine.slice(0, 140) || t('Idea'),
     notes: idea.text,
     priority: 0,
   })

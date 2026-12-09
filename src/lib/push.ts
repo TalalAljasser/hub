@@ -1,6 +1,8 @@
 import { liveQuery } from 'dexie'
 import type { UserLogin } from 'dexie-cloud-addon'
+import { APP_NAME, SERVER_URL, VAPID_PUBLIC_KEY } from '../config'
 import { SYNC_URL, db, getSetting, setSetting } from '../db'
+import { LANG, t } from '../i18n'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from './prayer'
 import { toKey } from './dates'
 import { DEFAULT_REMINDER_PREFS, getPref, readPref, type ReminderPrefs } from './prefs'
@@ -18,8 +20,8 @@ import '../features/reminderSources'
  * task added on the laptop still reminds you on the phone.
  */
 
-export const PUSH_URL = (import.meta.env.VITE_PUSH_URL as string | undefined)?.replace(/\/+$/, '') || undefined
-const VAPID_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined) || undefined
+export const PUSH_URL = SERVER_URL || undefined
+const VAPID_KEY = VAPID_PUBLIC_KEY || undefined
 export const PUSH_CONFIGURED = !!(PUSH_URL && VAPID_KEY && SYNC_URL)
 
 export interface PushState {
@@ -75,7 +77,7 @@ export function deviceName(): string {
   if (/Macintosh/.test(ua)) return 'Mac'
   if (/Android/.test(ua)) return 'Android'
   if (/Windows/.test(ua)) return 'Windows PC'
-  return 'Device'
+  return t('Device')
 }
 
 async function load(): Promise<PushState> {
@@ -99,10 +101,10 @@ async function api<T>(path: string, auth: string, method = 'GET', body?: unknown
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch {
-    throw new PushError('Couldn’t reach the reminder server. Check your connection.')
+    throw new PushError(t('Couldn’t reach the reminder server. Check your connection.'))
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string }
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `Reminder server error (${res.status})`)
+  if (!res.ok) throw new ApiError(res.status, data.error ?? t('Reminder server error ({status})', { status: res.status }))
   return data as T
 }
 
@@ -123,14 +125,14 @@ async function signInToken(): Promise<string> {
   const fresh = (u?: Partial<UserLogin>) =>
     !!u?.isLoggedIn && !!u.accessToken && (!u.accessTokenExpiration || new Date(u.accessTokenExpiration).getTime() > Date.now() + 60_000)
   let user: Partial<UserLogin> | undefined = db.cloud.currentUser.value
-  if (!user?.isLoggedIn) throw new PushError('Sign in to sync first (Settings → Sync & account).')
+  if (!user?.isLoggedIn) throw new PushError(t('Sign in to sync first (Settings → Sync & account).'))
   if (!fresh(user)) {
     // Syncing renews the sign-in token.
     await db.cloud.sync({ wait: true, purpose: 'pull' })
     const logins = (await db.table('$logins').toArray()) as UserLogin[]
     user = logins.find((l) => l.isLoggedIn) ?? db.cloud.currentUser.value
   }
-  if (!fresh(user)) throw new PushError('Couldn’t confirm your sign-in. Check your connection and try again.')
+  if (!fresh(user)) throw new PushError(t('Couldn’t confirm your sign-in. Check your connection and try again.'))
   return user!.accessToken!
 }
 
@@ -148,7 +150,7 @@ function vapidBytes(): Uint8Array<ArrayBuffer> {
 
 async function registration(): Promise<ServiceWorkerRegistration> {
   const reg = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 8000))])
-  if (!reg) throw new PushError('Hub’s offline helper isn’t running yet. Reload the app and try again.')
+  if (!reg) throw new PushError(t('{app}’s offline helper isn’t running yet. Reload the app and try again.', { app: APP_NAME }))
   return reg
 }
 
@@ -169,7 +171,7 @@ let step = ''
  * its "Allow notifications" prompt as part of subscribing.
  */
 export function turnOn(reg: ServiceWorkerRegistration | null): Promise<void> {
-  if (!PUSH_CONFIGURED) return Promise.reject(new PushError('Reminders aren’t set up in this version of Hub.'))
+  if (!PUSH_CONFIGURED) return Promise.reject(new PushError(t('Reminders aren’t set up in this version of {app}.', { app: APP_NAME })))
   const key = vapidBytes()
   step = 'subscribe'
   const subscribing = reg
@@ -213,12 +215,12 @@ function friendlyError(e: unknown): Error {
   if (e instanceof DOMException && e.name === 'NotAllowedError') {
     return new PushError(
       typeof Notification !== 'undefined' && Notification.permission === 'denied'
-        ? 'Notifications are blocked for Hub. On iPhone: Settings → Notifications → Hub → Allow Notifications, then try again.'
-        : 'Notifications weren’t allowed. Tap Turn on reminders again and choose Allow.',
+        ? t('Notifications are blocked for {app}. On iPhone: Settings → Notifications → {app} → Allow Notifications, then try again.', { app: APP_NAME })
+        : t('Notifications weren’t allowed. Tap Turn on reminders again and choose Allow.'),
     )
   }
   const detail = e instanceof Error ? `${e.name}: ${e.message}` : String(e)
-  return new PushError(`Couldn’t turn on reminders (${detail}).`)
+  return new PushError(t('Couldn’t turn on reminders ({detail}).', { detail }))
 }
 
 /** Sends what went wrong to the reminder server's log, so it can be fixed. No personal data. */
@@ -257,9 +259,9 @@ export async function setPrayerReminders(on: boolean): Promise<void> {
 
 export async function sendTest(): Promise<void> {
   const st = await load()
-  if (!st.deviceId || !st.on) throw new PushError('Reminders are off on this device.')
+  if (!st.deviceId || !st.on) throw new PushError(t('Reminders are off on this device.'))
   const res = await deviceApi<{ ok: boolean; status: number; error?: string }>(st, '/devices/:id/test', 'POST')
-  if (!res.ok) throw new PushError(`The notification service refused the test (${res.status}). Try turning reminders off and on again.`)
+  if (!res.ok) throw new PushError(t('The notification service refused the test ({status}). Try turning reminders off and on again.', { status: res.status }))
 }
 
 export async function listDevices(): Promise<DeviceInfo[]> {
@@ -270,24 +272,24 @@ export async function listDevices(): Promise<DeviceInfo[]> {
 
 /** Calls the Hub server as this device, registering it first if needed (needs sync sign-in). */
 export async function serverApi<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  if (!PUSH_URL) throw new PushError('The Hub server isn’t set up in this version.')
+  if (!PUSH_URL) throw new PushError(t('The {app} server isn’t set up in this version.', { app: APP_NAME }))
   const st = await ensureDevice(await load())
   return deviceApi<T>(st, path, method, body)
 }
 
 /** Like serverApi, for answers that aren't JSON (e.g. calendar files). */
 export async function serverText(path: string): Promise<string> {
-  if (!PUSH_URL) throw new PushError('The Hub server isn’t set up in this version.')
+  if (!PUSH_URL) throw new PushError(t('The {app} server isn’t set up in this version.', { app: APP_NAME }))
   const st = await ensureDevice(await load())
   let res: Response
   try {
     res = await fetch(PUSH_URL + path, { headers: { Authorization: `Device ${st.deviceId}.${st.deviceKey}` } })
   } catch {
-    throw new PushError('Couldn’t reach the Hub server. Check your connection.')
+    throw new PushError(t('Couldn’t reach the {app} server. Check your connection.', { app: APP_NAME }))
   }
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string }
-    const message = data.error ?? `Hub server error (${res.status})`
+    const message = data.error ?? t('{app} server error ({status})', { app: APP_NAME, status: res.status })
     if (isForgottenDevice(res.status, message)) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
     throw new ApiError(res.status, message)
   }
@@ -360,7 +362,8 @@ export async function uploadReminders(force = false): Promise<void> {
     getPref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS),
     extraReminders(now, REMINDER_DAYS),
   ])
-  const dataHash = fingerprint([day, data, prefs, extra])
+  // The language too: reminders are written in it, so switching uploads them again.
+  const dataHash = fingerprint([day, LANG, data, prefs, extra])
   if (force || dataHash !== st.dataHash || stale(st.scheduleAt)) {
     const items = [...buildSchedule(data, now, undefined, prefs), ...extra].sort((a, b) => a.at - b.at).slice(0, 1500)
     await deviceApi(st, '/schedule', 'PUT', { items })
@@ -373,7 +376,7 @@ export async function uploadReminders(force = false): Promise<void> {
     const [prayer, own] = await Promise.all([getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER), extraReminders(now, REMINDER_DAYS, true)])
     // Prayer times only while faith features are on (Settings → What's in Hub).
     const want = st.prayers && hasLocation(prayer) && (await getProfile()).faith !== 'none'
-    const prayerHash = fingerprint([day, want, prayer, own])
+    const prayerHash = fingerprint([day, LANG, want, prayer, own])
     if (force || prayerHash !== st.prayerHash || ((want || own.length > 0) && stale(st.prayerAt))) {
       const items = [...(want ? buildPrayerSchedule(prayer) : []), ...own].sort((a, b) => a.at - b.at)
       await deviceApi(st, '/devices/:id', 'PUT', { prayers: items.length ? items : null })
@@ -395,7 +398,7 @@ async function scheduleData(): Promise<ScheduleData> {
     db.people.toArray(),
   ])
   const bank = await readPref<{ connected?: boolean; expired?: boolean; bank?: string; validUntil?: string }>('bank')
-  const bankLink = bank?.connected && !bank.expired && bank.validUntil ? { name: bank.bank ?? 'Bank', until: bank.validUntil } : undefined
+  const bankLink = bank?.connected && !bank.expired && bank.validUntil ? { name: bank.bank ?? t('Bank'), until: bank.validUntil } : undefined
   return { tasks, events, lists, exams, courses, subscriptions, expiries, people, ...(bankLink ? { bankLink } : {}) }
 }
 

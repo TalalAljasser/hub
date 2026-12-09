@@ -2,6 +2,8 @@ import { BookOpen, Cake, CalendarPlus, CalendarSync, Check, Compass, ListChecks,
 import { useEffect } from 'react'
 import { toast } from '../../components/Toast'
 import { IconButton, cx } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { msg, t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { Go } from '../../lib/hooks'
 import { setPref } from '../../lib/prefs'
@@ -9,16 +11,16 @@ import { openSheet, useHubSheet } from '../hub/sheetStore'
 import { ASK_TRIED, HINTS_PREF, exploreProgress, type ExploreId, type HintPrefs } from './hints'
 import { closeHint, reopenHint, useHubHelp } from './useHelp'
 
-/** Each item: its words, its icon, and where it takes you. */
+/** Each item: its words (msg() text), its icon, and where it takes you. */
 const ITEMS: Record<ExploreId, { label: string; icon: LucideIcon; open: (go: Go) => void }> = {
-  task: { label: 'Add a task', icon: ListChecks, open: () => openSheet({ kind: 'new-task' }) },
-  event: { label: 'Add an event', icon: CalendarPlus, open: () => openSheet({ kind: 'new-event' }) },
-  budget: { label: 'Set a budget', icon: PiggyBank, open: (go) => go('money', { tab: 'budget' }) },
-  ask: { label: 'Try Ask', icon: Sparkles, open: () => openSheet({ kind: 'ask' }) },
-  habit: { label: 'Add a habit', icon: Repeat2, open: (go) => go('health', { tab: 'habits' }) },
-  calendar: { label: 'Link a calendar', icon: CalendarSync, open: (go) => go('settings', { focus: 'connections' }) },
-  journal: { label: 'Log your mood', icon: BookOpen, open: (go) => go('life', { tab: 'journal' }) },
-  person: { label: 'Add a birthday', icon: Cake, open: (go) => go('life', { tab: 'people' }) },
+  task: { label: msg('Add a task'), icon: ListChecks, open: () => openSheet({ kind: 'new-task' }) },
+  event: { label: msg('Add an event'), icon: CalendarPlus, open: () => openSheet({ kind: 'new-event' }) },
+  budget: { label: msg('Set a budget'), icon: PiggyBank, open: (go) => go('money', { tab: 'budget' }) },
+  ask: { label: msg('Try Ask'), icon: Sparkles, open: () => openSheet({ kind: 'ask' }) },
+  habit: { label: msg('Add a habit'), icon: Repeat2, open: (go) => go('health', { tab: 'habits' }) },
+  calendar: { label: msg('Link a calendar'), icon: CalendarSync, open: (go) => go('settings', { focus: 'connections' }) },
+  journal: { label: msg('Log your mood'), icon: BookOpen, open: (go) => go('life', { tab: 'journal' }) },
+  person: { label: msg('Add a birthday'), icon: Cake, open: (go) => go('life', { tab: 'people' }) },
 }
 
 /**
@@ -49,27 +51,27 @@ export function ExploreCard({ go }: { go: Go }) {
   const close = () => {
     haptic()
     void closeHint('explore')
-    toast('Explore Hub is hidden.', { undo: () => reopenHint('explore') })
+    toast(t('Explore {app} is hidden.', { app: APP_NAME }), { undo: () => reopenHint('explore') })
   }
 
   return (
-    <section className="card animate-enter p-3.5 md:p-4" aria-label="Explore Hub">
+    <section className="card animate-enter p-3.5 md:p-4" aria-label={t('Explore {app}', { app: APP_NAME })}>
       <div className="flex items-center gap-2">
         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent-600 text-white">
           <Compass size={16} strokeWidth={2.25} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] leading-tight font-semibold tracking-tight">Explore Hub</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400">{`${done} of ${total} done`}</p>
+          <p className="text-[15px] leading-tight font-semibold tracking-tight">{t('Explore {app}', { app: APP_NAME })}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{t('{done} of {total} done', { done, total })}</p>
         </div>
-        <IconButton label="Hide Explore Hub" className="-me-2 h-8 w-8 shrink-0" onClick={close}>
+        <IconButton label={t('Hide Explore {app}', { app: APP_NAME })} className="-me-2 h-8 w-8 shrink-0" onClick={close}>
           <X size={16} />
         </IconButton>
       </div>
       <div
         className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
         role="progressbar"
-        aria-label="Explore Hub progress"
+        aria-label={t('Explore {app} progress', { app: APP_NAME })}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={done}
@@ -103,8 +105,8 @@ export function ExploreCard({ go }: { go: Go }) {
                 >
                   {ticked ? <Check size={12} strokeWidth={3} /> : <item.icon size={15} />}
                 </span>
-                <span className={cx('min-w-0 leading-tight', ticked && 'line-through decoration-slate-300 dark:decoration-slate-600')}>{item.label}</span>
-                {ticked && <span className="sr-only">Done</span>}
+                <span className={cx('min-w-0 leading-tight', ticked && 'line-through decoration-slate-300 dark:decoration-slate-600')}>{t(item.label)}</span>
+                {ticked && <span className="sr-only">{t('Done')}</span>}
               </button>
             </li>
           )

@@ -1,6 +1,7 @@
 import { Loader2, LocateFixed, MapPin, Search } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Button, cx } from '../../components/ui'
+import { LANG, t } from '../../i18n'
 import { platform } from '../../platform'
 import { countryName, countryOptions } from './countries'
 import { currentPosition, guessFromTimeZone, placeAt, placeLabel, searchPlaces, type Place } from './places'
@@ -35,20 +36,20 @@ export function PlacePicker({
     const q = query.trim()
     if (q.length < 2) return
     let live = true
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       setSearching(true)
       searchPlaces(q)
         .then((r) => {
           if (!live) return
           setResults(r)
-          setError(r.length ? '' : 'Nothing found. Check the spelling, or type it below.')
+          setError(r.length ? '' : t('Nothing found. Check the spelling, or type it below.'))
         })
-        .catch((e: unknown) => live && setError(e instanceof Error ? e.message : 'Couldn’t search right now.'))
+        .catch((e: unknown) => live && setError(e instanceof Error ? e.message : t('Couldn’t search right now.')))
         .finally(() => live && setSearching(false))
     }, 300)
     return () => {
       live = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
   }, [query])
 
@@ -69,7 +70,7 @@ export function PlacePicker({
       const guess = current ? null : await guessFromTimeZone()
       await onPick(placeAt(pos, [current, guess, ...results]))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t find your location.')
+      setError(e instanceof Error ? e.message : t('Couldn’t find your location.'))
     } finally {
       setGps(false)
     }
@@ -78,9 +79,9 @@ export function PlacePicker({
   return (
     <div className="space-y-3">
       <div className="relative">
-        <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+        <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input
-          className="field pl-9"
+          className="field ps-9"
           type="search"
           inputMode="search"
           enterKeyHint="search"
@@ -93,21 +94,21 @@ export function PlacePicker({
               setError('')
             }
           }}
-          placeholder="Search for your city"
-          aria-label="Search for your city"
+          placeholder={t('Search for your city')}
+          aria-label={t('Search for your city')}
         />
-        {searching && <Loader2 size={16} className="absolute top-1/2 right-3 -translate-y-1/2 animate-spin text-slate-400" />}
+        {searching && <Loader2 size={16} className="absolute end-3 top-1/2 -translate-y-1/2 animate-spin text-slate-400" />}
       </div>
 
       {results.length > 0 && (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900" aria-label="Places found">
+        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900" aria-label={t('Places found')}>
           {results.map((p) => (
             <li key={`${p.name}-${p.lat}-${p.lng}`}>
-              <button type="button" onClick={() => void pick(p)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-slate-800/60">
+              <button type="button" onClick={() => void pick(p)} className="flex w-full items-center gap-3 px-3 py-2.5 text-start transition hover:bg-slate-50 active:bg-slate-100 dark:hover:bg-slate-800/60">
                 <MapPin size={16} className="shrink-0 text-accent-500" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{p.name}</span>
-                  <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{[p.region !== p.name && p.region, countryName(p.country)].filter(Boolean).join(', ')}</span>
+                  <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{[p.region !== p.name && p.region, countryName(p.country)].filter(Boolean).join(LANG === 'ar' ? '، ' : ', ')}</span>
                 </span>
               </button>
             </li>
@@ -116,14 +117,14 @@ export function PlacePicker({
       )}
 
       <Button size="sm" onClick={() => void exact()} disabled={gps}>
-        {gps ? <Loader2 size={14} className="animate-spin" /> : <LocateFixed size={14} />} {gps ? 'Finding you…' : 'Use my exact location'}
+        {gps ? <Loader2 size={14} className="animate-spin" /> : <LocateFixed size={14} />} {gps ? t('Finding you…') : t('Use my exact location')}
       </Button>
 
       {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
 
       {onManual && (
         <details className="group text-sm">
-          <summary className="cursor-pointer text-xs font-medium text-slate-500 dark:text-slate-400">Can’t find it, or offline? Type it instead</summary>
+          <summary className="cursor-pointer text-xs font-medium text-slate-500 dark:text-slate-400">{t('Can’t find it, or offline? Type it instead')}</summary>
           <form
             className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
             onSubmit={(e) => {
@@ -134,9 +135,9 @@ export function PlacePicker({
               setCity('')
             }}
           >
-            <input className="field" value={city} onChange={(e) => setCity(e.target.value)} placeholder="City or town" aria-label="City or town" />
-            <select className={cx('field', !country && 'text-slate-400')} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country">
-              <option value="">Country</option>
+            <input className="field" value={city} onChange={(e) => setCity(e.target.value)} placeholder={t('City or town')} aria-label={t('City or town')} />
+            <select className={cx('field', !country && 'text-slate-400')} value={country} onChange={(e) => setCountry(e.target.value)} aria-label={t('Country')}>
+              <option value="">{t('Country')}</option>
               {countries.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name}
@@ -144,17 +145,17 @@ export function PlacePicker({
               ))}
             </select>
             <Button type="submit" variant="primary" disabled={!city.trim()}>
-              Save
+              {t('Save')}
             </Button>
           </form>
-          <p className="mt-1.5 text-xs text-slate-400">Without a search, prayer times and weather need your exact location or coordinates.</p>
+          <p className="mt-1.5 text-xs text-slate-400">{t('Without a search, prayer times and weather need your exact location or coordinates.')}</p>
         </details>
       )}
     </div>
   )
 }
 
-/** "Leeds, England, United Kingdom", or a gentle "Not set". */
-export function PlaceText({ place, empty = 'Not set yet' }: { place: Pick<Place, 'name' | 'region' | 'country'> | null; empty?: string }) {
-  return <>{place && place.name ? placeLabel(place) : empty}</>
+/** "Leeds, England, United Kingdom", or a gentle "Not set yet". */
+export function PlaceText({ place, empty }: { place: Pick<Place, 'name' | 'region' | 'country'> | null; empty?: string }) {
+  return <>{place && place.name ? placeLabel(place) : (empty ?? t('Not set yet'))}</>
 }

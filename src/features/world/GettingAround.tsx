@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, MapPin, Plus, RefreshCw, Settings2, TrainFront, X }
 import { useState } from 'react'
 import { Button, Card, Empty, IconButton, cx } from '../../components/ui'
 import { toast } from '../../components/Toast'
+import { t } from '../../i18n'
 import { formatClock } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useOnline } from '../../lib/hooks'
@@ -25,8 +26,8 @@ export function GettingAround() {
   if (!london) {
     return (
       <div className="card">
-        <Empty icon={<TrainFront size={40} />} title="Live travel is for London for now">
-          It uses Transport for London. If you live there, set your country and city in Settings.
+        <Empty icon={<TrainFront size={40} />} title={t('Live travel is for London for now')}>
+          {t('It uses Transport for London. If you live there, set your country and city in Settings.')}
         </Empty>
       </div>
     )
@@ -36,7 +37,7 @@ export function GettingAround() {
     const before = prefs.stops
     await setPrefs({ stops: before.filter((s) => s.id !== stop.id) })
     haptic('warning')
-    toast(`Removed ${stop.name}`, { undo: () => setPrefs({ stops: before }) })
+    toast(t('Removed {name}', { name: stop.name }), { undo: () => setPrefs({ stops: before }) })
   }
 
   async function moveStop(i: number, dir: -1 | 1) {
@@ -51,17 +52,17 @@ export function GettingAround() {
   return (
     <div className="space-y-4">
       <RainNotice />
-      {!online && <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">You’re offline, so nothing here is live right now.</p>}
+      {!online && <p className="rounded-xl bg-slate-100 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">{t('You’re offline, so nothing here is live right now.')}</p>}
 
       <div className="grid gap-4 md:grid-cols-2 md:items-start">
         <Card
-          title="Line status"
+          title={t('Line status')}
           icon={<TrainFront size={15} className="text-rose-500" />}
           action={
             <div className="flex items-center gap-1">
               {prefs.lines.length > 0 && (
                 <IconButton
-                  label="Refresh"
+                  label={t('Refresh')}
                   onClick={() => {
                     haptic()
                     lines.refresh()
@@ -72,15 +73,15 @@ export function GettingAround() {
                 </IconButton>
               )}
               <Button size="sm" onClick={() => setSheet('lines')}>
-                <Settings2 size={14} /> {prefs.lines.length ? 'Lines' : 'Choose lines'}
+                <Settings2 size={14} /> {prefs.lines.length ? t('Lines') : t('Choose lines')}
               </Button>
             </div>
           }
         >
           {!prefs.lines.length ? (
-            <Empty title="No lines yet">Choose the tube, Elizabeth line, Overground, DLR lines and buses you use, and see if they’re running well.</Empty>
+            <Empty title={t('No lines yet')}>{t('Choose the tube, Elizabeth line, Overground, DLR lines and buses you use, and see if they’re running well.')}</Empty>
           ) : !lines.data ? (
-            <p className="px-2 py-4 text-sm text-slate-400">{lines.error || 'Checking your lines…'}</p>
+            <p className="px-2 py-4 text-sm text-slate-400">{lines.error || t('Checking your lines…')}</p>
           ) : (
             <>
               <ul className="-mx-2">
@@ -88,24 +89,24 @@ export function GettingAround() {
                   <LineRow key={l.id} line={l} />
                 ))}
               </ul>
-              <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
-                {lines.error ? `${lines.error} ` : ''}Updated {formatClock(new Date(lines.at))}
+              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+                {lines.error ? t('{error} Updated {time}', { error: lines.error, time: formatClock(new Date(lines.at)) }) : t('Updated {time}', { time: formatClock(new Date(lines.at)) })}
               </p>
             </>
           )}
         </Card>
 
         <Card
-          title="Your stops"
+          title={t('Your stops')}
           icon={<MapPin size={15} className="text-sky-500" />}
           action={
             <Button size="sm" onClick={() => setSheet('stop')}>
-              <Plus size={14} /> Add stop
+              <Plus size={14} /> {t('Add stop')}
             </Button>
           }
         >
           {!prefs.stops.length ? (
-            <Empty title="No stops yet">Add a station or bus stop to see what’s arriving next. The first one also shows on the hub.</Empty>
+            <Empty title={t('No stops yet')}>{t('Add a station or bus stop to see what’s arriving next. The first one also shows on the hub.')}</Empty>
           ) : (
             <ul className="space-y-4">
               {prefs.stops.map((s, i) => (
@@ -120,15 +121,15 @@ export function GettingAround() {
                     </span>
                     {prefs.stops.length > 1 && (
                       <>
-                        <IconButton label={`Move ${s.name} up`} disabled={i === 0} onClick={() => void moveStop(i, -1)} className="h-8 w-8 disabled:opacity-30">
+                        <IconButton label={t('Move {name} up', { name: s.name })} disabled={i === 0} onClick={() => void moveStop(i, -1)} className="h-8 w-8 disabled:opacity-30">
                           <ArrowUp size={15} />
                         </IconButton>
-                        <IconButton label={`Move ${s.name} down`} disabled={i === prefs.stops.length - 1} onClick={() => void moveStop(i, 1)} className="h-8 w-8 disabled:opacity-30">
+                        <IconButton label={t('Move {name} down', { name: s.name })} disabled={i === prefs.stops.length - 1} onClick={() => void moveStop(i, 1)} className="h-8 w-8 disabled:opacity-30">
                           <ArrowDown size={15} />
                         </IconButton>
                       </>
                     )}
-                    <IconButton label={`Remove ${s.name}`} onClick={() => void removeStop(s)} className="h-8 w-8 hover:text-rose-600 dark:hover:text-rose-400">
+                    <IconButton label={t('Remove {name}', { name: s.name })} onClick={() => void removeStop(s)} className="h-8 w-8 hover:text-rose-600 dark:hover:text-rose-400">
                       <X size={15} />
                     </IconButton>
                   </div>
@@ -140,7 +141,8 @@ export function GettingAround() {
         </Card>
       </div>
 
-      <p className="text-center text-[11px] text-slate-400 dark:text-slate-500">Powered by TfL Open Data</p>
+      {/* TfL's required credit, in its own words. */}
+      <p className="text-center text-xs text-slate-400 dark:text-slate-500" lang="en">Powered by TfL Open Data</p>
 
       {sheet === 'lines' && <LinePicker chosen={prefs.lines} onSave={(ids) => setPrefs({ lines: ids })} onClose={() => setSheet(null)} />}
       {sheet === 'stop' && (
@@ -149,7 +151,7 @@ export function GettingAround() {
           onPick={async (stop) => {
             await setPrefs({ stops: [...prefs.stops.filter((s) => s.id !== stop.id), stop] })
             haptic('success')
-            toast(`Added ${stop.name}`)
+            toast(t('Added {name}', { name: stop.name }))
             setSheet(null)
           }}
           onClose={() => setSheet(null)}

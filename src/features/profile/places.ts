@@ -1,3 +1,4 @@
+import { LANG, t } from '../../i18n'
 import { countryName } from './countries'
 
 /**
@@ -22,7 +23,7 @@ export interface Place {
 /** "Leeds, England, United Kingdom" (the region is left out when it repeats the name). */
 export function placeLabel(p: Pick<Place, 'name' | 'region' | 'country'>): string {
   const parts = [p.name, p.region && p.region !== p.name ? p.region : '', p.country ? countryName(p.country) : '']
-  return parts.filter(Boolean).join(', ')
+  return parts.filter(Boolean).join(LANG === 'ar' ? '، ' : ', ')
 }
 
 /** Open-Meteo's search answer → places (anything malformed is skipped). */
@@ -89,7 +90,7 @@ export function placeAt(pos: { lat: number; lng: number }, known: (Place | null 
   const list = known.filter((p): p is Place => !!p)
   const near = nearestPlace(list, pos)
   return {
-    name: near?.name ?? 'My location',
+    name: near?.name ?? t('My location'),
     region: near?.region,
     country: near?.country ?? list[0]?.country ?? '',
     lat: pos.lat,
@@ -107,14 +108,14 @@ function language(): string {
 export async function searchPlaces(query: string, count = 8): Promise<Place[]> {
   const q = query.trim()
   if (q.length < 2) return []
-  if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('You’re offline. Choose your country below and type your city instead.')
+  if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error(t('You’re offline. Choose your country below and type your city instead.'))
   let res: Response
   try {
     res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=${count}&language=${language()}&format=json`)
   } catch {
-    throw new Error('Couldn’t search right now. Check your connection, or type your city below.')
+    throw new Error(t('Couldn’t search right now. Check your connection, or type your city below.'))
   }
-  if (!res.ok) throw new Error('The place search isn’t working right now. Type your city below instead.')
+  if (!res.ok) throw new Error(t('The place search isn’t working right now. Type your city below instead.'))
   return parseGeocode(await res.json())
 }
 
@@ -133,12 +134,12 @@ export async function guessFromTimeZone(tz = Intl.DateTimeFormat().resolvedOptio
 export function currentPosition(): Promise<{ lat: number; lng: number }> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      reject(new Error('Location isn’t available here. Search for your city instead.'))
+      reject(new Error(t('Location isn’t available here. Search for your city instead.')))
       return
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ lat: Math.round(pos.coords.latitude * 1e4) / 1e4, lng: Math.round(pos.coords.longitude * 1e4) / 1e4 }),
-      (e) => reject(new Error(e.code === 1 ? 'Location permission was turned down. Search for your city instead.' : 'Couldn’t find your location. Search for your city instead.')),
+      (e) => reject(new Error(e.code === 1 ? t('Location permission was turned down. Search for your city instead.') : t('Couldn’t find your location. Search for your city instead.'))),
       { enableHighAccuracy: false, timeout: 15_000, maximumAge: 10 * 60_000 },
     )
   })

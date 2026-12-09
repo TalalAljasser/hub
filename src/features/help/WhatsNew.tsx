@@ -1,6 +1,8 @@
 import { Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Sheet } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { t } from '../../i18n'
 import { useProfile } from '../../lib/profile'
 import { CHANGELOG, releasesToShow, type Release } from './changelog'
 
@@ -52,28 +54,28 @@ export function WhatsNewSheet({ open, onClose, releases = CHANGELOG.slice(0, 3) 
     <Sheet
       open={open}
       onClose={onClose}
-      title="What’s new in Hub"
+      title={t('What’s new in {app}', { app: APP_NAME })}
       footer={
         <Button variant="primary" className="ms-auto" onClick={onClose}>
-          Done
+          {t('Done')}
         </Button>
       }
     >
       <div className="space-y-6">
         {releases.map((r) => (
-          <section key={r.version} aria-label={`Version ${r.version}`}>
-            <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">Version {r.version}</h3>
+          <section key={r.version} aria-label={t('Version {version}', { version: r.version })}>
+            <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{t('Version {version}', { version: r.version })}</h3>
             <ul className="mt-2.5 space-y-3">
               {r.highlights.map((h) => (
                 <li key={h} className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-200">
                   <Sparkles size={16} className="mt-0.5 shrink-0 text-accent-500" aria-hidden />
-                  <span>{h}</span>
+                  <span>{t(h)}</span>
                 </li>
               ))}
             </ul>
           </section>
         ))}
-        {releases.length === 0 && <p className="text-sm text-slate-500 dark:text-slate-400">Nothing new to show yet.</p>}
+        {releases.length === 0 && <p className="text-sm text-slate-500 dark:text-slate-400">{t('Nothing new to show yet.')}</p>}
       </div>
     </Sheet>
   )

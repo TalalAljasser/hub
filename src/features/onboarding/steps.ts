@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Profile } from '../../lib/profile'
 import { currencyForCountry } from '../profile/countries'
 
@@ -53,5 +54,5 @@ export function suggestedCurrency(country: string, saved: string | undefined, gu
 /** "Good to meet you, Sam" / "Good to meet you". */
 export function welcomeLine(name: string): string {
   const first = name.trim().split(/\s+/)[0]
-  return first ? `Good to meet you, ${first}.` : 'Good to meet you.'
+  return first ? t('Good to meet you, {name}.', { name: first }) : t('Good to meet you.')
 }

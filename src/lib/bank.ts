@@ -2,6 +2,7 @@ import { addDays } from 'date-fns'
 import { useCallback, useEffect, useState } from 'react'
 import { readBank, type BankTx } from '../features/money/bank'
 import { expensesBetween, importRows } from '../features/money/store'
+import { t } from '../i18n'
 import { fromKey, toKey } from './dates'
 import { DEFAULT_MONEY_PREFS, getPref, setPref, usePref, type MoneyPrefs } from './prefs'
 import { noteServerError, serverErrorMessage } from '../features/profile/serverAccess'
@@ -99,7 +100,7 @@ export function syncBank(): Promise<number> {
         res = await serverApi(`/bank/transactions?from=${from}`)
       } catch (e) {
         noteServerError(e)
-        const msg = serverErrorMessage(e, 'Couldn’t reach the bank.')
+        const msg = serverErrorMessage(e, t('Couldn’t reach the bank.'))
         const expired = e instanceof ApiError && e.status === 409
         await setPref<BankState>(BANK_KEY, expired ? { connected: false, expired: true, error: msg } : { error: msg })
         throw e
@@ -110,7 +111,7 @@ export function syncBank(): Promise<number> {
         const existing = await expensesBetween(toKey(addDays(fromKey(dates[0]), -3)), toKey(addDays(fromKey(dates[dates.length - 1]), 3)))
         const { categories } = await getPref<MoneyPrefs>('money', DEFAULT_MONEY_PREFS)
         const { rows } = readBank(res.transactions, { categories, existing })
-        added = await importRows(rows, state.bank ?? 'Bank')
+        added = await importRows(rows, state.bank ?? t('Bank'))
       }
       await setPref<BankState>(BANK_KEY, {
         connected: true,

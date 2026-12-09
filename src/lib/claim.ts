@@ -1,3 +1,6 @@
+import { APP_NAME } from '../config'
+import { msg, t } from '../i18n'
+
 /**
  * Back from a sign-in page (Whoop, Gmail, Outlook, Google Calendar, the bank). The Hub server
  * doesn't save what came back straight away: whoever approved on the provider's page needn't be
@@ -12,11 +15,11 @@ export interface ClaimAnswer {
   hash?: string
 }
 
-/** What to say when there's no page to show the result on. */
+/** What to say when there's no page to show the result on (msg() text: shown with t()). */
 export const CLAIM_MESSAGES: Record<string, string> = {
-  other: 'That sign-in was started from another Hub account, so nothing was saved. To connect your own, start again from here.',
-  expired: 'That sign-in took too long, so nothing was saved. Try connecting again.',
-  failed: 'Couldn’t finish connecting. Try again.',
+  other: msg('That sign-in was started from another Hub account, so nothing was saved. To connect your own, start again from here.'),
+  expired: msg('That sign-in took too long, so nothing was saved. Try connecting again.'),
+  failed: msg('Couldn’t finish connecting. Try again.'),
 }
 
 /** The claim code in a hash route (#/mail?claim=…), and the route without it. */
@@ -44,15 +47,15 @@ export async function finishClaim(
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const slow = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new TooSlow('The Hub server took too long.')), ms)
+      timer = setTimeout(() => reject(new TooSlow(t('The {app} server took too long.', { app: APP_NAME }))), ms)
     })
     const answer = await Promise.race([deps.claim(code), slow])
     if (typeof answer?.hash === 'string' && answer.hash.startsWith('#/')) return { hash: answer.hash }
     const result = typeof answer?.result === 'string' && Object.hasOwn(CLAIM_MESSAGES, answer.result) ? answer.result : 'failed'
-    return { message: CLAIM_MESSAGES[result] }
+    return { message: t(CLAIM_MESSAGES[result]) }
   } catch (e) {
     await deps.drop(code).catch(() => {})
-    return { message: e instanceof Error && e.message ? `Couldn’t finish connecting. ${e.message}` : CLAIM_MESSAGES.failed }
+    return { message: e instanceof Error && e.message ? t('Couldn’t finish connecting. {error}', { error: e.message }) : t(CLAIM_MESSAGES.failed) }
   } finally {
     clearTimeout(timer)
   }

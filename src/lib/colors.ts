@@ -21,14 +21,15 @@ export const SOFT: Record<ColorName, string> = {
   slate: 'bg-slate-100 text-slate-700 dark:bg-slate-500/15 dark:text-slate-200',
 }
 
+/** The colour of a bar on the start side (left, or right in Arabic): use with border-s-4. */
 export const BAR: Record<ColorName, string> = {
-  teal: 'border-l-teal-500',
-  sky: 'border-l-sky-500',
-  violet: 'border-l-violet-500',
-  rose: 'border-l-rose-500',
-  amber: 'border-l-amber-500',
-  lime: 'border-l-lime-500',
-  slate: 'border-l-slate-400',
+  teal: 'border-s-teal-500',
+  sky: 'border-s-sky-500',
+  violet: 'border-s-violet-500',
+  rose: 'border-s-rose-500',
+  amber: 'border-s-amber-500',
+  lime: 'border-s-lime-500',
+  slate: 'border-s-slate-400',
 }
 
 export function asColor(c: string | undefined): ColorName {
