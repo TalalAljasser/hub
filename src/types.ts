@@ -586,6 +586,8 @@ export interface Review {
   text: string
   wins?: string
   next?: string
+  /** The user's own notes on the week */
+  notes?: string
   createdAt: number
   updatedAt: number
 }

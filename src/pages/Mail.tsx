@@ -55,6 +55,10 @@ import {
 import { usePref } from '../lib/prefs'
 import { PUSH_CONFIGURED } from '../lib/push'
 import { addTask } from '../store'
+import { EmailInsight } from '../features/mail/Insight'
+import { TriageBar, TriagePicker, TriageTag, type TriageFilter } from '../features/mail/TriageBar'
+import { mailKey, triageCounts, type Triage } from '../features/mail/triage'
+import { setTriage, useTriage } from '../features/mail/useTriage'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
 
@@ -118,6 +122,10 @@ export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
   }, [])
 
   const unread = inbox.items.filter((m) => m.unread).length
+  const triage = useTriage(inbox.items)
+  const [group, setGroup] = useState<TriageFilter>('all')
+  const grouped = triage.show && group !== 'all'
+  const listed = grouped ? inbox.items.filter((m) => triage.cache[mailKey(m)]?.c === group) : inbox.items
 
   if (!PUSH_CONFIGURED) return <Empty icon={<Mail size={28} />} title="Email needs the Hub server" />
 
@@ -188,18 +196,34 @@ export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
         />
       )}
 
+      {providers.length > 0 && triage.show && inbox.items.length > 0 && (
+        <TriageBar value={group} onChange={setGroup} counts={triageCounts(inbox.items, triage.cache)} busy={triage.busy} error={triage.error} onRetry={triage.retry} />
+      )}
+
       {providers.length > 0 && (
         <section className="card overflow-hidden">
           {!online && <p className="border-b border-slate-100 px-4 py-2 text-xs text-amber-700 dark:border-slate-800 dark:text-amber-300">Offline: showing saved emails.</p>}
           {inbox.error && <p className="border-b border-slate-100 px-4 py-2 text-xs text-rose-600 dark:border-slate-800 dark:text-rose-400">{inbox.error}</p>}
-          {inbox.items.length === 0 ? (
+          {listed.length === 0 ? (
             <p className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
-              {inbox.loading ? 'Loading your inbox…' : 'Nothing in your inbox. Nice.'}
+              {inbox.loading
+                ? 'Loading your inbox…'
+                : grouped && inbox.items.length > 0
+                  ? triage.busy
+                    ? 'Sorting your emails…'
+                    : 'No emails in this group right now.'
+                  : 'Nothing in your inbox. Nice.'}
             </p>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-              {inbox.items.map((m) => (
-                <MailRow key={`${m.provider}:${m.id}`} m={m} tag={providers.length > 1 && filter === 'all'} onOpen={() => setOpen(m)} />
+              {listed.map((m) => (
+                <MailRow
+                  key={`${m.provider}:${m.id}`}
+                  m={m}
+                  tag={providers.length > 1 && filter === 'all'}
+                  triage={triage.cache[mailKey(m)]?.c}
+                  onOpen={() => setOpen(m)}
+                />
               ))}
             </ul>
           )}
@@ -216,6 +240,7 @@ export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
       {open && (
         <MessageSheet
           item={open}
+          triage={triage.show ? (triage.cache[mailKey(open)]?.c ?? null) : undefined}
           onClose={() => setOpen(null)}
           onReply={(msg) => {
             setOpen(null)
@@ -304,7 +329,7 @@ function shortDate(iso: string): string {
   return format(d, isThisYear(d) ? 'd MMM' : 'd MMM yyyy')
 }
 
-function MailRow({ m, tag, onOpen }: { m: MailItem; tag: boolean; onOpen: () => void }) {
+function MailRow({ m, tag, triage, onOpen }: { m: MailItem; tag: boolean; triage?: Triage; onOpen: () => void }) {
   return (
     <li>
       <button onClick={onOpen} className="flex w-full gap-3 px-4 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
@@ -314,7 +339,8 @@ function MailRow({ m, tag, onOpen }: { m: MailItem; tag: boolean; onOpen: () => 
             <span className={cx('min-w-0 flex-1 truncate text-[15px]', m.unread ? 'font-semibold' : 'font-medium text-slate-700 dark:text-slate-200')}>
               {displayName(m.from)}
             </span>
-            {tag && <span className="shrink-0 text-[10px] font-semibold tracking-wide text-slate-400 uppercase">{m.provider === 'google' ? 'Gmail' : 'Outlook'}</span>}
+            <TriageTag c={triage} />
+            {tag &&<span className="shrink-0 text-[10px] font-semibold tracking-wide text-slate-400 uppercase">{m.provider === 'google' ? 'Gmail' : 'Outlook'}</span>}
             <span className="shrink-0 text-xs text-slate-400 tabular-nums">{shortDate(m.date)}</span>
           </span>
           <span className={cx('block truncate text-sm', m.unread ? 'font-medium' : 'text-slate-600 dark:text-slate-300')}>{m.subject || '(no subject)'}</span>
@@ -329,11 +355,14 @@ function MailRow({ m, tag, onOpen }: { m: MailItem; tag: boolean; onOpen: () => 
 
 function MessageSheet({
   item,
+  triage,
   onClose,
   onReply,
   onDone,
 }: {
   item: MailItem
+  /** Its inbox group; null when not sorted yet, undefined when sorting is off */
+  triage?: Triage | null
   onClose: () => void
   onReply: (m: MailMessage) => void
   onDone: (text: string) => void
@@ -428,8 +457,12 @@ function MessageSheet({
             {msg.cc.length > 0 && ` · Cc ${msg.cc.map(displayName).join(', ')}`}
           </p>
         )}
-        <p className="text-xs text-slate-400">{format(new Date(item.date), 'EEE d MMM yyyy, HH:mm')}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-slate-400">{format(new Date(item.date), 'EEE d MMM yyyy, HH:mm')}</p>
+          {triage !== undefined && <TriagePicker value={triage ?? undefined} onChange={(c) => void setTriage(item, c)} />}
+        </div>
       </div>
+      <EmailInsight item={item} msg={msg} />
       {err && <p className="mb-3 text-sm text-rose-600 dark:text-rose-400">{err}</p>}
       {!msg && !err && (
         <p className="flex items-center gap-2 py-8 text-sm text-slate-500">
