@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { Task } from '../../types'
 import { markForToday, reviewId, reviewWeek, taskStreak, withMark, type DayMark } from './streak'
 
-const now = new Date('2026-12-09T18:00:00')
 const today = '2026-12-09'
 let n = 0
 function task(extra: Partial<Task>): Task {
@@ -12,17 +11,17 @@ function task(extra: Partial<Task>): Task {
 describe('markForToday', () => {
   it('is cleared when everything due is done and something was ticked today', () => {
     const tasks = [task({ due: today, done: 1, completedAt: new Date('2026-12-09T09:00:00').getTime() }), task({ due: '2026-12-12' })]
-    expect(markForToday(tasks, today, now)).toBe('cleared')
+    expect(markForToday(tasks, today)).toBe('cleared')
   })
   it('is nothing while a task due today (or overdue) is open', () => {
-    expect(markForToday([task({ due: today })], today, now)).toBeNull()
-    expect(markForToday([task({ due: '2026-12-01' })], today, now)).toBeNull()
+    expect(markForToday([task({ due: today })], today)).toBeNull()
+    expect(markForToday([task({ due: '2026-12-01' })], today)).toBeNull()
   })
   it('is free when nothing was due', () => {
-    expect(markForToday([task({ due: '2026-12-12' })], today, now)).toBe('free')
+    expect(markForToday([task({ due: '2026-12-12' })], today)).toBe('free')
   })
   it('counts a repeating task ticked today (it moved on to its next date)', () => {
-    expect(markForToday([task({ due: '2026-12-10', repeat: 'daily', completedAt: new Date('2026-12-09T08:00:00').getTime() })], today, now)).toBe('cleared')
+    expect(markForToday([task({ due: '2026-12-10', repeat: 'daily', completedAt: new Date('2026-12-09T08:00:00').getTime() })], today)).toBe('cleared')
   })
 })
 

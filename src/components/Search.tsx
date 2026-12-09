@@ -16,12 +16,19 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useMoneyPrefs } from '../features/money/hooks'
+import { parseCommand } from '../features/hub/commands'
+import { commandRows } from '../features/hub/runCommand'
+import { openSheet } from '../features/hub/sheetStore'
+import { AI_CONFIGURED } from '../lib/ai'
+import { haptic } from '../lib/haptics'
 import { db } from '../db'
 import { relativeDay } from '../lib/dates'
 import type { Go, Route } from '../lib/hooks'
 import { SECTIONS } from '../sections'
 import { addTaskFromText } from '../store'
-import { cx } from './ui'
+import { toast } from './Toast'
+import { cx, usePresence } from './ui'
 
 interface Result {
   key: string
@@ -137,40 +144,72 @@ function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string)
     .map((x) => x.r)
 }
 
-/** Search everything (⌘K / Ctrl+K, or the magnifier on the hub). */
+/** One row in the list: a command, a search result, or "Add task". */
+interface Row {
+  key: string
+  icon: LucideIcon
+  title: string
+  sub?: string
+  kind: 'command' | 'result' | 'add'
+  run: () => Promise<void> | void
+}
+
+const HINTS = ['new task essay due fri 5pm', 'log coffee 3.50', 'go to money', 'start focus 25']
+
+/** Search everything, and run commands (⌘K / Ctrl+K, or the magnifier on the hub). */
 export function SearchOverlay({ open, onClose, go }: { open: boolean; onClose: () => void; go: Go }) {
+  const { mounted, closing } = usePresence(open, 160)
+  if (!mounted) return null
+  return <SearchBox closing={closing} onClose={onClose} go={go} />
+}
+
+function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => void; go: Go }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
+  const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const all = useEverything(open)
+  const all = useEverything(true)
+  const [money] = useMoneyPrefs()
   const results = useMemo(() => (all ? search(all, q) : []), [all, q])
-  const canAdd = q.trim().length > 1
-  const count = results.length + (canAdd ? 1 : 0)
+  const commands = useMemo(() => commandRows(parseCommand(q, { ai: AI_CONFIGURED }), { go, money }), [q, go, money])
+
+  const rows: Row[] = [
+    ...commands.map((c): Row => ({ ...c, kind: 'command' })),
+    ...results.map((r): Row => ({ key: r.key, icon: r.icon, title: r.title, sub: r.sub, kind: 'result', run: () => go(r.route, r.params) })),
+  ]
+  // Typing anything that isn't a command can still become a task.
+  if (q.trim().length > 1 && !commands.some((c) => c.key === 'cmd-task'))
+    rows.push({
+      key: 'add',
+      icon: Plus,
+      title: `Add task “${q.trim()}”`,
+      kind: 'add',
+      run: async () => {
+        const t = await addTaskFromText(q)
+        if (t) toast(`Task added: ${t.title}`, { undo: () => db.tasks.delete(t.id), action: { label: 'Open', run: () => go('tasks') } })
+      },
+    })
+  const active = Math.min(sel, Math.max(rows.length - 1, 0))
 
   useEffect(() => {
-    if (!open) return
-    setQ('')
-    setSel(0)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = prev
     }
-  }, [open])
+  }, [])
 
-  useEffect(() => setSel(0), [q])
-
-  if (!open) return null
-
-  const choose = async (i: number) => {
-    if (i < results.length) {
-      const r = results[i]
+  const choose = async (row: Row | undefined) => {
+    if (!row || busy) return
+    haptic()
+    setBusy(true)
+    try {
       onClose()
-      go(r.route, r.params)
-    } else if (canAdd) {
-      await addTaskFromText(q)
-      onClose()
-      go('tasks')
+      await row.run()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'That didn’t work. Try again.', { tone: 'error' })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -178,73 +217,113 @@ export function SearchOverlay({ open, onClose, go }: { open: boolean; onClose: (
     if (e.key === 'Escape') onClose()
     else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setSel((s) => Math.min(s + 1, count - 1))
+      setSel(Math.min(active + 1, rows.length - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setSel((s) => Math.max(s - 1, 0))
-    } else if (e.key === 'Enter' && count > 0) {
+      setSel(Math.max(active - 1, 0))
+    } else if (e.key === 'Enter' && rows.length > 0) {
       e.preventDefault()
-      void choose(sel)
+      void choose(rows[active])
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-center md:items-start md:pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search">
-      <div className="animate-fade absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="animate-sheet pt-safe relative flex h-full w-full flex-col bg-white shadow-2xl md:h-auto md:max-h-[70vh] md:max-w-xl md:rounded-2xl dark:bg-slate-900">
+    <div
+      className={cx('fixed inset-0 z-50 flex justify-center md:items-start md:pt-[12vh]', closing && 'pointer-events-none')}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search"
+      data-closing={closing || undefined}
+    >
+      <div className={cx('absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]', closing ? 'animate-fade-out' : 'animate-fade')} onClick={onClose} />
+      <div
+        className={cx(
+          'pt-safe relative flex h-full w-full flex-col bg-white shadow-2xl md:h-auto md:max-h-[70vh] md:max-w-xl md:rounded-2xl dark:bg-slate-900',
+          closing ? 'animate-sheet-out' : 'animate-sheet',
+        )}
+      >
         <div className="flex items-center gap-2 border-b border-slate-100 px-4 dark:border-slate-800">
           <SearchIcon size={18} className="shrink-0 text-slate-400" />
           <input
             ref={input}
             autoFocus
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setSel(0)
+            }}
             onKeyDown={onKey}
-            placeholder="Search tasks, events, people, notes…"
-            aria-label="Search"
+            placeholder="Search, or type a command…"
+            aria-label="Search or type a command"
             enterKeyHint="go"
+            autoComplete="off"
             className="min-w-0 flex-1 bg-transparent py-4 text-[17px] outline-none placeholder:text-slate-400"
           />
-          <button onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-sm font-medium text-accent-600 dark:text-accent-400">
+          <button onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-sm font-medium text-accent-600 active:scale-95 dark:text-accent-400">
             Cancel
           </button>
         </div>
-        <ul className="flex-1 overflow-y-auto p-2" role="listbox" aria-label="Results">
-          {results.map((r, i) => {
+        <ul className="flex-1 overflow-y-auto overscroll-contain p-2" role="listbox" aria-label="Results">
+          {rows.map((r, i) => {
             const Icon = r.icon
+            const prevKind = rows[i - 1]?.kind
             return (
-              <li key={r.key} role="option" aria-selected={i === sel}>
+              <li key={r.key} role="option" aria-selected={i === active}>
+                {r.kind === 'result' && prevKind === 'command' && <div className="mx-3 my-1.5 border-t border-slate-100 dark:border-slate-800" />}
                 <button
-                  onClick={() => void choose(i)}
+                  onClick={() => void choose(r)}
                   onMouseMove={() => setSel(i)}
-                  className={cx('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left', i === sel && 'bg-slate-100 dark:bg-slate-800')}
+                  className={cx(
+                    'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors',
+                    i === active && 'bg-slate-100 dark:bg-slate-800',
+                    r.kind !== 'result' && 'text-accent-700 dark:text-accent-300',
+                  )}
                 >
-                  <Icon size={18} className="shrink-0 text-slate-400" />
+                  <Icon size={18} className={cx('shrink-0', r.kind === 'result' && 'text-slate-400')} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{r.title}</span>
                     {r.sub && <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{r.sub}</span>}
                   </span>
+                  {i === active && r.kind === 'command' && (
+                    <kbd className="hidden shrink-0 rounded border border-slate-200 px-1.5 text-[11px] text-slate-400 md:inline dark:border-slate-700">↵</kbd>
+                  )}
                 </button>
               </li>
             )
           })}
-          {canAdd && (
-            <li role="option" aria-selected={sel === results.length}>
+          {q.trim() && rows.length === 0 && <li className="px-3 py-6 text-center text-sm text-slate-500">Nothing found.</li>}
+          {!q.trim() && (
+            <li className="px-3 py-5 text-sm text-slate-500 dark:text-slate-400">
+              <p>Type to search everything in Hub, or try a command:</p>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {HINTS.map((h) => (
+                  <li key={h}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQ(h)
+                        setSel(0)
+                        input.current?.focus()
+                      }}
+                      className="rounded-full bg-slate-100 px-2.5 py-1 text-[13px] text-slate-600 transition active:scale-95 dark:bg-slate-800 dark:text-slate-300"
+                    >
+                      {h}
+                    </button>
+                  </li>
+                ))}
+              </ul>
               <button
-                onClick={() => void choose(results.length)}
-                onMouseMove={() => setSel(results.length)}
-                className={cx(
-                  'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-accent-700 dark:text-accent-300',
-                  sel === results.length && 'bg-slate-100 dark:bg-slate-800',
-                )}
+                type="button"
+                onClick={() => {
+                  onClose()
+                  openSheet({ kind: 'shortcuts' })
+                }}
+                className="mt-3 hidden text-xs font-medium text-accent-600 md:inline dark:text-accent-400"
               >
-                <Plus size={18} className="shrink-0" />
-                <span className="min-w-0 flex-1 truncate">Add task “{q.trim()}”</span>
+                All shortcuts and commands (?)
               </button>
             </li>
           )}
-          {q.trim() && results.length === 0 && <li className="px-3 py-6 text-center text-sm text-slate-500">Nothing found.</li>}
-          {!q.trim() && <li className="px-3 py-6 text-center text-sm text-slate-500">Type to search everything in Hub.</li>}
         </ul>
       </div>
     </div>

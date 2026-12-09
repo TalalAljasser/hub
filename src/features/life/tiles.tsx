@@ -23,7 +23,7 @@ function note(item: ComingItem): string {
 }
 
 /** Life: the next things coming up (birthdays, renewals, exams), then today's mood. */
-export function LifeSquare({ go, now }: SquareProps) {
+export function LifeSquare({ go, now, size = 'small' }: SquareProps) {
   const today = todayKey(now)
   const items = useLiveQuery(async () => {
     const end = toKey(addDays(fromKey(today), 30))
@@ -40,13 +40,13 @@ export function LifeSquare({ go, now }: SquareProps) {
   const first = items?.[0]
 
   return (
-    <Square section="life" go={go} params={first?.kind === 'birthday' ? { tab: 'people' } : first ? { tab: 'renewals' } : undefined}>
+    <Square section="life" go={go} size={size} params={first?.kind === 'birthday' ? { tab: 'people' } : first ? { tab: 'renewals' } : undefined}>
       {!items ? null : items.length === 0 ? (
         <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Nothing coming up in the next 30 days.</p>
       ) : (
         <ul className="-mt-0.5 space-y-1.5">
-          {items.slice(0, 3).map((item, i) => (
-            <li key={`${item.kind}-${item.id}`} className={cx('min-w-0', i === 2 && 'hidden md:block')}>
+          {items.slice(0, size === 'large' ? 7 : 3).map((item, i) => (
+            <li key={`${item.kind}-${item.id}`} className={cx('min-w-0', i === 2 && size !== 'large' && 'hidden md:block')}>
               <p className="truncate text-[13px] leading-snug font-medium">{item.name}</p>
               <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
                 {note(item)} ·{' '}

@@ -112,11 +112,15 @@ export function buildTimeline(input: TimelineInput): Timeline {
     const start = hhmmToMin(t.dueTime)
     if (!Number.isFinite(start)) continue
     items.push({ id: `t-${t.id}`, kind: 'task', start, title: t.title, done: !!t.done, refId: t.id })
+    // A moment, not a block: it splits free time so a gap never runs through it.
+    busy.push([start, start])
   }
 
   for (const p of input.prayers ?? []) {
     if (Number.isNaN(p.time.getTime())) continue
-    items.push({ id: `p-${p.key}`, kind: 'prayer', start: minutesOf(p.time), title: p.name, color: 'violet' })
+    const start = minutesOf(p.time)
+    items.push({ id: `p-${p.key}`, kind: 'prayer', start, title: p.name, color: 'violet' })
+    busy.push([start, start])
   }
 
   // Free time between busy stretches (from now on, today).

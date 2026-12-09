@@ -1,54 +1,74 @@
-import { ArrowDown, ArrowUp, Eye, EyeOff } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, EyeOff, RectangleHorizontal, Square as SquareIcon, type LucideIcon } from 'lucide-react'
 import { Component, type ComponentType, type ReactNode } from 'react'
 import { Button, IconButton, Sheet, cx } from './components/ui'
 import { CalendarSquare, IdeasSquare, TasksSquare } from './features/core/tiles'
 import { FaithSquare } from './features/faith/tiles'
 import { HealthSquare } from './features/health/tiles'
+import { COUNTDOWN_LOOK, CountdownsSquare } from './features/hub/CountdownsSheet'
+import { ROUTINE_LOOK, RoutinesSquare } from './features/hub/RoutinesSheet'
 import { LifeSquare } from './features/life/tiles'
 import { MailSquare } from './features/mail/tiles'
 import { MoneySquare } from './features/money/tiles'
 import { SchoolSquare } from './features/school/tiles'
-import type { SquareProps } from './features/types'
+import type { SquareProps, SquareSize } from './features/types'
+import { haptic } from './lib/haptics'
 import { useSetting } from './lib/hooks'
+import { useProfile, type Profile } from './lib/profile'
 import { SECTION_BY_ROUTE, type Section } from './sections'
 
-/** A section's square on the hub grid. */
+/** A square on the hub grid: a section's, or one of the hub's own (Countdowns, Routines). */
 export interface HubSquare {
-  id: Section['route']
+  id: string
+  title: string
+  icon: LucideIcon
+  tone: string
   Component: ComponentType<SquareProps>
+  /** Only offered when this is true for the person (e.g. Faith when faith features are on). */
+  when?: (p: Profile) => boolean
+}
+
+function section(id: Section['route'], Component: ComponentType<SquareProps>, when?: HubSquare['when']): HubSquare {
+  const { title, icon, tone } = SECTION_BY_ROUTE[id]
+  return { id, title, icon, tone, Component, when }
 }
 
 /** Every square the hub can show, in the default order (two per row on a phone). */
 export const HUB_SQUARES: HubSquare[] = [
-  { id: 'prayer', Component: FaithSquare },
-  { id: 'calendar', Component: CalendarSquare },
-  { id: 'tasks', Component: TasksSquare },
-  { id: 'mail', Component: MailSquare },
-  { id: 'school', Component: SchoolSquare },
-  { id: 'health', Component: HealthSquare },
-  { id: 'money', Component: MoneySquare },
-  { id: 'life', Component: LifeSquare },
-  { id: 'ideas', Component: IdeasSquare },
+  section('prayer', FaithSquare, (p) => p.faith === 'islam'),
+  section('calendar', CalendarSquare),
+  section('tasks', TasksSquare),
+  section('mail', MailSquare),
+  section('school', SchoolSquare, (p) => p.student),
+  section('health', HealthSquare),
+  section('money', MoneySquare),
+  section('life', LifeSquare),
+  section('ideas', IdeasSquare),
+  { id: 'countdowns', ...COUNTDOWN_LOOK, Component: CountdownsSquare },
+  { id: 'routines', ...ROUTINE_LOOK, Component: RoutinesSquare },
 ]
 
-const BY_ID = new Map(HUB_SQUARES.map((s) => [s.id as string, s]))
+const BY_ID = new Map(HUB_SQUARES.map((s) => [s.id, s]))
 
 export interface HubLayout {
-  /** Section ids */
+  /** Square ids */
   order: string[]
-  /** Hidden section ids */
+  /** Hidden square ids */
   hidden: string[]
+  /** Square id -> size; missing means small */
+  sizes?: Record<string, SquareSize>
 }
 
-const DEFAULT_LAYOUT: HubLayout = { order: [], hidden: [] }
+const DEFAULT_LAYOUT: HubLayout = { order: [], hidden: [], sizes: {} }
 
 /** Saved order, with squares added in later versions slotted in at their default place. */
-export function arrange(layout: HubLayout): HubSquare[] {
-  const out = layout.order.filter((id) => BY_ID.has(id))
-  HUB_SQUARES.forEach((s, i) => {
+export function arrange(layout: HubLayout, squares: HubSquare[] = HUB_SQUARES): HubSquare[] {
+  const ids = new Set(squares.map((s) => s.id))
+  const out = layout.order.filter((id) => ids.has(id) && BY_ID.has(id))
+  squares.forEach((s, i) => {
     if (out.includes(s.id)) return
     // Put a new square after the one that comes before it by default.
-    const before = HUB_SQUARES.slice(0, i)
+    const before = squares
+      .slice(0, i)
       .reverse()
       .find((b) => out.includes(b.id))
     out.splice(before ? out.indexOf(before.id) + 1 : 0, 0, s.id)
@@ -56,10 +76,19 @@ export function arrange(layout: HubLayout): HubSquare[] {
   return out.map((id) => BY_ID.get(id)!)
 }
 
-/** Which squares this device shows, and in what order (each device can differ). */
+/**
+ * Which squares this device offers (those that fit the person's profile), in its
+ * order, plus the layout and a way to save it. Each device can differ.
+ */
 export function useHubLayout(): [HubSquare[], HubLayout, (l: HubLayout) => void] {
   const [layout, setLayout] = useSetting<HubLayout>('hub-grid', DEFAULT_LAYOUT)
-  return [arrange(layout), layout, (l) => void setLayout(l)]
+  const [profile] = useProfile()
+  const offered = HUB_SQUARES.filter((s) => !s.when || s.when(profile))
+  return [arrange(layout, offered), layout, (l) => void setLayout(l)]
+}
+
+export function sizeOf(layout: HubLayout, id: string): SquareSize {
+  return layout.sizes?.[id] ?? 'small'
 }
 
 /** A square that breaks shouldn't take the whole hub down with it. */
@@ -76,20 +105,33 @@ export class TileBoundary extends Component<{ children: ReactNode }, { failed: b
   }
 }
 
+/** A small square, a wide rectangle, a big square. */
+const SIZES: { value: SquareSize; label: string; icon: LucideIcon; px: number }[] = [
+  { value: 'small', label: 'Small', icon: SquareIcon, px: 11 },
+  { value: 'wide', label: 'Wide', icon: RectangleHorizontal, px: 17 },
+  { value: 'large', label: 'Large', icon: SquareIcon, px: 17 },
+]
+
 export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [squares, layout, setLayout] = useHubLayout()
-  const ids = squares.map((s) => s.id as string)
+  const ids = squares.map((s) => s.id)
   const move = (id: string, by: number) => {
     const i = ids.indexOf(id)
     const j = i + by
     if (j < 0 || j >= ids.length) return
     const next = [...ids]
     ;[next[i], next[j]] = [next[j], next[i]]
+    haptic()
     setLayout({ ...layout, order: next })
   }
   const toggle = (id: string) => {
     const hidden = layout.hidden.includes(id) ? layout.hidden.filter((h) => h !== id) : [...layout.hidden, id]
-    setLayout({ order: ids, hidden })
+    haptic()
+    setLayout({ ...layout, order: ids, hidden })
+  }
+  const resize = (id: string, size: SquareSize) => {
+    haptic()
+    setLayout({ ...layout, order: ids, sizes: { ...layout.sizes, [id]: size } })
   }
   return (
     <Sheet
@@ -108,21 +150,22 @@ export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => 
       }
     >
       <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
-        Choose the sections on your hub and their order. This device only, so your phone and laptop can differ. A hidden section still opens from search (⌘K).
+        Choose the squares on your hub, their order and size: small, wide or large (bigger ones show more). This device only, so your phone and laptop can differ. A hidden section still opens from search (⌘K).
       </p>
       <ul className="divide-y divide-slate-100 dark:divide-slate-800">
         {squares.map((s, i) => {
-          const { title, icon: Icon, tone } = SECTION_BY_ROUTE[s.id]
+          const { title, icon: Icon, tone } = s
           const hidden = layout.hidden.includes(s.id)
+          const size = sizeOf(layout, s.id)
           return (
-            <li key={s.id} className="flex items-center gap-2 py-1.5">
+            <li key={s.id} className="flex items-center gap-1.5 py-1.5">
               <button
                 type="button"
                 onClick={() => toggle(s.id)}
                 aria-pressed={!hidden}
                 aria-label={hidden ? `Show ${title}` : `Hide ${title}`}
                 className={cx(
-                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition',
+                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition active:scale-90',
                   hidden ? 'text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800' : 'text-accent-600 hover:bg-accent-50 dark:text-accent-400 dark:hover:bg-slate-800',
                 )}
               >
@@ -132,10 +175,29 @@ export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => 
                 <Icon size={16} />
               </span>
               <span className={cx('min-w-0 flex-1 truncate text-[15px]', hidden && 'text-slate-400 line-through dark:text-slate-500')}>{title}</span>
-              <IconButton label={`Move ${title} up`} onClick={() => move(s.id, -1)} disabled={i === 0} className="disabled:opacity-30">
+              <span role="group" aria-label={`${title} size`} className={cx('flex shrink-0 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800', hidden && 'opacity-40')}>
+                {SIZES.map(({ value, label, icon: SizeIcon, px }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={hidden}
+                    onClick={() => resize(s.id, value)}
+                    aria-pressed={size === value}
+                    aria-label={`${label} ${title}`}
+                    title={label}
+                    className={cx(
+                      'flex h-7 w-7 items-center justify-center rounded-md transition active:scale-90',
+                      size === value ? 'bg-white text-accent-600 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200',
+                    )}
+                  >
+                    <SizeIcon size={px} strokeWidth={size === value ? 2.5 : 2} />
+                  </button>
+                ))}
+              </span>
+              <IconButton label={`Move ${title} up`} onClick={() => move(s.id, -1)} disabled={i === 0} className="h-8 w-8 shrink-0 disabled:opacity-30">
                 <ArrowUp size={16} />
               </IconButton>
-              <IconButton label={`Move ${title} down`} onClick={() => move(s.id, 1)} disabled={i === squares.length - 1} className="disabled:opacity-30">
+              <IconButton label={`Move ${title} down`} onClick={() => move(s.id, 1)} disabled={i === squares.length - 1} className="h-8 w-8 shrink-0 disabled:opacity-30">
                 <ArrowDown size={16} />
               </IconButton>
             </li>

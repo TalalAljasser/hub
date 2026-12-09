@@ -36,10 +36,12 @@ describe('buildTimeline', () => {
       'now:Now',
       'free:Free',
       'prayer:Dhuhr',
+      'free:Free',
       'exam:Exam: Chemistry',
       'prayer:Asr',
       'free:Free',
       'task:Hand in essay',
+      'free:Free',
       'event:Gym',
       'free:Free',
     ])
@@ -47,12 +49,23 @@ describe('buildTimeline', () => {
     expect(physics.live).toBe(true)
     expect(physics.past).toBe(false)
     expect(physics.place).toBe('B12')
-    // From the end of Physics to the exam, then after the exam to the gym, then the evening.
+    // Prayers and timed tasks split free time; Asr falls inside the exam, so it doesn't.
     const free = t.items.filter((i) => i.kind === 'free').map((i) => [i.start, i.end])
     expect(free).toEqual([
-      [11 * 60, 14 * 60],
-      [16 * 60, 18 * 60],
+      [11 * 60, 12 * 60 + 5],
+      [12 * 60 + 5, 14 * 60],
+      [16 * 60, 17 * 60],
+      [17 * 60, 18 * 60],
       [19 * 60, 22 * 60],
+    ])
+  })
+
+  it('never runs a free gap through a timed task', () => {
+    const t = buildTimeline({ day: '2026-12-09', now: at('03:30'), events: [], tasks: [task('Call the dentist', '14:00')], exams: [] })
+    expect(kinds(t.items)).toEqual(['now:Now', 'free:Free', 'task:Call the dentist', 'free:Free'])
+    expect(t.items.filter((i) => i.kind === 'free').map((i) => [i.start, i.end])).toEqual([
+      [8 * 60, 14 * 60],
+      [14 * 60, 22 * 60],
     ])
   })
 

@@ -19,8 +19,11 @@ export interface StreakPrefs {
 
 export const DEFAULT_STREAK: StreakPrefs = { days: {} }
 
-/** How today stands right now. */
-export function markForToday(tasks: Task[], today: string, now: Date): DayMark | null {
+/**
+ * How today stands right now. (No clock: a tick made a moment ago must count even
+ * though the hub's clock only moves every few seconds.)
+ */
+export function markForToday(tasks: Task[], today: string): DayMark | null {
   const open = todaysTasks(
     tasks.filter((t) => !t.done),
     today,
@@ -28,7 +31,7 @@ export function markForToday(tasks: Task[], today: string, now: Date): DayMark |
   if (open.length > 0) return null
   const start = fromKey(today).getTime()
   const end = addDays(fromKey(today), 1).getTime()
-  const ticked = tasks.some((t) => !t.parentId && t.completedAt && t.completedAt >= start && t.completedAt < end && t.completedAt <= now.getTime())
+  const ticked = tasks.some((t) => !t.parentId && t.completedAt && t.completedAt >= start && t.completedAt < end)
   return ticked ? 'cleared' : 'free'
 }
 

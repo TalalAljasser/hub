@@ -17,7 +17,7 @@ import { formatCountdown, formatMinutes } from './study'
 const NO_EXAMS: Exam[] = []
 
 /** School: a running study timer, else the next exam, else today's focus time. */
-export function SchoolSquare({ go, now }: SquareProps) {
+export function SchoolSquare({ go, now, size = 'small' }: SquareProps) {
   const today = toKey(now)
   const { timer, status, remainingMs, progress } = useStudyTimer()
   const sessions = useStudySessions(startOfDay(now).getTime())
@@ -36,7 +36,7 @@ export function SchoolSquare({ go, now }: SquareProps) {
 
   if (busy) {
     return (
-      <Square section="school" go={go} params={{ tab: 'study' }} meta={meta}>
+      <Square section="school" go={go} params={{ tab: 'study' }} size={size} meta={meta}>
         <p className="text-[22px] leading-tight font-bold tabular-nums md:text-2xl">{formatCountdown(remainingMs)}</p>
         <p className="truncate text-sm text-slate-500 dark:text-slate-400">
           {status === 'paused' ? 'Paused' : 'left'}
@@ -55,13 +55,25 @@ export function SchoolSquare({ go, now }: SquareProps) {
   if (next) {
     const when = examCountdown(next, now)
     return (
-      <Square section="school" go={go} params={{ tab: 'exams' }} meta={meta}>
+      <Square section="school" go={go} params={{ tab: 'exams' }} size={size} meta={meta}>
         <p className="line-clamp-2 text-[15px] leading-snug font-semibold">{next.title}</p>
         {course && (
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', DOT[asColor(course.color)])} />
             <span className="truncate">{course.name}</span>
           </p>
+        )}
+        {size === 'large' && (
+          <ul className="mt-3 space-y-1 text-xs">
+            {splitExams(exams, today)
+              .upcoming.slice(1, 5)
+              .map((x) => (
+                <li key={x.id} className="flex justify-between gap-2 text-slate-500 dark:text-slate-400">
+                  <span className="truncate">{x.title}</span>
+                  <span className="shrink-0 tabular-nums">{format(fromKey(x.date), 'd MMM')}</span>
+                </li>
+              ))}
+          </ul>
         )}
         <p className={cx('mt-auto text-sm font-semibold', URGENCY_TEXT[when.urgency])}>{cap(when.label)}</p>
         <p className="truncate text-xs text-slate-400 dark:text-slate-500">
@@ -73,7 +85,7 @@ export function SchoolSquare({ go, now }: SquareProps) {
   }
 
   return (
-    <Square section="school" go={go} params={{ tab: 'study' }}>
+    <Square section="school" go={go} params={{ tab: 'study' }} size={size}>
       <p className="text-[22px] leading-tight font-bold tabular-nums md:text-2xl">{formatMinutes(studied)}</p>
       <p className="text-sm text-slate-500 dark:text-slate-400">focused today</p>
       <div className="mt-auto">
