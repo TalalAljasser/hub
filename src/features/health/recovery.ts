@@ -1,3 +1,5 @@
+import { formatNumber, t } from '../../i18n'
+
 /** Whoop's recovery bands: green 67–100, yellow 34–66, red 0–33. */
 export type RecoveryBand = 'green' | 'yellow' | 'red'
 
@@ -26,8 +28,8 @@ export function formatHours(hours: number): string {
   const total = Math.max(0, Math.round(hours * 60))
   const h = Math.floor(total / 60)
   const m = total % 60
-  if (h === 0) return `${m} m`
-  return m === 0 ? `${h} h` : `${h} h ${m} m`
+  if (h === 0) return t('{m} m', { m })
+  return m === 0 ? t('{h} h', { h }) : t('{h} h {m} m', { h, m })
 }
 
 /** Minutes between two ISO times (0 if either is missing or invalid). */
@@ -41,11 +43,9 @@ export function formatMinutes(min: number): string {
   return formatHours(min / 60)
 }
 
-const oneDecimal = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-
 /** Strain is shown with one decimal, like Whoop does: 11.2 */
 export function formatStrain(n: number): string {
-  return oneDecimal.format(Math.min(21, Math.max(0, n)))
+  return formatNumber(Math.min(21, Math.max(0, n)), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 }
 
 /** When the wind-down reminder goes off: `lead` minutes before bedtime, wrapping past midnight. */

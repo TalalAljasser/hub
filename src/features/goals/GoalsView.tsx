@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { QuickAddTask, TaskRow } from '../../components/tasks'
 import { toast } from '../../components/Toast'
 import { Button, Empty, cx } from '../../components/ui'
+import { formatNumber as formatIn, t, tn } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
 import { todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -64,15 +65,17 @@ export function GoalsView({
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="text-sm text-slate-500 dark:text-slate-400">{open.length ? `${open.length} goal${open.length === 1 ? '' : 's'} in progress` : 'The big things you’re working towards.'}</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">
+          {open.length ? tn(open.length, '{n} goal in progress', '{n} goals in progress') : t('The big things you’re working towards.')}
+        </p>
         <Button size="sm" variant="primary" onClick={() => setSheet('new')}>
-          <Plus size={14} /> New goal
+          <Plus size={14} /> {t('New goal')}
         </Button>
       </div>
       {open.length === 0 ? (
         <div className="card">
-          <Empty icon={<Target size={40} />} title="No goals yet">
-            Run a half marathon, save for a car, learn a language. Measure it by tasks and projects, by habits, or by a number you update.
+          <Empty icon={<Target size={40} />} title={t('No goals yet')}>
+            {t('Run a half marathon, save for a car, learn a language. Measure it by tasks and projects, by habits, or by a number you update.')}
           </Empty>
         </div>
       ) : (
@@ -99,7 +102,7 @@ export function GoalsView({
             onClick={() => setShowAchieved((s) => !s)}
             aria-expanded={showAchieved}
           >
-            <ChevronDown size={14} className={cx('transition', !showAchieved && '-rotate-90')} /> Achieved ({achieved.length})
+            <ChevronDown size={14} className={cx('transition', !showAchieved && '-rotate-90 rtl:rotate-90')} /> {t('Achieved ({count})', { count: achieved.length })}
           </button>
           {showAchieved && (
             <div className="mt-2 grid gap-3 md:grid-cols-2">
@@ -145,10 +148,10 @@ function GoalCard({
           onOpen()
         }
       }}
-      className="card flex cursor-pointer items-center gap-3 p-4 text-left transition outline-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.99] dark:hover:border-slate-700"
+      className="card flex cursor-pointer items-center gap-3 p-4 text-start transition outline-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.99] dark:hover:border-slate-700"
     >
       <GoalRing value={p.value} color={color} size={52} stroke={5}>
-        {goal.done ? <Trophy size={16} className="text-amber-500" /> : `${Math.round(p.value * 100)}%`}
+        {goal.done ? <Trophy size={16} className="text-amber-500" /> : formatIn(p.value, { style: 'percent', maximumFractionDigits: 0 })}
       </GoalRing>
       <div className="min-w-0 flex-1">
         <p className="truncate font-semibold">{goal.title}</p>
@@ -159,7 +162,7 @@ function GoalCard({
         <span className="flex shrink-0 flex-col text-slate-400">
           <button
             type="button"
-            aria-label="Move up"
+            aria-label={t('Move up')}
             disabled={first}
             className="rounded p-0.5 hover:text-slate-700 disabled:opacity-25 dark:hover:text-slate-200"
             onClick={(e) => {
@@ -171,7 +174,7 @@ function GoalCard({
           </button>
           <button
             type="button"
-            aria-label="Move down"
+            aria-label={t('Move down')}
             disabled={last}
             className="rounded p-0.5 hover:text-slate-700 disabled:opacity-25 dark:hover:text-slate-200"
             onClick={(e) => {
@@ -210,15 +213,15 @@ function GoalDetail({
   const p = goalProgress(goal, data, today)
   const color = asColor(goal.color)
   const linked = linkedLists(goal, data.lists)
-  const direct = data.tasks.filter((t) => t.goalId === goal.id && !t.parentId)
-  const openTasks = sortTasks(direct.filter((t) => !t.done))
-  const doneTasks = direct.filter((t) => t.done).length
+  const direct = data.tasks.filter((x) => x.goalId === goal.id && !x.parentId)
+  const openTasks = sortTasks(direct.filter((x) => !x.done))
+  const doneTasks = direct.filter((x) => x.done).length
 
   async function setAchieved(done: boolean) {
     await updateGoal(goal.id, { done: done ? 1 : 0 })
     if (done) {
       haptic('success')
-      toast(`Goal achieved: ${goal.title} 🎉`, { tone: 'success', undo: () => updateGoal(goal.id, { done: 0 }) })
+      toast(t('Goal achieved: {title} 🎉', { title: goal.title }), { tone: 'success', undo: () => updateGoal(goal.id, { done: 0 }) })
     }
   }
 
@@ -226,16 +229,16 @@ function GoalDetail({
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <Button size="sm" variant="ghost" onClick={onBack}>
-          <ArrowLeft size={14} /> All goals
+          <ArrowLeft size={14} className="rtl:-scale-x-100" /> {t('All goals')}
         </Button>
         <Button size="sm" variant="ghost" onClick={onEdit}>
-          <Pencil size={14} /> Edit goal
+          <Pencil size={14} /> {t('Edit goal')}
         </Button>
       </div>
 
       <section className="card flex items-center gap-4 p-4">
         <GoalRing value={p.value} color={color} size={76} stroke={7}>
-          <span className="text-base">{goal.done ? <Trophy size={22} className="text-amber-500" /> : `${Math.round(p.value * 100)}%`}</span>
+          <span className="text-base">{goal.done ? <Trophy size={22} className="text-amber-500" /> : formatIn(p.value, { style: 'percent', maximumFractionDigits: 0 })}</span>
         </GoalRing>
         <div className="min-w-0 flex-1">
           <h2 className="text-lg leading-snug font-semibold break-words">{goal.title}</h2>
@@ -246,7 +249,7 @@ function GoalDetail({
 
       {goal.why && (
         <section className="card p-4">
-          <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">Why</h3>
+          <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t('Why')}</h3>
           <p className="text-sm whitespace-pre-wrap">{goal.why}</p>
         </section>
       )}
@@ -255,9 +258,9 @@ function GoalDetail({
 
       {goal.measure === 'habit' && (
         <section className="card p-4">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">Habits</h3>
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t('Habits')}</h3>
           {data.habits.filter((h) => goal.habitIds?.includes(h.id)).length === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400">No habits linked. Tap Edit goal to pick some (add habits in Health first).</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{t('No habits linked. Tap Edit goal to pick some (add habits in Health first).')}</p>
           ) : (
             <ul className="space-y-3">
               {data.habits
@@ -273,7 +276,7 @@ function GoalDetail({
                           <span className="truncate">{h.name}</span>
                         </span>
                         <span className="shrink-0 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                          {met} of the last {days} days
+                          {tn(days, '{met} of the last {n} day', '{met} of the last {n} days', { met })}
                         </span>
                       </div>
                       <ProgressBar value={met / days} tone={DOT[asColor(h.color)]} className="mt-1" label={h.name} />
@@ -287,24 +290,24 @@ function GoalDetail({
 
       {(goal.measure === 'tasks' || linked.length > 0) && (
         <section className="card p-4">
-          <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">Projects and lists</h3>
+          <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t('Projects and lists')}</h3>
           {linked.length === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400">None linked. Pick some in Edit goal, or choose this goal in a project’s settings.</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{t('None linked. Pick some in Edit goal, or choose this goal in a project’s settings.')}</p>
           ) : (
             <ul className="space-y-2">
               {linked.map((l) => {
                 const pr = projectProgress(data.tasks, l.id)
                 return (
                   <li key={l.id}>
-                    <button type="button" className="w-full rounded-lg p-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40" onClick={() => onOpenList(l)}>
+                    <button type="button" className="w-full rounded-lg p-1.5 text-start hover:bg-slate-50 dark:hover:bg-slate-800/40" onClick={() => onOpenList(l)}>
                       <span className="flex items-center justify-between gap-2 text-sm">
                         <span className="flex min-w-0 items-center gap-2">
                           <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[asColor(l.color)])} />
                           <span className="truncate font-medium">{l.name}</span>
                         </span>
-                        <span className="shrink-0 text-xs text-slate-500 tabular-nums dark:text-slate-400">{pr.total ? `${pr.done} of ${pr.total}` : 'No tasks'}</span>
+                        <span className="shrink-0 text-xs text-slate-500 tabular-nums dark:text-slate-400">{pr.total ? t('{done} of {total}', { done: pr.done, total: pr.total }) : t('No tasks')}</span>
                       </span>
-                      <ProgressBar value={pr.value} tone={DOT[asColor(l.color)]} className="mt-1" label={`${l.name} progress`} />
+                      <ProgressBar value={pr.value} tone={DOT[asColor(l.color)]} className="mt-1" label={t('{name} progress', { name: l.name })} />
                     </button>
                   </li>
                 )
@@ -316,28 +319,28 @@ function GoalDetail({
 
       <section className="card p-3 md:p-4">
         <h3 className="mb-2 px-1 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
-          Tasks for this goal{doneTasks > 0 && ` · ${doneTasks} done`}
+          {doneTasks > 0 ? t('Tasks for this goal · {count} done', { count: doneTasks }) : t('Tasks for this goal')}
         </h3>
-        <QuickAddTask defaults={{ goalId: goal.id }} placeholder="Add a task for this goal" />
+        <QuickAddTask defaults={{ goalId: goal.id }} placeholder={t('Add a task for this goal')} />
         {openTasks.length > 0 ? (
           <ul className="mt-1">
-            {openTasks.map((t) => (
-              <TaskRow key={t.id} task={t} lists={lists} onOpen={onOpenTask} steps={counts.get(t.id)} />
+            {openTasks.map((x) => (
+              <TaskRow key={x.id} task={x} lists={lists} onOpen={onOpenTask} steps={counts.get(x.id)} />
             ))}
           </ul>
         ) : (
-          <p className="px-1 pt-1 text-sm text-slate-500 dark:text-slate-400">No open tasks. Add one above, or pick this goal in any task’s sheet.</p>
+          <p className="px-1 pt-1 text-sm text-slate-500 dark:text-slate-400">{t('No open tasks. Add one above, or pick this goal in any task’s sheet.')}</p>
         )}
       </section>
 
       <div className="flex justify-center pt-1">
         {goal.done ? (
           <Button variant="ghost" onClick={() => void setAchieved(false)}>
-            <Undo2 size={16} /> Not achieved yet
+            <Undo2 size={16} /> {t('Not achieved yet')}
           </Button>
         ) : (
           <Button onClick={() => void setAchieved(true)}>
-            <Trophy size={16} /> Mark as achieved
+            <Trophy size={16} /> {t('Mark as achieved')}
           </Button>
         )}
       </div>
@@ -360,23 +363,34 @@ function NumberCard({ goal }: { goal: Goal }) {
   }
 
   const typed = readNumber(text)
+  const nums = { target: formatNumber(goal.goal ?? 0), start: formatNumber(goal.start ?? 0), unit: goal.unit ?? '' }
+  const range =
+    goal.goal === undefined
+      ? t('Set a target in Edit goal.')
+      : goal.unit
+        ? up
+          ? t('Up to {target} {unit}, from {start}', nums)
+          : t('Down to {target} {unit}, from {start}', nums)
+        : up
+          ? t('Up to {target}, from {start}', nums)
+          : t('Down to {target}, from {start}', nums)
   return (
     <section className="card p-4">
-      <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">Where you are</h3>
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t('Where you are')}</h3>
       <div className="flex items-center gap-3">
-        <button type="button" aria-label={`Take off ${step}`} className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800" onClick={() => void set(current - step)}>
+        <button type="button" aria-label={t('Take off {step}', { step })} className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800" onClick={() => void set(current - step)}>
           <Minus size={18} />
         </button>
         <p className="min-w-0 flex-1 text-center">
           <span className="text-2xl font-bold tabular-nums">{formatNumber(current)}</span>
           <span className="text-sm text-slate-500 dark:text-slate-400">{unit}</span>
         </p>
-        <button type="button" aria-label={`Add ${step}`} className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800" onClick={() => void set(current + step)}>
+        <button type="button" aria-label={t('Add {step}', { step })} className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800" onClick={() => void set(current + step)}>
           <Plus size={18} />
         </button>
       </div>
       <p className="mt-1 text-center text-xs text-slate-500 dark:text-slate-400">
-        {goal.goal !== undefined ? `${up ? 'Up' : 'Down'} to ${formatNumber(goal.goal)}${unit}, from ${formatNumber(goal.start ?? 0)}` : 'Set a target in Edit goal.'}
+        {range}
       </p>
       <form
         className="mt-3 flex gap-2"
@@ -385,9 +399,9 @@ function NumberCard({ goal }: { goal: Goal }) {
           if (typed !== null) void set(typed)
         }}
       >
-        <input className="field" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder="New value" aria-label="New value" />
+        <input className="field" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('New value')} aria-label={t('New value')} />
         <Button type="submit" className="shrink-0" disabled={typed === null}>
-          Update
+          {t('Update')}
         </Button>
       </form>
     </section>

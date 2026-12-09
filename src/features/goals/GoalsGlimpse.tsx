@@ -1,5 +1,6 @@
 import { ChevronRight, Target } from 'lucide-react'
 import type { KeyboardEvent } from 'react'
+import { formatNumber, t } from '../../i18n'
 import { asColor } from '../../lib/colors'
 import { todayKey } from '../../lib/dates'
 import type { Go } from '../../lib/hooks'
@@ -28,7 +29,7 @@ export function GoalsGlimpse({ go }: { go: Go }) {
     <div
       role="button"
       tabIndex={0}
-      aria-label="Open goals"
+      aria-label={t('Open goals')}
       onClick={open}
       onKeyDown={onKey}
       className="card cursor-pointer p-3.5 transition outline-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.99] md:p-4 dark:hover:border-slate-700"
@@ -37,11 +38,11 @@ export function GoalsGlimpse({ go }: { go: Go }) {
         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500 text-white">
           <Target size={16} strokeWidth={2.25} />
         </span>
-        <span className="text-[15px] font-semibold tracking-tight">Goals</span>
-        <ChevronRight size={16} className="ml-auto text-slate-400" />
+        <span className="text-[15px] font-semibold tracking-tight">{t('Goals')}</span>
+        <ChevronRight size={16} className="ms-auto text-slate-400 rtl:-scale-x-100" />
       </div>
       {top.length === 0 ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400">Set a goal and see how you’re getting on.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t('Set a goal and see how you’re getting on.')}</p>
       ) : (
         <ul className="space-y-2">
           {top.map((g) => {
@@ -49,7 +50,7 @@ export function GoalsGlimpse({ go }: { go: Go }) {
             return (
               <li key={g.id} className="flex items-center gap-2.5">
                 <GoalRing value={p?.value ?? 0} color={asColor(g.color)} size={34} stroke={4}>
-                  <span className="text-[9px]">{p ? `${Math.round(p.value * 100)}` : ''}</span>
+                  <span className="text-xs">{p ? formatNumber(Math.round(p.value * 100)) : ''}</span>
                 </GoalRing>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[13px] leading-snug font-medium">{g.title}</p>

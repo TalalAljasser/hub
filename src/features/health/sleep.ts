@@ -1,4 +1,5 @@
 import { addDays, subDays } from 'date-fns'
+import { t } from '../../i18n'
 import { formatClock, fromKey, timeToMinutes, toKey } from '../../lib/dates'
 import { hasLocation, prayerTimesFor, type PrayerSettings } from '../../lib/prayer'
 import type { Reminder } from '../../lib/reminders'
@@ -123,12 +124,13 @@ export function windDownMode(fixedBedtime: string, smart: boolean): 'fixed' | 's
 export function hoursLabel(hours: number): string {
   const m = Math.round(hours * 60)
   const h = Math.floor(m / 60)
-  return m % 60 ? `${h} h ${m % 60} m` : `${h} h`
+  return m % 60 ? t('{h} h {m} m', { h, m: m % 60 }) : t('{h} h', { h })
 }
 
 /** What you're up for, in words: "Fajr (5:52)" or "your 7:00 alarm". */
 export function wakeLabel(p: Pick<BedtimePlan, 'wake' | 'wakeFor'>): string {
-  return p.wakeFor === 'fajr' ? `Fajr (${formatClock(p.wake)})` : `getting up at ${formatClock(p.wake)}`
+  const time = formatClock(p.wake)
+  return p.wakeFor === 'fajr' ? t('Fajr ({time})', { time }) : t('getting up at {time}', { time })
 }
 
 /** The smart wind-down reminders from `now` for `days` nights. */
@@ -140,10 +142,10 @@ export function windDownReminders(opts: Omit<NightOptions, 'night'>, now: Date, 
     const lead = Math.round((p.bedtime.getTime() - p.windDown.getTime()) / 60_000)
     out.push({
       at: p.windDown.getTime(),
-      title: lead ? `Wind down: bed at ${formatClock(p.bedtime)}` : 'Time for bed',
+      title: lead ? t('Wind down: bed at {time}', { time: formatClock(p.bedtime) }) : t('Time for bed'),
       body: p.shortBy
-        ? `That gives you ${hoursLabel(p.sleepHours)} before ${wakeLabel(p)}. Screens off soon.`
-        : `${hoursLabel(p.needHours)} of sleep before ${wakeLabel(p)}. Screens off soon.`,
+        ? t('That gives you {sleep} before {wake}. Screens off soon.', { sleep: hoursLabel(p.sleepHours), wake: wakeLabel(p) })
+        : t('{sleep} of sleep before {wake}. Screens off soon.', { sleep: hoursLabel(p.needHours), wake: wakeLabel(p) }),
       url: '#/health',
       tag: `wind-down-${p.night}`,
     })

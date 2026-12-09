@@ -1,3 +1,4 @@
+import { msg, t } from '../../i18n'
 import { privateId } from '../../lib/privateId'
 import type { Meal } from '../../types'
 
@@ -22,10 +23,10 @@ export const waterId = (date: string) => privateId(`w-${date}`)
 export type MealKind = NonNullable<Meal['kind']>
 
 export const MEAL_KINDS: { value: MealKind; label: string }[] = [
-  { value: 'breakfast', label: 'Breakfast' },
-  { value: 'lunch', label: 'Lunch' },
-  { value: 'dinner', label: 'Dinner' },
-  { value: 'snack', label: 'Snack' },
+  { value: 'breakfast', label: msg('Breakfast') },
+  { value: 'lunch', label: msg('Lunch') },
+  { value: 'dinner', label: msg('Dinner') },
+  { value: 'snack', label: msg('Snack') },
 ]
 
 /** A guess from the time of day: breakfast till 11, lunch till 3, dinner 5 to 10, otherwise a snack. */
@@ -48,16 +49,16 @@ export interface DayTotals {
 }
 
 export function dayTotals(meals: Pick<Meal, 'calories' | 'protein' | 'carbs' | 'fat'>[]): DayTotals {
-  const t: DayTotals = { calories: 0, protein: 0, carbs: 0, fat: 0, meals: meals.length, missing: 0 }
+  const sum: DayTotals = { calories: 0, protein: 0, carbs: 0, fat: 0, meals: meals.length, missing: 0 }
   for (const m of meals) {
-    if (typeof m.calories === 'number') t.calories += m.calories
-    else t.missing++
-    t.protein += m.protein ?? 0
-    t.carbs += m.carbs ?? 0
-    t.fat += m.fat ?? 0
+    if (typeof m.calories === 'number') sum.calories += m.calories
+    else sum.missing++
+    sum.protein += m.protein ?? 0
+    sum.carbs += m.carbs ?? 0
+    sum.fat += m.fat ?? 0
   }
-  for (const k of ['calories', 'protein', 'carbs', 'fat'] as const) t[k] = Math.round(t[k])
-  return t
+  for (const k of ['calories', 'protein', 'carbs', 'fat'] as const) sum[k] = Math.round(sum[k])
+  return sum
 }
 
 /** Meals in the order they were eaten (by time, then when added). */
@@ -88,7 +89,7 @@ export interface MealEstimate {
 export function cleanEstimate(e: MealEstimate): MealEstimate {
   const num = (n: number | null, max: number) => (typeof n === 'number' && Number.isFinite(n) && n >= 0 ? Math.min(max, Math.round(n)) : null)
   return {
-    name: (e.name ?? '').trim().slice(0, 80) || 'Meal',
+    name: (e.name ?? '').trim().slice(0, 80) || t('Meal'),
     items: (e.items ?? []).filter((i) => i?.name?.trim()).slice(0, 12).map((i) => ({ name: i.name.trim().slice(0, 60), portion: i.portion?.trim() || null })),
     calories: num(e.calories, 5000),
     protein: num(e.protein, 500),
@@ -101,5 +102,5 @@ export function cleanEstimate(e: MealEstimate): MealEstimate {
 
 /** "1.25 L", "750 ml" */
 export function formatMl(ml: number): string {
-  return ml >= 1000 ? `${(Math.round(ml / 10) / 100).toString()} L` : `${Math.round(ml)} ml`
+  return ml >= 1000 ? t('{n} L', { n: Math.round(ml / 10) / 100 }) : t('{n} ml', { n: Math.round(ml) })
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Field } from '../../components/ui'
+import { t } from '../../i18n'
 import { readAmount } from './food'
 import { useNutritionPrefs } from './foodStore'
 
@@ -8,9 +9,9 @@ export function FoodGoals() {
   const [prefs, setPrefs] = useNutritionPrefs()
   return (
     <div className="grid grid-cols-3 gap-3">
-      <GoalInput key={`w${prefs.waterGoal}`} label="Water (ml)" value={prefs.waterGoal} min={250} onSave={(n) => void setPrefs({ waterGoal: n || 2000 })} />
-      <GoalInput key={`c${prefs.calorieGoal}`} label="Calories" value={prefs.calorieGoal} placeholder="None" onSave={(n) => void setPrefs({ calorieGoal: n })} />
-      <GoalInput key={`p${prefs.proteinGoal}`} label="Protein (g)" value={prefs.proteinGoal} placeholder="None" onSave={(n) => void setPrefs({ proteinGoal: n })} />
+      <GoalInput key={`w${prefs.waterGoal}`} label={t('Water (ml)')} value={prefs.waterGoal} min={250} onSave={(n) => void setPrefs({ waterGoal: n || 2000 })} />
+      <GoalInput key={`c${prefs.calorieGoal}`} label={t('Calories')} value={prefs.calorieGoal} placeholder={t('None')} onSave={(n) => void setPrefs({ calorieGoal: n })} />
+      <GoalInput key={`p${prefs.proteinGoal}`} label={t('Protein (g)')} value={prefs.proteinGoal} placeholder={t('None')} onSave={(n) => void setPrefs({ proteinGoal: n })} />
     </div>
   )
 }

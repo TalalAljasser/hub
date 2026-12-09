@@ -1,4 +1,6 @@
+import { t, tn } from '../../i18n'
 import type { Workout, WorkoutSet } from '../../types'
+import { formatKg } from './format'
 
 /**
  * Workout progress: personal records per exercise, an estimated one-rep max, progress
@@ -93,8 +95,6 @@ export interface NewRecord {
   text: string
 }
 
-const kg = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
-
 /** Records beaten by `sets` compared with `before` (exercises done for the first time don't count). */
 export function newRecords(before: Workout[], sets: WorkoutSet[]): NewRecord[] {
   const prev = new Map(personalRecords(before).map((r) => [r.key, r]))
@@ -104,11 +104,19 @@ export function newRecords(before: Workout[], sets: WorkoutSet[]): NewRecord[] {
     const p = prev.get(r.key)
     if (!p) continue
     if (r.best && (!p.best || r.best.weight > p.best.weight)) {
-      out.push({ exercise: r.exercise, kind: 'weight', text: `${r.exercise}: ${kg.format(r.best.weight)} kg × ${r.best.reps}, your heaviest yet` })
+      out.push({
+        exercise: r.exercise,
+        kind: 'weight',
+        text: t('{exercise}: {weight} × {reps}, your heaviest yet', { exercise: r.exercise, weight: formatKg(r.best.weight), reps: r.best.reps }),
+      })
     } else if (r.bestE1rm && p.bestE1rm && r.bestE1rm.value > p.bestE1rm.value) {
-      out.push({ exercise: r.exercise, kind: 'e1rm', text: `${r.exercise}: ${kg.format(r.bestE1rm.weight)} kg × ${r.bestE1rm.reps}, best estimated max yet` })
+      out.push({
+        exercise: r.exercise,
+        kind: 'e1rm',
+        text: t('{exercise}: {weight} × {reps}, best estimated max yet', { exercise: r.exercise, weight: formatKg(r.bestE1rm.weight), reps: r.bestE1rm.reps }),
+      })
     } else if (r.mostReps && (!p.mostReps || r.mostReps.reps > p.mostReps.reps) && !r.best) {
-      out.push({ exercise: r.exercise, kind: 'reps', text: `${r.exercise}: ${r.mostReps.reps} reps, your most yet` })
+      out.push({ exercise: r.exercise, kind: 'reps', text: tn(r.mostReps.reps, '{exercise}: {n} reps, your most yet', '{exercise}: {n} reps, your most yet', { exercise: r.exercise }) })
     }
   }
   return out

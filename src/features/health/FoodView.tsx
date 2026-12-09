@@ -3,6 +3,7 @@ import { Camera, ChevronLeft, ChevronRight, Plus, Settings2, Trash2, Utensils } 
 import { useState, type ReactNode } from 'react'
 import { SwipeRow } from '../../components/SwipeRow'
 import { Button, Card, Empty, IconButton, Sheet, cx } from '../../components/ui'
+import { formatNumber, t, tn } from '../../i18n'
 import { AI_CONFIGURED } from '../../lib/ai'
 import { formatTime, fromKey, relativeDay, toKey, todayKey } from '../../lib/dates'
 import { useNow, useOnline } from '../../lib/hooks'
@@ -15,7 +16,7 @@ import { MealSheet } from './MealSheet'
 import { WaterCard } from './WaterCard'
 
 const KIND_LABEL = Object.fromEntries(MEAL_KINDS.map((k) => [k.value, k.label])) as Record<string, string>
-const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
+const int = (n: number) => formatNumber(n, { maximumFractionDigits: 0 })
 
 type Editing = { meal: Meal | null; photo?: File }
 
@@ -34,14 +35,14 @@ export function FoodView() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <IconButton label="Day before" onClick={() => shift(-1)}>
-          <ChevronLeft size={18} />
+        <IconButton label={t('Day before')} onClick={() => shift(-1)}>
+          <ChevronLeft size={18} className="rtl:-scale-x-100" />
         </IconButton>
         <button type="button" className="font-semibold" onClick={() => setDate(today)} disabled={date === today}>
           {relativeDay(date, now)}
         </button>
-        <IconButton label="Day after" onClick={() => shift(1)} disabled={date >= today}>
-          <ChevronRight size={18} />
+        <IconButton label={t('Day after')} onClick={() => shift(1)} disabled={date >= today}>
+          <ChevronRight size={18} className="rtl:-scale-x-100" />
         </IconButton>
       </div>
 
@@ -51,7 +52,7 @@ export function FoodView() {
       </div>
 
       <Card
-        title="Meals"
+        title={t('Meals')}
         icon={<Utensils size={16} className="text-orange-500" />}
         action={
           <div className="flex gap-1.5">
@@ -62,7 +63,7 @@ export function FoodView() {
                   !online && 'pointer-events-none opacity-50',
                 )}
               >
-                <Camera size={14} /> Photo
+                <Camera size={14} /> {t('Photo')}
                 <input
                   type="file"
                   accept="image/*"
@@ -77,31 +78,33 @@ export function FoodView() {
               </label>
             )}
             <Button size="sm" variant="ghost" onClick={() => setEditing({ meal: null })}>
-              <Plus size={14} /> Add
+              <Plus size={14} /> {t('Add')}
             </Button>
           </div>
         }
       >
         {meals.length === 0 ? (
-          <Empty icon={<Utensils size={32} />} title="Nothing logged yet">
-            Tap Add to log a meal{AI_CONFIGURED ? ', or Photo and Claude will estimate the calories for you to check' : ''}. Calories and protein are optional.
+          <Empty icon={<Utensils size={32} />} title={t('Nothing logged yet')}>
+            {AI_CONFIGURED
+              ? t('Tap Add to log a meal, or Photo and Claude will estimate the calories for you to check. Calories and protein are optional.')
+              : t('Tap Add to log a meal. Calories and protein are optional.')}
           </Empty>
         ) : (
           <ul className="-mx-4 -my-1 divide-y divide-slate-100 dark:divide-slate-800">
             {meals.map((m) => (
               <li key={m.id}>
-                <SwipeRow left={{ label: 'Delete', icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: () => void deleteMeal(m) }} className="bg-white dark:bg-slate-900">
-                  <button type="button" onClick={() => setEditing({ meal: m })} className="flex w-full items-center gap-3 px-4 py-2.5 text-left">
+                <SwipeRow left={{ label: t('Delete'), icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: () => void deleteMeal(m) }} className="bg-white dark:bg-slate-900">
+                  <button type="button" onClick={() => setEditing({ meal: m })} className="flex w-full items-center gap-3 px-4 py-2.5 text-start">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{m.name}</span>
                       <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                        {[m.kind && KIND_LABEL[m.kind], m.time && formatTime(m.time), m.protein !== undefined && `${m.protein} g protein`].filter(Boolean).join(' · ')}
+                        {[m.kind && t(KIND_LABEL[m.kind]), m.time && formatTime(m.time), m.protein !== undefined && t('{n} g protein', { n: m.protein })].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                     {m.calories !== undefined && (
-                      <span className="shrink-0 text-right">
-                        <span className="block font-semibold tabular-nums">{intFmt.format(m.calories)}</span>
-                        <span className="block text-[11px] text-slate-400 dark:text-slate-500">{m.estimated ? 'kcal est.' : 'kcal'}</span>
+                      <span className="shrink-0 text-end">
+                        <span className="block font-semibold tabular-nums">{int(m.calories)}</span>
+                        <span className="block text-xs text-slate-400 dark:text-slate-500">{m.estimated ? t('kcal est.') : t('kcal')}</span>
                       </span>
                     )}
                   </button>
@@ -121,9 +124,9 @@ export function FoodView() {
           onClose={() => setEditing(null)}
         />
       )}
-      <Sheet open={goals} onClose={() => setGoals(false)} title="Daily goals">
+      <Sheet open={goals} onClose={() => setGoals(false)} title={t('Daily goals')}>
         <FoodGoals />
-        <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">Leave calories or protein empty for no goal.</p>
+        <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">{t('Leave calories or protein empty for no goal.')}</p>
       </Sheet>
     </div>
   )
@@ -131,27 +134,25 @@ export function FoodView() {
 
 function TotalsCard({ meals, onGoals }: { meals: Meal[]; onGoals: () => void }) {
   const [prefs] = useNutritionPrefs()
-  const t = dayTotals(meals)
+  const sum = dayTotals(meals)
   const anyEstimated = meals.some((m) => m.estimated)
   return (
     <Card
-      title="Totals"
+      title={t('Totals')}
       action={
-        <IconButton label="Daily goals" className="h-8 w-8" onClick={onGoals}>
+        <IconButton label={t('Daily goals')} className="h-8 w-8" onClick={onGoals}>
           <Settings2 size={15} />
         </IconButton>
       }
     >
       <div className="space-y-3">
-        <Total label="Calories" value={t.calories} unit="kcal" goal={prefs.calorieGoal} color="bg-orange-500" />
-        <Total label="Protein" value={t.protein} unit="g" goal={prefs.proteinGoal} color="bg-rose-500" />
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Carbs {intFmt.format(t.carbs)} g · Fat {intFmt.format(t.fat)} g
-        </p>
-        {(t.missing > 0 || anyEstimated) && (
+        <Total label={t('Calories')} value={sum.calories} unit={t('kcal')} goal={prefs.calorieGoal} color="bg-orange-500" />
+        <Total label={t('Protein')} value={sum.protein} unit={t('g')} goal={prefs.proteinGoal} color="bg-rose-500" />
+        <p className="text-xs text-slate-500 dark:text-slate-400">{t('Carbs {carbs} g · Fat {fat} g', { carbs: int(sum.carbs), fat: int(sum.fat) })}</p>
+        {(sum.missing > 0 || anyEstimated) && (
           <p className="text-xs text-slate-400 dark:text-slate-500">
-            {t.missing > 0 && `${t.missing} meal${t.missing === 1 ? ' has' : 's have'} no calories. `}
-            {anyEstimated && 'Includes estimates from photos.'}
+            {sum.missing > 0 && `${tn(sum.missing, '{n} meal has no calories.', '{n} meals have no calories.')} `}
+            {anyEstimated && t('Includes estimates from photos.')}
           </p>
         )}
       </div>
@@ -165,8 +166,8 @@ function Total({ label, value, unit, goal, color }: { label: string; value: numb
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="text-slate-500 dark:text-slate-400">{label}</span>
         <span className="font-semibold tabular-nums">
-          {intFmt.format(value)}
-          {goal > 0 && <span className="font-normal text-slate-400 dark:text-slate-500"> / {intFmt.format(goal)}</span>} {unit}
+          {int(value)}
+          {goal > 0 && <span className="font-normal text-slate-400 dark:text-slate-500"> / {int(goal)}</span>} {unit}
         </span>
       </div>
       {goal > 0 && (

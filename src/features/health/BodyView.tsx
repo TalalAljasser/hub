@@ -1,7 +1,8 @@
-import { format, subDays } from 'date-fns'
+import { subDays } from 'date-fns'
 import { Footprints, HeartPulse, Moon, Scale } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Card } from '../../components/ui'
+import { formatDateFns, formatNumber, t, tn } from '../../i18n'
 import { fromKey, toKey, todayKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
 import type { HealthDay } from '../../types'
@@ -9,12 +10,13 @@ import { average, series, weightChange, type HealthField } from './appleHealth'
 import { pullHealthIfDue, useAppleHealthPrefs } from './appleHealthApi'
 import { AppleHealthCard } from './AppleHealthCard'
 import { useHealthDays } from './data'
+import { formatKcal, formatKg } from './format'
 import { BarChart, LineChart } from './MiniCharts'
 import { formatHours } from './recovery'
 
-const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
-const kgFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
-const short = (key: string) => format(fromKey(key), 'd MMM')
+const int = (n: number) => formatNumber(n, { maximumFractionDigits: 0 })
+const oneDecimal = (n: number) => formatNumber(n, { maximumFractionDigits: 1 })
+const short = (key: string) => formatDateFns(fromKey(key), 'd MMM')
 
 /** Apple Health: steps and weight over time, and the latest of the rest. */
 export function BodyView() {
@@ -48,15 +50,15 @@ function StepsCard({ days, today }: { days: HealthDay[]; today: string }) {
   const sel = data.find((d) => d.date === selected)
   const todays = data[data.length - 1].value
   return (
-    <Card title="Steps" icon={<Footprints size={16} className="text-emerald-500" />}>
+    <Card title={t('Steps')} icon={<Footprints size={16} className="text-emerald-500" />}>
       <Headline
-        value={sel ? intFmt.format(sel.value ?? 0) : todays !== null ? intFmt.format(todays) : '–'}
-        sub={sel ? short(sel.date) : todays !== null ? 'today' : 'nothing today yet'}
-        extra={avg !== null ? `${intFmt.format(avg)} a day this week` : undefined}
+        value={sel ? int(sel.value ?? 0) : todays !== null ? int(todays) : '–'}
+        sub={sel ? short(sel.date) : todays !== null ? t('today') : t('nothing today yet')}
+        extra={avg !== null ? t('{n} a day this week', { n: int(avg) }) : undefined}
       />
       <BarChart
         data={data.map((d) => ({ key: d.date, value: d.value }))}
-        format={(n) => (n >= 1000 ? `${kgFmt.format(n / 1000)}k` : intFmt.format(n))}
+        format={(n) => (n >= 1000 ? t('{n}k', { n: oneDecimal(n / 1000) }) : int(n))}
         label={short}
         color="text-emerald-500"
         selected={selected}
@@ -75,16 +77,16 @@ function WeightCard({ days, today }: { days: HealthDay[]; today: string }) {
   const sel = data.find((d) => d.date === selected)
   const change = weightChange(data)
   return (
-    <Card title="Weight" icon={<Scale size={16} className="text-sky-500" />}>
+    <Card title={t('Weight')} icon={<Scale size={16} className="text-sky-500" />}>
       <Headline
-        value={`${kgFmt.format((sel ?? last).value ?? 0)} kg`}
+        value={formatKg((sel ?? last).value ?? 0, 1)}
         sub={short((sel ?? last).date)}
-        extra={change !== null ? `${change > 0 ? '+' : ''}${kgFmt.format(change)} kg in 30 days` : undefined}
+        extra={change !== null ? t('{change} in {days} days', { change: `${change > 0 ? '+' : ''}${formatKg(change, 1)}`, days: 30 }) : undefined}
       />
       {points.length >= 2 ? (
-        <LineChart data={data.map((d) => ({ key: d.date, value: d.value }))} format={kgFmt.format} label={short} color="text-sky-500" selected={selected} onSelect={setSelected} />
+        <LineChart data={data.map((d) => ({ key: d.date, value: d.value }))} format={oneDecimal} label={short} color="text-sky-500" selected={selected} onSelect={setSelected} />
       ) : (
-        <p className="text-sm text-slate-500 dark:text-slate-400">A chart appears after a second weigh-in.</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t('A chart appears after a second weigh-in.')}</p>
       )}
     </Card>
   )
@@ -101,11 +103,11 @@ function LatestCard({ days }: { days: HealthDay[] }) {
   const active = latest(days, 'activeKcal')
   if (!rhr && !sleep && !active) return null
   return (
-    <Card title="Latest">
+    <Card title={t('Latest')}>
       <dl className="space-y-2 text-sm">
-        {active && <Row icon={<Footprints size={14} className="text-orange-500" />} label="Active energy" value={`${intFmt.format(active.value)} kcal`} date={active.date} />}
-        {rhr && <Row icon={<HeartPulse size={14} className="text-rose-500" />} label="Resting heart rate" value={`${intFmt.format(rhr.value)} bpm`} date={rhr.date} />}
-        {sleep && <Row icon={<Moon size={14} className="text-violet-500" />} label="Sleep" value={formatHours(sleep.value)} date={sleep.date} />}
+        {active && <Row icon={<Footprints size={14} className="text-orange-500" />} label={t('Active energy')} value={formatKcal(active.value)} date={active.date} />}
+        {rhr && <Row icon={<HeartPulse size={14} className="text-rose-500" />} label={t('Resting heart rate')} value={tn(Math.round(rhr.value), '{n} bpm', '{n} bpm')} date={rhr.date} />}
+        {sleep && <Row icon={<Moon size={14} className="text-violet-500" />} label={t('Sleep')} value={formatHours(sleep.value)} date={sleep.date} />}
       </dl>
     </Card>
   )
@@ -117,7 +119,7 @@ function Row({ icon, label, value, date }: { icon: ReactNode; label: string; val
       {icon}
       <dt className="flex-1 text-slate-500 dark:text-slate-400">{label}</dt>
       <dd className="font-semibold tabular-nums">{value}</dd>
-      <dd className="w-14 text-right text-xs text-slate-400 dark:text-slate-500">{short(date)}</dd>
+      <dd className="w-14 text-end text-xs text-slate-400 dark:text-slate-500">{short(date)}</dd>
     </div>
   )
 }

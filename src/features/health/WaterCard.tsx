@@ -1,6 +1,7 @@
 import { Droplet, Minus } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Card, IconButton } from '../../components/ui'
+import { t } from '../../i18n'
 import { useWaterOn } from './data'
 import { WATER_STEPS, formatMl, readAmount } from './food'
 import { addWater, addWaterWithUndo, useNutritionPrefs } from './foodStore'
@@ -22,16 +23,16 @@ export function WaterCard({ date, compact = false }: { date: string; compact?: b
   }
 
   return (
-    <Card title="Water" icon={<Droplet size={16} className="text-sky-500" />}>
+    <Card title={t('Water')} icon={<Droplet size={16} className="text-sky-500" />}>
       <div className="flex items-center gap-4">
         <Ring value={ml / goal} size={compact ? 76 : 92} stroke={compact ? 8 : 9} color="text-sky-500">
           <span className="text-center leading-tight">
             <span className="block text-lg font-bold tabular-nums">{formatMl(ml)}</span>
-            <span className="block text-[10px] text-slate-400 dark:text-slate-500">of {formatMl(goal)}</span>
+            <span className="block text-xs text-slate-400 dark:text-slate-500">{t('of {goal}', { goal: formatMl(goal) })}</span>
           </span>
         </Ring>
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-slate-600 dark:text-slate-300">{left > 0 ? `${formatMl(left)} to go` : 'Goal reached. Nice one.'}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-300">{left > 0 ? t('{amount} to go', { amount: formatMl(left) }) : t('Goal reached. Nice one.')}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {WATER_STEPS.map((n) => (
               <Button key={n} size="sm" onClick={() => void addWaterWithUndo(date, n)}>
@@ -39,7 +40,7 @@ export function WaterCard({ date, compact = false }: { date: string; compact?: b
               </Button>
             ))}
             {ml > 0 && (
-              <IconButton label={`Take away ${formatMl(WATER_STEPS[0])}`} className="h-8 w-8" onClick={() => void addWater(date, -WATER_STEPS[0])}>
+              <IconButton label={t('Take away {amount}', { amount: formatMl(WATER_STEPS[0]) })} className="h-8 w-8" onClick={() => void addWater(date, -WATER_STEPS[0])}>
                 <Minus size={15} />
               </IconButton>
             )}
@@ -57,12 +58,12 @@ export function WaterCard({ date, compact = false }: { date: string; compact?: b
                 inputMode="numeric"
                 value={custom}
                 onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, ''))}
-                placeholder="ml"
-                aria-label="Other amount in ml"
+                placeholder={t('ml')}
+                aria-label={t('Other amount in ml')}
                 enterKeyHint="done"
               />
               <Button type="submit" size="sm" disabled={!readAmount(custom)}>
-                Add
+                {t('Add')}
               </Button>
             </form>
           )}

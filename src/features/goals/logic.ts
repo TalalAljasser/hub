@@ -1,4 +1,5 @@
-import { addDays, differenceInCalendarDays, format } from 'date-fns'
+import { addDays, differenceInCalendarDays } from 'date-fns'
+import { formatDateFns, formatNumber as formatIn, t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Goal, Habit, HabitLog, Task, TaskList } from '../../types'
 
@@ -30,7 +31,7 @@ export function linkedLists(goal: Pick<Goal, 'id' | 'listIds'>, lists: TaskList[
 /** Tasks that count towards a goal: linked directly or in a linked project; not steps or repeating ones. */
 export function linkedTasks(goal: Pick<Goal, 'id' | 'listIds'>, tasks: Task[], lists: TaskList[]): Task[] {
   const listIds = new Set(linkedLists(goal, lists).map((l) => l.id))
-  return tasks.filter((t) => !t.parentId && !t.repeat && (t.goalId === goal.id || (!!t.listId && listIds.has(t.listId))))
+  return tasks.filter((x) => !x.parentId && !x.repeat && (x.goalId === goal.id || (!!x.listId && listIds.has(x.listId))))
 }
 
 /** How many days a habit goal looks back over today. */
@@ -46,37 +47,36 @@ export function habitMetDays(habit: Pick<Habit, 'id' | 'target'>, logs: HabitLog
   return logs.filter((l) => l.habitId === habit.id && l.date >= from && l.date <= today && l.count >= target).length
 }
 
-const num = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
-
 /** 1234.5 -> "1,234.5" */
 export function formatNumber(n: number): string {
-  return num.format(n)
+  return formatIn(n, { maximumFractionDigits: 2 })
 }
 
 /** How far along a goal is. */
 export function goalProgress(goal: Goal, data: GoalData, today: string): GoalProgress {
-  if (goal.done) return { value: 1, label: 'Achieved', empty: false }
+  if (goal.done) return { value: 1, label: t('Achieved'), empty: false }
   if (goal.measure === 'number') {
     const start = goal.start ?? 0
     const target = goal.goal
     const current = goal.current ?? start
-    const unit = goal.unit ? ` ${goal.unit}` : ''
-    if (target === undefined || !Number.isFinite(target)) return { value: 0, label: 'Set a target number', empty: true }
+    if (target === undefined || !Number.isFinite(target)) return { value: 0, label: t('Set a target number'), empty: true }
     const span = target - start
     const value = span === 0 ? (current === target ? 1 : 0) : (current - start) / span
-    return { value: clamp(value), label: `${formatNumber(current)} of ${formatNumber(target)}${unit}`, empty: false }
+    const nums = { current: formatNumber(current), target: formatNumber(target) }
+    return { value: clamp(value), label: goal.unit ? t('{current} of {target} {unit}', { ...nums, unit: goal.unit }) : t('{current} of {target}', nums), empty: false }
   }
   if (goal.measure === 'habit') {
     const habits = data.habits.filter((h) => goal.habitIds?.includes(h.id))
-    if (!habits.length) return { value: 0, label: 'Link a habit to track this', empty: true }
+    if (!habits.length) return { value: 0, label: t('Link a habit to track this'), empty: true }
     const days = habitWindow(goal.createdAt, today)
     const rate = habits.reduce((sum, h) => sum + habitMetDays(h, data.habitLogs, today, days) / days, 0) / habits.length
-    return { value: clamp(rate), label: `${Math.round(rate * 100)}% of days · last ${days} days`, empty: false }
+    const percent = formatIn(rate, { style: 'percent', maximumFractionDigits: 0 })
+    return { value: clamp(rate), label: tn(days, '{percent} of days · last {n} day', '{percent} of days · last {n} days', { percent }), empty: false }
   }
   const tasks = linkedTasks(goal, data.tasks, data.lists)
-  if (!tasks.length) return { value: 0, label: 'Link tasks or projects to track this', empty: true }
-  const done = tasks.filter((t) => t.done).length
-  return { value: done / tasks.length, label: `${done} of ${tasks.length} task${tasks.length === 1 ? '' : 's'} done`, empty: false }
+  if (!tasks.length) return { value: 0, label: t('Link tasks or projects to track this'), empty: true }
+  const done = tasks.filter((x) => x.done).length
+  return { value: done / tasks.length, label: tn(tasks.length, '{done} of {n} task done', '{done} of {n} tasks done', { done }), empty: false }
 }
 
 function clamp(v: number): number {
@@ -89,13 +89,13 @@ export function targetLabel(target: string, today: string): string {
   const n = differenceInCalendarDays(d, fromKey(today))
   if (Number.isNaN(n)) return ''
   const sameYear = target.slice(0, 4) === today.slice(0, 4)
-  const date = format(d, sameYear ? 'EEE d MMM' : 'd MMM yyyy')
-  if (n < 0) return `Target was ${date}`
-  if (n === 0) return `By today`
-  if (n === 1) return `By tomorrow`
-  if (n < 60) return `By ${date} · ${n} days left`
-  if (n < 730) return `By ${date} · ${Math.round(n / 30.44)} months left`
-  return `By ${date} · ${Math.round(n / 365.25)} years left`
+  const date = formatDateFns(d, sameYear ? 'EEE d MMM' : 'd MMM yyyy')
+  if (n < 0) return t('Target was {date}', { date })
+  if (n === 0) return t('By today')
+  if (n === 1) return t('By tomorrow')
+  if (n < 60) return tn(n, 'By {date} · {n} day left', 'By {date} · {n} days left', { date })
+  if (n < 730) return tn(Math.round(n / 30.44), 'By {date} · {n} month left', 'By {date} · {n} months left', { date })
+  return tn(Math.round(n / 365.25), 'By {date} · {n} year left', 'By {date} · {n} years left', { date })
 }
 
 /** Goals in order: open ones by their order, then achieved ones (newest first). */

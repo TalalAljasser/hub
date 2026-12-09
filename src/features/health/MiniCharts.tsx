@@ -1,10 +1,13 @@
 import type { ReactNode } from 'react'
 import { cx } from '../../components/ui'
+import { isRtl, t, tn } from '../../i18n'
 
 /**
  * Small single-series charts (no chart library): a line for things like weight or an
  * estimated max, bars for things like steps. One series, so no legend: the card title
  * names it. Thin marks, a recessive grid, a tooltip per point and tap to select.
+ * Time runs from the start side: left to right in English, right to left in Arabic
+ * (the value labels move to the right; text anchors follow the text direction).
  */
 
 export interface Point {
@@ -28,10 +31,14 @@ interface ChartProps {
 
 const W = 320
 const H = 140
-const LEFT = 36
+/** Room for the value labels (wider for Arabic's "ألف"). */
+const LEFT = isRtl ? 52 : 40
 const RIGHT = 8
 const TOP = 10
 const BOTTOM = 20
+
+/** An x position, mirrored for right to left. */
+const sx = (x: number) => (isRtl ? W - x : x)
 
 function nice(step: number): number {
   const p = 10 ** Math.floor(Math.log10(step))
@@ -71,11 +78,11 @@ function useScale(data: Point[], zero: boolean) {
 function Frame({ ticks, y, format, children }: { ticks: number[]; y: (v: number) => number; format: (n: number) => string; children: ReactNode }) {
   return (
     <>
-      {ticks.map((t) => (
-        <g key={t}>
-          <line x1={LEFT} x2={W - RIGHT} y1={y(t)} y2={y(t)} className="stroke-slate-200 dark:stroke-slate-700/70" strokeWidth={1} />
-          <text x={LEFT - 6} y={y(t) + 3} textAnchor="end" className="fill-slate-400 text-[9px] dark:fill-slate-500">
-            {format(t)}
+      {ticks.map((v) => (
+        <g key={v}>
+          <line x1={sx(LEFT)} x2={sx(W - RIGHT)} y1={y(v)} y2={y(v)} className="stroke-slate-200 dark:stroke-slate-700/70" strokeWidth={1} />
+          <text x={sx(LEFT - 6)} y={y(v) + 4} textAnchor="end" className="fill-slate-400 text-xs dark:fill-slate-500">
+            {format(v)}
           </text>
         </g>
       ))}
@@ -91,7 +98,7 @@ function XLabels({ data, x, label }: { data: Point[]; x: (i: number) => number; 
   return (
     <>
       {[...new Set(idx)].map((i) => (
-        <text key={i} x={x(i)} y={H - 5} textAnchor={i === 0 && last > 0 ? 'start' : i === last && last > 0 ? 'end' : 'middle'} className="fill-slate-400 text-[9px] dark:fill-slate-500">
+        <text key={i} x={sx(x(i))} y={H - 5} textAnchor={i === 0 && last > 0 ? 'start' : i === last && last > 0 ? 'end' : 'middle'} className="fill-slate-400 text-xs dark:fill-slate-500">
           {label(data[i].key)}
         </text>
       ))}
@@ -102,24 +109,24 @@ function XLabels({ data, x, label }: { data: Point[]; x: (i: number) => number; 
 export function LineChart({ data, format, label, color, selected, onSelect, zero = false }: ChartProps) {
   const { ticks, y, x, band } = useScale(data, zero)
   const pts = data.map((d, i) => ({ ...d, i })).filter((d): d is Point & { i: number; value: number } => d.value !== null)
-  const path = pts.map((p, k) => `${k ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')
+  const path = pts.map((p, k) => `${k ? 'L' : 'M'}${sx(x(p.i)).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ')
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Chart of ${pts.length} values`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={tn(pts.length, 'Chart of {n} values', 'Chart of {n} values')}>
       <Frame ticks={ticks} y={y} format={format}>
         {pts.length > 1 && <path d={path} fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className={color} />}
         {pts.map((p) => {
           const on = selected === p.key
           return (
             <g key={p.key}>
-              {on && <line x1={x(p.i)} x2={x(p.i)} y1={TOP} y2={H - BOTTOM} className="stroke-slate-300 dark:stroke-slate-600" strokeWidth={1} />}
-              <circle cx={x(p.i)} cy={y(p.value)} r={on ? 5 : 4} fill="currentColor" strokeWidth={2} className={cx(color, 'stroke-white dark:stroke-slate-900')} />
+              {on && <line x1={sx(x(p.i))} x2={sx(x(p.i))} y1={TOP} y2={H - BOTTOM} className="stroke-slate-300 dark:stroke-slate-600" strokeWidth={1} />}
+              <circle cx={sx(x(p.i))} cy={y(p.value)} r={on ? 5 : 4} fill="currentColor" strokeWidth={2} className={cx(color, 'stroke-white dark:stroke-slate-900')} />
             </g>
           )
         })}
         {data.map((d, i) => (
           <rect
             key={d.key}
-            x={x(i) - band / 2}
+            x={sx(x(i)) - band / 2}
             y={0}
             width={band}
             height={H}
@@ -127,7 +134,7 @@ export function LineChart({ data, format, label, color, selected, onSelect, zero
             className="cursor-pointer"
             onClick={() => onSelect(selected === d.key || d.value === null ? null : d.key)}
           >
-            <title>{`${label(d.key)}: ${d.value === null ? 'nothing logged' : format(d.value)}`}</title>
+            <title>{`${label(d.key)}: ${d.value === null ? t('nothing logged') : format(d.value)}`}</title>
           </rect>
         ))}
       </Frame>
@@ -141,14 +148,14 @@ export function BarChart({ data, format, label, color, selected, onSelect }: Cha
   const w = Math.max(2, Math.min(18, band - 2))
   const base = y(ticks[0])
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Chart of ${data.length} days`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={tn(data.length, 'Chart of {n} days', 'Chart of {n} days')}>
       <Frame ticks={ticks} y={y} format={format}>
         {data.map((d, i) => {
           if (d.value === null || d.value <= 0) return null
           const top = y(d.value)
           const h = base - top
           const r = Math.min(4, w / 2, h)
-          const left = x(i) - w / 2
+          const left = sx(x(i)) - w / 2
           const on = selected === d.key
           return (
             <path
@@ -162,7 +169,7 @@ export function BarChart({ data, format, label, color, selected, onSelect }: Cha
         {data.map((d, i) => (
           <rect
             key={`hit-${d.key}`}
-            x={x(i) - band / 2}
+            x={sx(x(i)) - band / 2}
             y={0}
             width={band}
             height={H}
@@ -170,7 +177,7 @@ export function BarChart({ data, format, label, color, selected, onSelect }: Cha
             className="cursor-pointer"
             onClick={() => onSelect(selected === d.key || d.value === null ? null : d.key)}
           >
-            <title>{`${label(d.key)}: ${d.value === null ? 'nothing logged' : format(d.value)}`}</title>
+            <title>{`${label(d.key)}: ${d.value === null ? t('nothing logged') : format(d.value)}`}</title>
           </rect>
         ))}
       </Frame>

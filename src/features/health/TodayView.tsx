@@ -1,6 +1,7 @@
 import { ChevronRight, Footprints, Smartphone, Utensils, X } from 'lucide-react'
 import { useEffect } from 'react'
 import { Button, IconButton } from '../../components/ui'
+import { t, tn } from '../../i18n'
 import { todayKey } from '../../lib/dates'
 import { useNow, useSetting, type Go } from '../../lib/hooks'
 import { useProfile } from '../../lib/profile'
@@ -13,8 +14,6 @@ import { useNutritionPrefs } from './foodStore'
 import { SleepCard } from './SleepCard'
 import { useCoach } from './useCoach'
 import { WaterCard } from './WaterCard'
-
-const intFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })
 
 /** Health at a glance: Whoop coach, bedtime, water, food and steps. */
 export function TodayView({ go }: { go: Go }) {
@@ -44,21 +43,21 @@ export function TodayView({ go }: { go: Go }) {
 function FoodSummary({ date, go }: { date: string; go: Go }) {
   const meals = useMealsOn(date)
   const [prefs] = useNutritionPrefs()
-  const t = dayTotals(meals)
+  const sum = dayTotals(meals)
+  const calories = prefs.calorieGoal ? tn(prefs.calorieGoal, '{value} of {n} kcal', '{value} of {n} kcal', { value: sum.calories }) : tn(sum.calories, '{n} kcal', '{n} kcal')
+  const protein = prefs.proteinGoal ? t('{n} of {goal} g protein', { n: sum.protein, goal: prefs.proteinGoal }) : t('{n} g protein', { n: sum.protein })
   return (
-    <button type="button" onClick={() => go('health', { tab: 'food' })} className="card flex w-full items-center gap-3 p-4 text-left">
+    <button type="button" onClick={() => go('health', { tab: 'food' })} className="card flex w-full items-center gap-3 p-4 text-start">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300">
         <Utensils size={18} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">Food</span>
+        <span className="block font-semibold">{t('Food')}</span>
         <span className="block text-sm text-slate-500 dark:text-slate-400">
-          {meals.length === 0
-            ? 'Nothing logged today. Tap to add a meal.'
-            : `${intFmt.format(t.calories)}${prefs.calorieGoal ? ` of ${intFmt.format(prefs.calorieGoal)}` : ''} kcal · ${intFmt.format(t.protein)}${prefs.proteinGoal ? ` of ${intFmt.format(prefs.proteinGoal)}` : ''} g protein`}
+          {meals.length === 0 ? t('Nothing logged today. Tap to add a meal.') : `${calories} · ${protein}`}
         </span>
       </span>
-      <ChevronRight size={18} className="shrink-0 text-slate-400" />
+      <ChevronRight size={18} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
     </button>
   )
 }
@@ -66,17 +65,17 @@ function FoodSummary({ date, go }: { date: string; go: Go }) {
 function StepsToday({ date, go }: { date: string; go: Go }) {
   const day = useHealthDays(date).find((d) => d.date === date)
   return (
-    <button type="button" onClick={() => go('health', { tab: 'body' })} className="card flex w-full items-center gap-3 p-4 text-left">
+    <button type="button" onClick={() => go('health', { tab: 'body' })} className="card flex w-full items-center gap-3 p-4 text-start">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300">
         <Footprints size={18} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{day?.steps !== undefined ? `${intFmt.format(day.steps)} steps` : 'Steps'}</span>
+        <span className="block font-semibold">{day?.steps !== undefined ? tn(Math.round(day.steps), '{n} steps', '{n} steps') : t('Steps')}</span>
         <span className="block text-sm text-slate-500 dark:text-slate-400">
-          {day?.steps !== undefined ? 'Today, from Apple Health' : 'Shows after your Apple Health Shortcut runs.'}
+          {day?.steps !== undefined ? t('Today, from Apple Health') : t('Shows after your Apple Health Shortcut runs.')}
         </span>
       </span>
-      <ChevronRight size={18} className="shrink-0 text-slate-400" />
+      <ChevronRight size={18} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
     </button>
   )
 }
@@ -89,7 +88,7 @@ function AppleHint({ go }: { go: Go }) {
   return (
     <section className="card flex items-center gap-3 p-3">
       <Smartphone size={18} className="shrink-0 text-rose-500" />
-      <p className="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-300">Use Apple Health? Bring in your steps and weight.</p>
+      <p className="min-w-0 flex-1 text-sm text-slate-600 dark:text-slate-300">{t('Use Apple Health? Bring in your steps and weight.')}</p>
       <Button
         size="sm"
         variant="primary"
@@ -98,9 +97,9 @@ function AppleHint({ go }: { go: Go }) {
           go('health', { tab: 'body' })
         }}
       >
-        Turn on
+        {t('Turn on')}
       </Button>
-      <IconButton label="Not now" className="h-8 w-8" onClick={() => void setHint({ dismissed: true })}>
+      <IconButton label={t('Not now')} className="h-8 w-8" onClick={() => void setHint({ dismissed: true })}>
         <X size={15} />
       </IconButton>
     </section>

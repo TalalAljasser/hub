@@ -3,10 +3,11 @@ import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button, CheckCircle, ColorPicker, Field, Segmented, Sheet, cx } from '../../components/ui'
 import { db } from '../../db'
+import { msg, t } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
 import { haptic } from '../../lib/haptics'
 import type { ColorName, Goal, Habit, TaskList } from '../../types'
-import { readNumber } from './logic'
+import { HABIT_WINDOW, readNumber } from './logic'
 import { createGoal, deleteGoal, saveGoal, setGoalLists, type GoalInput } from './store'
 
 const NO_HABITS: Habit[] = []
@@ -15,15 +16,15 @@ const NO_LISTS: TaskList[] = []
 type Measure = Goal['measure']
 
 const MEASURES: { value: Measure; label: string }[] = [
-  { value: 'tasks', label: 'Tasks' },
-  { value: 'habit', label: 'Habits' },
-  { value: 'number', label: 'A number' },
+  { value: 'tasks', label: msg('Tasks') },
+  { value: 'habit', label: msg('Habits') },
+  { value: 'number', label: msg('A number') },
 ]
 
 const HINT: Record<Measure, string> = {
-  tasks: 'Progress is how many of its tasks are done: pick projects or lists here, or link single tasks from their own sheet.',
-  habit: 'Progress is how often you keep the habits, over the last 30 days.',
-  number: 'Progress is how far you are from where you started to your target, e.g. km run, money saved, kg.',
+  tasks: msg('Progress is how many of its tasks are done: pick projects or lists here, or link single tasks from their own sheet.'),
+  habit: msg('Progress is how often you keep the habits, over the last {days} days.'),
+  number: msg('Progress is how far you are from where you started to your target, e.g. km run, money saved, kg.'),
 }
 
 /** New goal, or edit one. */
@@ -54,7 +55,7 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
     if (measure === 'number') {
       const g = readNumber(goalNum)
       if (g === null) {
-        setError('Add the number you’re aiming for.')
+        setError(t('Add the number you’re aiming for.'))
         return
       }
       const s = readNumber(start)
@@ -91,7 +92,7 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
     <Sheet
       open
       onClose={onClose}
-      title={goal ? 'Edit goal' : 'New goal'}
+      title={goal ? t('Edit goal') : t('New goal')}
       footer={
         <>
           {goal ? (
@@ -103,13 +104,13 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" onClick={() => void save()} disabled={!title.trim()}>
-            {goal ? 'Save' : 'Create'}
+            {goal ? t('Save') : t('Create')}
           </Button>
         </>
       }
@@ -121,27 +122,27 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
           void save()
         }}
       >
-        <Field label="Goal">
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!goal} placeholder="e.g. Run a half marathon" />
+        <Field label={t('Goal')}>
+          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus={!goal} placeholder={t('e.g. Run a half marathon')} />
         </Field>
-        <Field label="Why it matters">
-          <textarea className="field min-h-16" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="What it’ll mean when you get there" />
+        <Field label={t('Why it matters')}>
+          <textarea className="field min-h-16" value={why} onChange={(e) => setWhy(e.target.value)} placeholder={t('What it’ll mean when you get there')} />
         </Field>
-        <Field label="Target date">
+        <Field label={t('Target date')}>
           <input type="date" className="field" value={target} onChange={(e) => setTarget(e.target.value)} />
         </Field>
-        <Field label="Colour">
+        <Field label={t('Colour')}>
           <ColorPicker value={color} onChange={setColor} />
         </Field>
-        <Field label="Measure it by" hint={HINT[measure]}>
-          <Segmented value={measure} onChange={setMeasure} options={MEASURES} />
+        <Field label={t('Measure it by')} hint={t(HINT[measure], { days: HABIT_WINDOW })}>
+          <Segmented value={measure} onChange={setMeasure} options={MEASURES.map((m) => ({ ...m, label: t(m.label) }))} />
         </Field>
 
         {measure === 'tasks' && (
           <div>
-            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Projects and lists</span>
+            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Projects and lists')}</span>
             {shownLists.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">No lists yet. Make a project in Tasks → Projects, then link it here.</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t('No lists yet. Make a project in Tasks → Projects, then link it here.')}</p>
             ) : (
               <ul className="space-y-1">
                 {shownLists.map((l) => (
@@ -149,7 +150,7 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
                     <CheckCircle checked={linked.includes(l.id)} label={l.name} onToggle={() => setListIds(toggle(linked, l.id))} />
                     <span className={cx('h-2 w-2 rounded-full', DOT[asColor(l.color)])} />
                     <span className="text-sm">{l.name}</span>
-                    {l.kind === 'project' && <span className="text-xs text-slate-400">Project</span>}
+                    {l.kind === 'project' && <span className="text-xs text-slate-400">{t('Project')}</span>}
                   </li>
                 ))}
               </ul>
@@ -159,9 +160,9 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
 
         {measure === 'habit' && (
           <div>
-            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Habits</span>
+            <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Habits')}</span>
             {shownHabits.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">No habits yet. Add them in Health → Habits, then link them here.</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t('No habits yet. Add them in Health → Habits, then link them here.')}</p>
             ) : (
               <ul className="space-y-1">
                 {shownHabits.map((h) => (
@@ -178,20 +179,20 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
 
         {measure === 'number' && (
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Target">
+            <Field label={t('Target')}>
               <input className="field" inputMode="decimal" value={goalNum} onChange={(e) => {
                   setGoalNum(e.target.value)
                   setError('')
-                }} placeholder="e.g. 21" />
+                }} placeholder={t('e.g. 21')} />
             </Field>
-            <Field label="Unit">
-              <input className="field" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="e.g. km" />
+            <Field label={t('Unit')}>
+              <input className="field" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder={t('e.g. km')} />
             </Field>
-            <Field label="Starting from">
+            <Field label={t('Starting from')}>
               <input className="field" inputMode="decimal" value={start} onChange={(e) => setStart(e.target.value)} placeholder="0" />
             </Field>
-            <Field label="Where you are now">
-              <input className="field" inputMode="decimal" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder="Same as start" />
+            <Field label={t('Where you are now')}>
+              <input className="field" inputMode="decimal" value={current} onChange={(e) => setCurrent(e.target.value)} placeholder={t('Same as start')} />
             </Field>
           </div>
         )}

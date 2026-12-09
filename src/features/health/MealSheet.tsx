@@ -1,15 +1,23 @@
 import { Camera, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Field, Segmented, Sheet, cx } from '../../components/ui'
+import { msg, t } from '../../i18n'
 import { toTime } from '../../lib/dates'
 import { AI_CONFIGURED } from '../../lib/ai'
 import { useOnline } from '../../lib/hooks'
 import type { Meal } from '../../types'
 import { MEAL_KINDS, mealKindAt, readAmount, type MealEstimate, type MealKind } from './food'
+import { joinList } from './format'
 import { deleteMeal, saveMeal } from './foodStore'
 import { estimateMeal } from './mealAi'
 
 const num = (n: number | null | undefined) => (typeof n === 'number' ? String(n) : '')
+
+const CONFIDENCE: Record<MealEstimate['confidence'], string> = {
+  low: msg('Claude’s estimate · low confidence'),
+  medium: msg('Claude’s estimate · medium confidence'),
+  high: msg('Claude’s estimate · high confidence'),
+}
 
 /** Add or edit a meal. With `photo`, Claude estimates it straight away; nothing is saved until you tap Save. */
 export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: Meal | null; photo?: File; onClose: () => void }) {
@@ -43,7 +51,7 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
       setFat(num(e.fat))
       setEstimated(true)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t estimate that photo.')
+      setError(e instanceof Error ? e.message : t('Couldn’t estimate that photo.'))
     } finally {
       setBusy(false)
     }
@@ -60,7 +68,7 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
     await saveMeal(
       {
         date: meal?.date ?? date,
-        name: name.trim() || (estimate?.name ?? 'Meal'),
+        name: name.trim() || (estimate?.name ?? t('Meal')),
         kind,
         time: time || undefined,
         calories: readAmount(calories, 10000),
@@ -80,7 +88,7 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
     <Sheet
       open
       onClose={onClose}
-      title={meal ? 'Edit meal' : 'Add a meal'}
+      title={meal ? t('Edit meal') : t('Add a meal')}
       footer={
         <>
           {meal ? (
@@ -91,13 +99,13 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" onClick={() => void save()} disabled={busy || (!name.trim() && !estimate)}>
-            Save
+            {t('Save')}
           </Button>
         </>
       }
@@ -112,7 +120,7 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
                   (!canPhoto || busy) && 'pointer-events-none opacity-50',
                 )}
               >
-                <Camera size={15} /> {busy ? 'Looking at your photo…' : estimate ? 'Try another photo' : 'Estimate from a photo'}
+                <Camera size={15} /> {busy ? t('Looking at your photo…') : estimate ? t('Try another photo') : t('Estimate from a photo')}
                 <input
                   type="file"
                   accept="image/*"
@@ -125,56 +133,56 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
                   }}
                 />
               </label>
-              {!online && <span className="text-xs text-slate-400 dark:text-slate-500">You’re offline.</span>}
+              {!online && <span className="text-xs text-slate-400 dark:text-slate-500">{t('You’re offline.')}</span>}
             </div>
             <input
               className="field mt-2 py-1.5"
               value={hint}
               onChange={(e) => setHint(e.target.value)}
-              placeholder="What’s in it? (optional, helps the estimate)"
-              aria-label="What’s in the meal"
+              placeholder={t('What’s in it? (optional, helps the estimate)')}
+              aria-label={t('What’s in the meal')}
             />
             {error && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{error}</p>}
             {estimate && (
               <div className="mt-2 text-sm">
                 <p className="flex items-center gap-1 text-xs font-semibold text-violet-600 dark:text-violet-400">
-                  <Sparkles size={12} /> Claude’s estimate · {estimate.confidence} confidence
+                  <Sparkles size={12} /> {t(CONFIDENCE[estimate.confidence])}
                 </p>
                 {estimate.items.length > 0 && (
-                  <p className="mt-0.5 text-slate-600 dark:text-slate-300">{estimate.items.map((i) => (i.portion ? `${i.name} (${i.portion})` : i.name)).join(', ')}</p>
+                  <p className="mt-0.5 text-slate-600 dark:text-slate-300">{joinList(estimate.items.map((i) => (i.portion ? `${i.name} (${i.portion})` : i.name)))}</p>
                 )}
                 {estimate.note && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{estimate.note}</p>}
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Check the numbers below and change anything that looks off before saving.</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t('Check the numbers below and change anything that looks off before saving.')}</p>
               </div>
             )}
           </div>
         )}
 
-        <Field label="What did you have?">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Chicken wrap" autoFocus={!meal && !photo} />
+        <Field label={t('What did you have?')}>
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Chicken wrap')} autoFocus={!meal && !photo} />
         </Field>
         <div className="flex flex-wrap items-end gap-3">
           <div className="overflow-x-auto">
-            <Segmented value={kind} onChange={setKind} options={MEAL_KINDS} />
+            <Segmented value={kind} onChange={setKind} options={MEAL_KINDS.map((k) => ({ ...k, label: t(k.label) }))} />
           </div>
           <div className="w-36">
-            <Field label="Time">
+            <Field label={t('Time')}>
               <input type="time" className="field" value={time} onChange={(e) => setTime(e.target.value)} />
             </Field>
           </div>
         </div>
         <div>
           <div className="grid grid-cols-4 gap-2">
-            <NumberField label="kcal" value={calories} onChange={setCalories} />
-            <NumberField label="Protein g" value={protein} onChange={setProtein} />
-            <NumberField label="Carbs g" value={carbs} onChange={setCarbs} />
-            <NumberField label="Fat g" value={fat} onChange={setFat} />
+            <NumberField label={t('kcal')} value={calories} onChange={setCalories} />
+            <NumberField label={t('Protein g')} value={protein} onChange={setProtein} />
+            <NumberField label={t('Carbs g')} value={carbs} onChange={setCarbs} />
+            <NumberField label={t('Fat g')} value={fat} onChange={setFat} />
           </div>
           <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-            {estimated ? 'These are estimates. ' : 'All optional. '}
+            {estimated ? t('These are estimates.') : t('All optional.')}{' '}
             {estimated && (
               <button type="button" className="font-medium text-accent-600 hover:underline dark:text-accent-400" onClick={() => setEstimated(false)}>
-                I’ve checked them
+                {t('I’ve checked them')}
               </button>
             )}
           </p>

@@ -36,7 +36,7 @@ export function GoalRing({ value, color, size = 44, stroke = 5, children }: { va
           />
         )}
       </svg>
-      <span className="relative flex items-center justify-center text-[11px] font-semibold tabular-nums">{children}</span>
+      <span className="relative flex items-center justify-center text-xs font-semibold tabular-nums">{children}</span>
     </span>
   )
 }
