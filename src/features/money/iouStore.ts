@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { toast } from '../../components/Toast'
 import { db, newId } from '../../db'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { Expense, IOU, Person } from '../../types'
 import { INCOME } from './categories'
@@ -53,7 +54,7 @@ export async function settle(ids: string[], name: string, moneyIn?: { amount: nu
         amount: -moneyIn.amount,
         currency: moneyIn.currency,
         category: INCOME,
-        note: `${name} paid you back`,
+        note: t('{name} paid you back', { name }),
         date: moneyIn.date,
         source: 'manual',
         createdAt: now,
@@ -62,7 +63,7 @@ export async function settle(ids: string[], name: string, moneyIn?: { amount: nu
     }
   })
   haptic('success')
-  toast(`Settled up with ${name}`, {
+  toast(t('Settled up with {name}', { name }), {
     tone: 'success',
     undo: () =>
       db.transaction('rw', db.ious, db.expenses, async () => {

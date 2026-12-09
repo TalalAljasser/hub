@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { todayKey } from '../../lib/dates'
 import { guessCategory } from './categories'
 import type { ImportRow } from './csv'
@@ -141,9 +142,23 @@ export function cardName(card: string | undefined): string {
   return (bank || c).slice(0, 30)
 }
 
+/** Saved in English in the note (shops are matched on it); showNote translates it. */
 export const AMOUNT_MISSING = 'amount missing'
 
 export const REFUND = 'Refund'
+
+/**
+ * A note as shown: the labels added here ("Refund · Amazon", "… · amount missing") in
+ * the app's language. The saved note keeps the English.
+ */
+export function showNote(note: string | undefined): string {
+  const text = note?.trim() ?? ''
+  const missing = text.endsWith(` · ${AMOUNT_MISSING}`)
+  let body = missing ? text.slice(0, -` · ${AMOUNT_MISSING}`.length) : text
+  const refund = body.startsWith(`${REFUND} · `)
+  if (refund) body = t('Refund · {shop}', { shop: body.slice(`${REFUND} · `.length) })
+  return missing ? t('{note} · amount missing', { note: body }) : body
+}
 
 /**
  * Payments → rows to add. Refunds (a minus amount, a refund type, or "refund" in the

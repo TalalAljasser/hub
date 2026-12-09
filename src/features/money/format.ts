@@ -1,3 +1,4 @@
+import { LOCALE } from '../../i18n'
 import { currencyOptions as allCurrencies } from '../profile/countries'
 
 /**
@@ -21,15 +22,16 @@ export function currencyOptions(extra?: string): string[] {
 
 const cache = new Map<string, Intl.NumberFormat | null>()
 
-function formatter(currency: string, whole: boolean): Intl.NumberFormat | null {
-  const key = `${currency}|${whole}`
+function formatter(currency: string, whole: boolean, plus: boolean): Intl.NumberFormat | null {
+  const key = `${currency}|${whole}|${plus}`
   if (!cache.has(key)) {
     let f: Intl.NumberFormat | null = null
     try {
-      f = new Intl.NumberFormat(undefined, {
+      f = new Intl.NumberFormat(LOCALE, {
         style: 'currency',
         currency,
         currencyDisplay: 'narrowSymbol',
+        ...(plus ? { signDisplay: 'exceptZero' as const } : {}),
         ...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
       })
     } catch {
@@ -41,25 +43,34 @@ function formatter(currency: string, whole: boolean): Intl.NumberFormat | null {
 }
 
 /**
- * Money with Intl: "SAR 18", "SAR 32.50", "£4.50". Whole amounts drop the
- * decimals; `whole` rounds everything (for big totals and tiles).
+ * Money with Intl: "SAR 18", "SAR 32.50", "£4.50", "−£4.50". Whole amounts drop the
+ * decimals; `whole` rounds everything (for big totals and tiles); `plus` puts a + on
+ * money in ("+£5"). Intl places the symbol and sign for the language (Arabic puts them
+ * elsewhere); the minus is a true minus sign (−).
  */
-export function formatMoney(value: number, currency: string, opts: { whole?: boolean } = {}): string {
+export function formatMoney(value: number, currency: string, opts: { whole?: boolean; plus?: boolean } = {}): string {
   const abs = Math.abs(value)
+  const v = abs < 0.0005 ? 0 : value
   const whole = opts.whole || Math.abs(abs - Math.round(abs)) < 0.0005
-  const f = formatter(currency, whole)
-  const body = f ? f.format(abs) : `${currency} ${abs.toLocaleString(undefined, { maximumFractionDigits: whole ? 0 : 2 })}`
-  return value < 0 && abs >= 0.0005 ? `−${body}` : body
+  const f = formatter(currency, whole, !!opts.plus)
+  if (!f) {
+    const body = `${currency} ${abs.toLocaleString(LOCALE, { maximumFractionDigits: whole ? 0 : 2 })}`
+    return v < 0 ? `−${body}` : opts.plus && v > 0 ? `+${body}` : body
+  }
+  return f
+    .formatToParts(v)
+    .map((p) => (p.type === 'minusSign' ? p.value.replace('-', '−') : p.value))
+    .join('')
 }
 
 /** An expense as shown in lists: spending plain, money in with a plus ("+SAR 5,000"). */
 export function formatExpense(amount: number, currency: string): string {
-  return amount < 0 ? `+${formatMoney(-amount, currency)}` : formatMoney(amount, currency)
+  return amount < 0 ? formatMoney(-amount, currency, { plus: true }) : formatMoney(amount, currency)
 }
 
 /** A plain number with grouping, for inputs and short labels. */
 export function formatNumber(n: number, digits = 2): string {
-  return n.toLocaleString(undefined, { maximumFractionDigits: digits })
+  return n.toLocaleString(LOCALE, { maximumFractionDigits: digits })
 }
 
 /** Round away float noise (3 places, enough for KWD/BHD/OMR). */

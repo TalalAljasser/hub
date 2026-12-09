@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns'
 import { toKey } from '../../lib/dates'
+import { currencyOf } from './applepay'
 import { INCOME, findCategory, guessCategory, matchCategoryName } from './categories'
 import { isCurrencyCode } from './format'
 
@@ -23,7 +24,9 @@ export function readNumber(s: string): number {
   return NaN
 }
 
-const SYMBOLS: Record<string, string> = { $: 'USD', '£': 'GBP', '€': 'EUR' }
+/** Signs read in quick add: "$12", "£4.50", "€3" (a bare $ is US dollars). */
+const SYMBOL = /^[$£€]$/
+const symbolCurrency = (sign: string) => currencyOf(sign, 'USD')
 
 /** Currency words that could also be ordinary English words aren't read on their own. */
 const AMBIGUOUS = new Set(['TRY', 'MAD', 'ALL', 'TOP'])
@@ -45,7 +48,7 @@ function readAmountToken(tok: string, index: number): AmountToken | null {
   if (!Number.isFinite(value)) return null
   if (code && !isCurrencyCode(code)) return null
   const sign = sign1 || sign2
-  const currency = symbol ? SYMBOLS[symbol] : code ? code.toUpperCase() : undefined
+  const currency = symbol ? symbolCurrency(symbol) : code ? code.toUpperCase() : undefined
   return { index, value, plus: sign === '+', currency, marked: !!(sign || symbol || code) }
 }
 
@@ -95,8 +98,8 @@ export function parseQuickAdd(text: string, categories: string[], now: Date = ne
       currency = t.toUpperCase()
       return
     }
-    if (t in SYMBOLS && !currency) {
-      currency = SYMBOLS[t]
+    if (SYMBOL.test(t) && !currency) {
+      currency = symbolCurrency(t)
       return
     }
     rest.push(t)

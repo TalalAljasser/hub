@@ -1,6 +1,32 @@
+import { msg, t } from '../../i18n'
+
 /** Category used for money in when nothing more specific was typed. */
 export const INCOME = 'Income'
 export const OTHER = 'Other'
+
+/**
+ * The built-in categories as shown. They're saved in English (expenses, budgets and the
+ * category list keep these names), so they're only translated on screen.
+ */
+const SHOWN: Record<string, string> = {
+  Food: msg('Food'),
+  Coffee: msg('Coffee'),
+  Groceries: msg('Groceries'),
+  Transport: msg('Transport'),
+  Shopping: msg('Shopping'),
+  Bills: msg('Bills'),
+  Fun: msg('Fun'),
+  Health: msg('Health'),
+  Education: msg('Education'),
+  Other: msg('Other'),
+  Income: msg('Income'),
+}
+
+/** A category's name in the app's language: built-in ones translated, your own as you typed them. */
+export function categoryLabel(category: string): string {
+  const en = SHOWN[category.trim()]
+  return en ? t(en) : category
+}
 
 /**
  * Words that point at a category. A word matches when it starts with the
@@ -80,23 +106,32 @@ function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-/** The user's spelling of `name` if it's one of their categories (case-insensitive). */
+/** A category's names as typed: as saved, as shown, and as shown without the Arabic article (قهوة for القهوة). */
+function namesOf(category: string): string[] {
+  const shown = categoryLabel(category).trim()
+  const bare = shown.replace(/^ال/, '')
+  return [...new Set([category, shown, ...(bare.length >= 2 ? [bare] : [])])]
+}
+
+/** The user's spelling of `name` if it's one of their categories (case-insensitive; the name as shown counts too). */
 export function findCategory(name: string, categories: string[]): string | undefined {
   const n = name.trim().toLowerCase()
-  return categories.find((c) => c.trim().toLowerCase() === n)
+  return categories.find((c) => c.trim().toLowerCase() === n) ?? categories.find((c) => namesOf(c).some((x) => x.toLowerCase() === n))
 }
 
 /**
  * A category whose name is typed in the text as whole word(s), longest name
  * first ("Car wash" before "Car"). Returns the category and where it was typed.
+ * A built-in category's name as shown (in Arabic, say) counts too.
  */
 export function matchCategoryName(
   text: string,
   categories: string[],
 ): { category: string; match: string; index: number } | null {
-  const sorted = [...categories].filter((c) => c.trim()).sort((a, b) => b.length - a.length)
-  for (const c of sorted) {
-    const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${escape(c.trim())})(?=$|[^\\p{L}\\p{N}])`, 'iu')
+  const names = categories.filter((c) => c.trim()).flatMap((c) => namesOf(c).map((name) => ({ c, name })))
+  const sorted = names.sort((a, b) => b.name.length - a.name.length)
+  for (const { c, name } of sorted) {
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${escape(name.trim())})(?=$|[^\\p{L}\\p{N}])`, 'iu')
     const m = re.exec(text)
     if (m) return { category: c, match: m[2], index: m.index + m[1].length }
   }

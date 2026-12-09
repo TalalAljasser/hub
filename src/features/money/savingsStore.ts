@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { toast } from '../../components/Toast'
 import { db } from '../../db'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { SavingsGoal } from '../../types'
 import { formatMoney } from './format'
@@ -29,10 +30,10 @@ export async function depositTo(id: string, amount: number, date: string): Promi
   haptic(reached ? 'success' : 'light')
   toast(
     reached
-      ? `${after.name}: goal reached!`
+      ? t('{name}: goal reached!', { name: after.name })
       : moved >= 0
-        ? `Added ${formatMoney(moved, after.currency)} to ${after.name}`
-        : `Took ${formatMoney(-moved, after.currency)} out of ${after.name}`,
+        ? t('Added {amount} to {name}', { amount: formatMoney(moved, after.currency), name: after.name })
+        : t('Took {amount} out of {name}', { amount: formatMoney(-moved, after.currency), name: after.name }),
     { tone: reached ? 'success' : 'default', undo: () => db.savingsGoals.put(before).then(() => undefined) },
   )
 }

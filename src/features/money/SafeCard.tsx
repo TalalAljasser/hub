@@ -1,7 +1,7 @@
-import { format } from 'date-fns'
 import { ChevronDown, PiggyBank, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Button, cx } from '../../components/ui'
+import { formatDateFns, t, tn } from '../../i18n'
 import { fromKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { formatMoney } from './format'
@@ -21,12 +21,12 @@ export function SafeCard({ now, onSetBudget }: { now: Date; onSetBudget: () => v
   const over = s.budget > 0 && s.today < 0
 
   return (
-    <section className="card p-4" aria-label="Safe to spend">
+    <section className="card p-4" aria-label={t('Safe to spend')}>
       {s.budget > 0 ? (
         <>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Safe to spend today</p>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('Safe to spend today')}</p>
               <p className={cx('text-3xl leading-tight font-bold tracking-tight tabular-nums', over && 'text-rose-600 dark:text-rose-400')}>
                 {formatMoney(Math.max(0, s.today), cur)}
               </p>
@@ -38,10 +38,13 @@ export function SafeCard({ now, onSetBudget }: { now: Date; onSetBudget: () => v
           </div>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
             {over
-              ? `You’re ${formatMoney(-s.today, cur)} over today’s share. Tomorrow’s share shrinks a little to make up for it.`
+              ? t('You’re {amount} over today’s share. Tomorrow’s share shrinks a little to make up for it.', { amount: formatMoney(-s.today, cur) })
               : s.left < 0
-                ? `The month’s budget is gone: ${formatMoney(-s.left, cur)} over, counting bills still to come.`
-                : `About ${formatMoney(Math.max(0, s.perDay), cur, { whole: s.perDay >= 100 })} a day for the ${s.daysLeft === 1 ? 'last day' : `next ${s.daysLeft} days`} · ${formatMoney(s.left, cur, { whole: s.left >= 100 })} left this month`}
+                ? t('The month’s budget is gone: {amount} over, counting bills still to come.', { amount: formatMoney(-s.left, cur) })
+                : tn(s.daysLeft, 'About {perDay} a day for the last day · {left} left this month', 'About {perDay} a day for the next {n} days · {left} left this month', {
+                    perDay: formatMoney(Math.max(0, s.perDay), cur, { whole: s.perDay >= 100 }),
+                    left: formatMoney(s.left, cur, { whole: s.left >= 100 }),
+                  })}
           </p>
         </>
       ) : (
@@ -50,11 +53,11 @@ export function SafeCard({ now, onSetBudget }: { now: Date; onSetBudget: () => v
             <PiggyBank size={18} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="font-medium">See what’s safe to spend each day</p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Set a monthly budget and Hub works it out, bills included.</p>
+            <p className="font-medium">{t('See what’s safe to spend each day')}</p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{t('Set a monthly budget and Hub works it out, bills included.')}</p>
           </div>
           <Button size="sm" variant="primary" onClick={onSetBudget}>
-            Set budget
+            {t('Set budget')}
           </Button>
         </div>
       )}
@@ -72,11 +75,9 @@ export function SafeCard({ now, onSetBudget }: { now: Date; onSetBudget: () => v
               setOpen((v) => !v)
             }}
             aria-expanded={open}
-            className="flex w-full items-center justify-between gap-2 text-left text-xs font-medium text-slate-500 dark:text-slate-400"
+            className="flex w-full items-center justify-between gap-2 text-start text-xs font-medium text-slate-500 dark:text-slate-400"
           >
-            <span>
-              {s.upcoming.length} {s.upcoming.length === 1 ? 'bill' : 'bills'} still to come: {formatMoney(s.upcomingTotal, cur)}
-            </span>
+            <span>{tn(s.upcoming.length, '{n} bill still to come: {amount}', '{n} bills still to come: {amount}', { amount: formatMoney(s.upcomingTotal, cur) })}</span>
             <ChevronDown size={14} className={cx('transition', open && 'rotate-180')} />
           </button>
           {open && (
@@ -84,7 +85,7 @@ export function SafeCard({ now, onSetBudget }: { now: Date; onSetBudget: () => v
               {s.upcoming.map((r) => (
                 <li key={`${r.id}-${r.date}`} className="flex justify-between gap-3 text-slate-600 tabular-nums dark:text-slate-300">
                   <span className="truncate">
-                    {r.name} <span className="text-xs text-slate-400 dark:text-slate-500">{format(fromKey(r.date), 'EEE d')}</span>
+                    {r.name} <span className="text-xs text-slate-400 dark:text-slate-500">{formatDateFns(fromKey(r.date), 'EEE d')}</span>
                   </span>
                   <span>{formatMoney(r.amount, cur)}</span>
                 </li>
@@ -95,7 +96,7 @@ export function SafeCard({ now, onSetBudget }: { now: Date; onSetBudget: () => v
       )}
       {s.leftOut > 0 && (
         <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-          {s.leftOut} in other currencies left out (no exchange rate yet).
+          {t('{count} in other currencies left out (no exchange rate yet).', { count: s.leftOut })}
         </p>
       )}
     </section>

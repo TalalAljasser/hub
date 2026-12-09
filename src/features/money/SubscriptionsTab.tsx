@@ -1,16 +1,17 @@
-import { format } from 'date-fns'
 import { Bell, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { removeWithUndo } from '../../components/Toast'
 import { newId } from '../../db'
 import { Button, Card, Chip, Empty, Field, Segmented, Sheet, Toggle, cx } from '../../components/ui'
+import { formatDateFns, msg, t, tn } from '../../i18n'
+import { tx } from '../../i18n/react'
 import { fromKey, todayKey } from '../../lib/dates'
 import type { Go } from '../../lib/hooks'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { Cycle, Subscription } from '../../types'
 import {
   CYCLE_LABELS,
-  CYCLE_UNIT,
+  CYCLE_PRICE,
   advanceRenewal,
   daysUntil,
   inDays,
@@ -27,21 +28,24 @@ import { useSubscriptions } from './hooks'
 import { Approx } from './second'
 import { saveSubscription } from './store'
 
+/** Kinds of subscription rather than brands: suggested in the app's language. */
+const GENERIC = [msg('Gym'), msg('Mobile plan'), msg('Internet')]
+
 /** Worldwide services first, then regional ones. */
 const SUGGESTIONS = [
   'Netflix', 'Spotify', 'Apple Music', 'Apple TV+', 'iCloud+', 'Apple One', 'YouTube Premium', 'Disney+', 'Amazon Prime',
   'Max', 'Hulu', 'Paramount+', 'Google One', 'Microsoft 365', 'Adobe Creative Cloud', 'Dropbox', 'ChatGPT Plus',
-  'Claude Pro', 'Duolingo', 'Xbox Game Pass', 'PlayStation Plus', 'Nintendo Switch Online', 'Gym', 'Mobile plan',
-  'Internet', 'Shahid VIP', 'OSN+',
+  'Claude Pro', 'Duolingo', 'Xbox Game Pass', 'PlayStation Plus', 'Nintendo Switch Online', ...GENERIC, 'Shahid VIP', 'OSN+',
 ]
 
-const REMIND: { value: number; label: string }[] = [
-  { value: 0, label: 'On the day' },
-  { value: 1, label: '1 day before' },
-  { value: 2, label: '2 days before' },
-  { value: 3, label: '3 days before' },
-  { value: 7, label: 'A week before' },
-]
+/** How long before a renewal to remind you, in days (labels shown with remindLabel). */
+const REMIND = [0, 1, 2, 3, 7]
+
+function remindLabel(days: number): string {
+  if (days === 0) return t('On the day')
+  if (days === 7) return t('A week before')
+  return tn(days, '{n} day before', '{n} days before')
+}
 
 export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: Date; go: Go }) {
   const cur = prefs.currency
@@ -68,30 +72,33 @@ export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: D
 
   return (
     <div className="space-y-4">
-      <section className="card p-4" aria-label="Subscriptions total">
+      <section className="card p-4" aria-label={t('Subscriptions total')}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Every month</p>
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">{t('Every month')}</p>
             <p className="text-3xl leading-tight font-bold tracking-tight tabular-nums">{formatMoney(totals.monthly, cur)}</p>
             <Approx amount={totals.monthly} currency={cur} />
             <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
-              <span className="font-medium text-slate-700 tabular-nums dark:text-slate-200">{formatMoney(totals.yearly, cur, { whole: true })}</span> a
-              year · {totals.count} active
-              {totals.otherCount > 0 && <span> · + {totals.otherCount} in other currencies</span>}
+              {tx(
+                '{amount} a year · {count} active',
+                { amount: <span className="font-medium text-slate-700 tabular-nums dark:text-slate-200">{formatMoney(totals.yearly, cur, { whole: true })}</span> },
+                { count: totals.count },
+              )}
+              {totals.otherCount > 0 && <span> · {t('+ {count} in other currencies', { count: totals.otherCount })}</span>}
             </p>
           </div>
           <Button variant="primary" size="sm" onClick={add}>
-            <Plus size={15} /> Add
+            <Plus size={15} /> {t('Add')}
           </Button>
         </div>
       </section>
 
-      <Card title="Renewals">
+      <Card title={t('Renewals')}>
         {subs === undefined ? (
           <div className="h-24" />
         ) : sorted.length === 0 ? (
-          <Empty icon={<Repeat size={36} />} title="No subscriptions yet">
-            Add Netflix, your phone plan, the gym… and see what they really cost each month.
+          <Empty icon={<Repeat size={36} />} title={t('No subscriptions yet')}>
+            {t('Add Netflix, your phone plan, the gym… and see what they really cost each month.')}
           </Empty>
         ) : (
           <ul className="-mx-2">
@@ -104,7 +111,7 @@ export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: D
                     type="button"
                     onClick={() => setEditing(s)}
                     className={cx(
-                      'flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/40',
+                      'flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-start transition hover:bg-slate-50 dark:hover:bg-slate-800/40',
                       !s.active && 'opacity-60',
                     )}
                   >
@@ -114,11 +121,11 @@ export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: D
                     <span className="min-w-0 flex-1">
                       <span className="block truncate leading-snug font-medium">{s.name}</span>
                       <span className="block truncate text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                        {formatMoney(s.amount, s.currency)} / {CYCLE_UNIT[s.cycle]}
-                        {s.cycle !== 'monthly' && ` · ${formatMoney(monthlyCost(s), s.currency)} a month`}
+                        {t(CYCLE_PRICE[s.cycle], { amount: formatMoney(s.amount, s.currency) })}
+                        {s.cycle !== 'monthly' && ` · ${t('{amount} a month', { amount: formatMoney(monthlyCost(s), s.currency) })}`}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right">
+                    <span className="shrink-0 text-end">
                       {s.active ? (
                         <>
                           <span
@@ -127,12 +134,12 @@ export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: D
                               soon ? 'text-amber-700 dark:text-amber-400' : 'text-slate-700 dark:text-slate-200',
                             )}
                           >
-                            {days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : inDays(days)}
+                            {days === 0 ? t('Today') : days === 1 ? t('Tomorrow') : inDays(days)}
                           </span>
-                          <span className="block text-xs text-slate-400 dark:text-slate-500">{format(fromKey(s.next), 'EEE d MMM')}</span>
+                          <span className="block text-xs text-slate-400 dark:text-slate-500">{formatDateFns(fromKey(s.next), 'EEE d MMM')}</span>
                         </>
                       ) : (
-                        <Chip className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">Paused</Chip>
+                        <Chip className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{t('Paused')}</Chip>
                       )}
                     </span>
                   </button>
@@ -146,9 +153,9 @@ export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: D
       <p className="flex items-start gap-2 px-1 text-xs text-slate-400 dark:text-slate-500">
         <Bell size={13} className="mt-0.5 shrink-0" />
         <span>
-          Hub reminds you before each renewal. Renewal dates move on by themselves once they pass.{' '}
+          {t('Hub reminds you before each renewal. Renewal dates move on by themselves once they pass.')}{' '}
           <button type="button" onClick={() => go('settings', { focus: 'reminders' })} className="font-medium text-accent-600 dark:text-accent-400">
-            Reminder settings
+            {t('Reminder settings')}
           </button>
         </span>
       </p>
@@ -183,33 +190,31 @@ function Editor({ sub, today, onClose }: { sub: SubscriptionRow; today: string; 
 
   async function remove() {
     onClose()
-    await removeWithUndo('subscriptions', sub.id, `Deleted “${sub.name}”`)
+    await removeWithUndo('subscriptions', sub.id, t('Deleted “{name}”', { name: sub.name }))
   }
 
-  const remindOptions = REMIND.some((r) => r.value === draft.remindDays)
-    ? REMIND
-    : [...REMIND, { value: draft.remindDays, label: `${draft.remindDays} days before` }]
+  const remindOptions = REMIND.includes(draft.remindDays) ? REMIND : [...REMIND, draft.remindDays]
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title={isNew ? 'New subscription' : 'Edit subscription'}
+      title={isNew ? t('New subscription') : t('Edit subscription')}
       footer={
         <>
           {isNew ? (
             <span />
           ) : (
             <Button variant="danger" onClick={remove}>
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           )}
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onClose}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button variant="primary" onClick={save} disabled={!valid}>
-              Save
+              {t('Save')}
             </Button>
           </div>
         </>
@@ -222,23 +227,23 @@ function Editor({ sub, today, onClose }: { sub: SubscriptionRow; today: string; 
           void save()
         }}
       >
-        <Field label="Name">
+        <Field label={t('Name')}>
           <input
             className="field"
             value={draft.name}
             onChange={(e) => set('name', e.target.value)}
-            placeholder="e.g. Netflix"
+            placeholder={t('e.g. Netflix')}
             list="hub-sub-suggestions"
             autoFocus={isNew}
           />
           <datalist id="hub-sub-suggestions">
             {SUGGESTIONS.map((s) => (
-              <option key={s} value={s} />
+              <option key={s} value={GENERIC.includes(s) ? t(s) : s} />
             ))}
           </datalist>
         </Field>
         <div className="grid grid-cols-[1fr_auto] gap-3">
-          <Field label="Amount">
+          <Field label={t('Amount')}>
             <input
               className="field tabular-nums"
               value={amountText}
@@ -247,7 +252,7 @@ function Editor({ sub, today, onClose }: { sub: SubscriptionRow; today: string; 
               placeholder="0.00"
             />
           </Field>
-          <Field label="Currency">
+          <Field label={t('Currency')}>
             <select className="field" value={draft.currency} onChange={(e) => set('currency', e.target.value)}>
               {currencyOptions(draft.currency).map((c) => (
                 <option key={c} value={c}>
@@ -257,28 +262,28 @@ function Editor({ sub, today, onClose }: { sub: SubscriptionRow; today: string; 
             </select>
           </Field>
         </div>
-        <Field label="Every">
+        <Field label={t('Every')}>
           <Segmented
             value={draft.cycle}
             onChange={(c: Cycle) => set('cycle', c)}
-            options={(Object.keys(CYCLE_LABELS) as Cycle[]).map((c) => ({ value: c, label: CYCLE_LABELS[c] }))}
+            options={(Object.keys(CYCLE_LABELS) as Cycle[]).map((c) => ({ value: c, label: t(CYCLE_LABELS[c]) }))}
           />
         </Field>
         {Number.isFinite(amount) && amount > 0 && (
           <p className="-mt-2 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-            {formatMoney(monthlyCost({ amount, cycle: draft.cycle }), draft.currency)} a month ·{' '}
-            {formatMoney(yearlyCost({ amount, cycle: draft.cycle }), draft.currency)} a year
+            {t('{amount} a month', { amount: formatMoney(monthlyCost({ amount, cycle: draft.cycle }), draft.currency) })} ·{' '}
+            {t('{amount} a year', { amount: formatMoney(yearlyCost({ amount, cycle: draft.cycle }), draft.currency) })}
           </p>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Next renewal" hint={next !== draft.next ? `Moves on to ${format(fromKey(next), 'd MMM yyyy')}` : undefined}>
+          <Field label={t('Next renewal')} hint={next !== draft.next ? t('Moves on to {date}', { date: formatDateFns(fromKey(next), 'd MMM yyyy') }) : undefined}>
             <input type="date" className="field" value={draft.next} onChange={(e) => set('next', e.target.value)} />
           </Field>
-          <Field label="Remind me">
+          <Field label={t('Remind me')}>
             <select className="field" value={draft.remindDays} onChange={(e) => set('remindDays', Number(e.target.value))}>
-              {remindOptions.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
+              {remindOptions.map((days) => (
+                <option key={days} value={days}>
+                  {remindLabel(days)}
                 </option>
               ))}
             </select>
@@ -286,10 +291,10 @@ function Editor({ sub, today, onClose }: { sub: SubscriptionRow; today: string; 
         </div>
         <div className="flex items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium">Active</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Paused ones don’t count in totals or remind you.</p>
+            <p className="text-sm font-medium">{t('Active')}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{t('Paused ones don’t count in totals or remind you.')}</p>
           </div>
-          <Toggle checked={!!draft.active} onChange={(v) => set('active', v ? 1 : 0)} label="Active" />
+          <Toggle checked={!!draft.active} onChange={(v) => set('active', v ? 1 : 0)} label={t('Active')} />
         </div>
         <button type="submit" hidden />
       </form>

@@ -11,17 +11,18 @@ import { SubscriptionsTab } from '../features/money/SubscriptionsTab'
 import { monthOf } from '../features/money/calc'
 import { useMoneyPrefs, useRollRenewals } from '../features/money/hooks'
 import type { PageProps } from '../features/types'
+import { msg, t } from '../i18n'
 import { todayKey } from '../lib/dates'
 import { useNow } from '../lib/hooks'
 
 type Tab = 'spending' | 'budget' | 'savings' | 'ious' | 'subscriptions' | 'import'
 const TABS: TabItem<Tab>[] = [
-  { value: 'spending', label: 'Spending' },
-  { value: 'budget', label: 'Budget' },
-  { value: 'savings', label: 'Savings' },
-  { value: 'ious', label: 'IOUs' },
-  { value: 'subscriptions', label: 'Subscriptions' },
-  { value: 'import', label: 'Import' },
+  { value: 'spending', label: msg('Spending') },
+  { value: 'budget', label: msg('Budget') },
+  { value: 'savings', label: msg('Savings') },
+  { value: 'ious', label: msg('IOUs') },
+  { value: 'subscriptions', label: msg('Subscriptions') },
+  { value: 'import', label: msg('Import') },
 ]
 
 function asTab(v: string | null): Tab {
@@ -59,7 +60,7 @@ export function MoneyPage({ go, params }: PageProps) {
         }}
       />
 
-      <TabBar label="Money sections" tabs={TABS} value={tab} onChange={setTab} />
+      <TabBar label={t('Money sections')} tabs={TABS.map((x) => ({ ...x, label: t(x.label) }))} value={tab} onChange={setTab} />
 
       {tab === 'spending' && (
         <SpendingTab

@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { IconButton, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { monthLabel, shiftMonth, type BudgetTone } from './calc'
 
 const ICONS: Record<string, LucideIcon> = {
@@ -44,7 +45,7 @@ export function CategoryIcon({ category, income, size = 'md' }: { category: stri
           : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
       )}
     >
-      <Icon size={size === 'sm' ? 13 : 17} />
+      <Icon size={size === 'sm' ? 13 : 17} className={cx(Icon === ArrowDownLeft && 'rtl:-scale-x-100')} />
     </span>
   )
 }
@@ -87,19 +88,19 @@ export function Bar({
 export function MonthSwitcher({ month, current, onChange }: { month: string; current: string; onChange: (m: string) => void }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <IconButton label="Previous month" onClick={() => onChange(shiftMonth(month, -1))}>
-        <ChevronLeft size={20} />
+      <IconButton label={t('Previous month')} onClick={() => onChange(shiftMonth(month, -1))}>
+        <ChevronLeft size={20} className="rtl:-scale-x-100" />
       </IconButton>
       <div className="flex min-w-0 flex-col items-center">
         <span className="font-semibold">{monthLabel(month)}</span>
         {month !== current && (
           <button type="button" onClick={() => onChange(current)} className="text-xs font-medium text-accent-600 dark:text-accent-400">
-            Back to this month
+            {t('Back to this month')}
           </button>
         )}
       </div>
-      <IconButton label="Next month" onClick={() => onChange(shiftMonth(month, 1))}>
-        <ChevronRight size={20} />
+      <IconButton label={t('Next month')} onClick={() => onChange(shiftMonth(month, 1))}>
+        <ChevronRight size={20} className="rtl:-scale-x-100" />
       </IconButton>
     </div>
   )
