@@ -18,6 +18,10 @@ export interface Env {
   VAPID_PRIVATE_JWK: string
   /** Secret: SHA-256 (hex) of the Dexie Cloud user id that owns this Hub. */
   OWNER_SUB_SHA256: string
+  /** Secret (optional): SHA-256 (hex) of more Dexie Cloud user ids allowed in, comma-separated. Empty: only the owner. */
+  ALLOWED_SUBS_SHA256?: string
+  /** AI requests a day for each user other than the owner (default 40). */
+  AI_DAILY_LIMIT?: string
   /** Where the app lives (Whoop sends you back here after connecting). */
   APP_URL: string
   /** Secrets from the Whoop developer app; Whoop stays off until both are set. */
@@ -38,6 +42,16 @@ export interface Env {
   ANTHROPIC_API_KEY?: string
   /** '1' only for local testing: lets a fake push service on localhost receive pushes. */
   ALLOW_LOCAL_PUSH?: string
+  /** Set on a signed-in request's copy of Env (users.ts): who is calling. HUB is then that user's part of the store. */
+  user?: User
+}
+
+export interface User {
+  /** SHA-256 (hex) of their Dexie Cloud user id. */
+  id: string
+  owner: boolean
+  /** The whole store, for the few keys everyone shares (sign-in states, secret-link index, the user list, devices). */
+  root: KVNamespace
 }
 
 export const MINUTE = 60_000

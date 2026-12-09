@@ -7,6 +7,7 @@
  * Outlook needs an app registration (Microsoft Entra): MS_CLIENT_ID, MS_CLIENT_SECRET and
  * MS_TENANT_ID, redirect URL https://<this worker>/mail/microsoft/callback.
  */
+import { callbackUser, rootEnv, stateUser } from './users'
 import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
 
 export type Provider = 'google' | 'microsoft'
@@ -156,7 +157,8 @@ export async function mailStart(env: Env, origin: string, p: Provider, body: Rec
   }
   const state = randomToken(16)
   const calendar = p === 'google' && purpose === 'calendar'
-  await putJson(env, `mail-state:${state}`, { returnTo, p, ...(calendar ? { purpose } : {}) }, { expirationTtl: 3600 })
+  // Kept with the state: the provider sends you back without a device sign-in, so this says whose account it is.
+  await putJson(rootEnv(env), `mail-state:${state}`, { returnTo, p, ...(calendar ? { purpose } : {}), ...stateUser(env) }, { expirationTtl: 3600 })
   const redirect = `${origin}/mail/${p}/callback`
   if (p === 'google') {
     const q = new URLSearchParams({
@@ -191,12 +193,15 @@ export async function mailStart(env: Env, origin: string, p: Provider, body: Rec
 export async function mailCallback(req: Request, env: Env, p: Provider): Promise<Response> {
   const url = new URL(req.url)
   const state = url.searchParams.get('state') ?? ''
-  const saved = state ? await getJson<{ returnTo: string; p: Provider; purpose?: GooglePurpose }>(env, `mail-state:${state}`) : null
+  const root = rootEnv(env)
+  const saved = state ? await getJson<{ returnTo: string; p: Provider; purpose?: GooglePurpose; uid?: string }>(root, `mail-state:${state}`) : null
   // Allowing calendar access comes back to the Calendar; connecting email, to Email.
   const calendar = p === 'google' && saved?.purpose === 'calendar'
   const back = (to: string, result: string) => Response.redirect(calendar ? `${to}#/calendar?gcal=${result}` : `${to}#/mail?link=${p}-${result}`, 302)
   if (!saved || saved.p !== p) return back(env.APP_URL, 'expired')
-  await env.HUB.delete(`mail-state:${state}`)
+  await root.HUB.delete(`mail-state:${state}`)
+  const user = callbackUser(env, saved)
+  if (!user) return back(saved.returnTo, 'expired')
   const code = url.searchParams.get('code')
   const error = url.searchParams.get('error') ?? ''
   if (!code || error) {
@@ -212,9 +217,9 @@ export async function mailCallback(req: Request, env: Env, p: Provider): Promise
     return back(saved.returnTo, 'scopes')
   }
   try {
-    const t = await tokenRequest(env, p, { grant_type: 'authorization_code', code, redirect_uri: `${url.origin}/mail/${p}/callback` })
+    const t = await tokenRequest(user, p, { grant_type: 'authorization_code', code, redirect_uri: `${url.origin}/mail/${p}/callback` })
     const who = await whoAmI(p, t.access)
-    const prev = p === 'google' ? await getJson<Tokens>(env, key(p)) : null
+    const prev = p === 'google' ? await getJson<Tokens>(user, key(p)) : null
     if (calendar && prev && hasGmail(prev) && prev.email && who.email && prev.email.toLowerCase() !== who.email.toLowerCase()) {
       // Another Google account than your Gmail: saving it would swap your email over, so hand it back.
       await revokeToken(t.refresh || t.access)
@@ -231,7 +236,7 @@ export async function mailCallback(req: Request, env: Env, p: Provider): Promise
     }
     // Reconnecting Gmail keeps a "stop using my calendar" choice; allowing the calendar clears it.
     if (!calendar && prev?.calendarOff) next.calendarOff = true
-    await putJson(env, key(p), next satisfies Tokens)
+    await putJson(user, key(p), next satisfies Tokens)
     if (calendar) return back(saved.returnTo, calendarAccess(next) === 'full' ? 'connected' : 'readonly')
     return back(saved.returnTo, 'connected')
   } catch (e) {
