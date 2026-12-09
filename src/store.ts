@@ -1,5 +1,8 @@
+import { removeWithUndo, toast } from './components/Toast'
 import { db, newId } from './db'
-import { rollForward, todayKey } from './lib/dates'
+import { isLate, nextRepeat, snoozePatch } from './features/tasks/logic'
+import { repeatDayOf, todayKey } from './lib/dates'
+import { haptic } from './lib/haptics'
 import { extractTags, parseEvent, parseTask } from './lib/parse'
 import { COLORS, type CalEvent, type ColorName, type Idea, type Task, type TaskList } from './types'
 
@@ -22,23 +25,36 @@ export async function findOrCreateList(name: string): Promise<TaskList> {
   })
 }
 
-export async function createList(name: string, color: ColorName): Promise<TaskList> {
-  const list: TaskList = { id: newId(), name: name.trim(), color, createdAt: Date.now() }
+/** A new list, or a project with `extra` (kind, description, due, links, goalId). */
+export async function createList(name: string, color: ColorName, extra: Partial<TaskList> = {}): Promise<TaskList> {
+  const now = Date.now()
+  const list: TaskList = { ...extra, id: newId(), name: name.trim(), color, createdAt: now, updatedAt: now }
   await db.lists.add(list)
   return list
 }
 
 export async function updateList(id: string, changes: Partial<TaskList>) {
-  await db.lists.update(id, changes)
+  await db.lists.update(id, { ...changes, updatedAt: Date.now() })
 }
 
-/** Deleting a list keeps its tasks; they just lose the list. */
+/** Deleting a list keeps its tasks; they just lose the list. Undo puts it all back. */
 export async function deleteList(id: string) {
+  const list = await db.lists.get(id)
+  if (!list) return
+  const taskIds = await db.tasks.where('listId').equals(id).primaryKeys()
   await db.transaction('rw', db.lists, db.tasks, async () => {
     await db.tasks.where('listId').equals(id).modify((t) => {
       delete t.listId
     })
     await db.lists.delete(id)
+  })
+  haptic('warning')
+  toast(`Deleted “${list.name}”. Its tasks are kept.`, {
+    undo: () =>
+      db.transaction('rw', db.lists, db.tasks, async () => {
+        await db.lists.put(list)
+        for (const tid of taskIds) await db.tasks.update(tid, { listId: id })
+      }),
   })
 }
 
@@ -46,7 +62,7 @@ export async function deleteList(id: string) {
 
 export async function addTaskFromText(
   text: string,
-  defaults: { due?: string; listId?: string; id?: string } = {},
+  defaults: { due?: string; listId?: string; id?: string; goalId?: string } = {},
 ): Promise<Task | null> {
   if (!text.trim()) return null
   // A fixed id (e.g. from the Siri inbox) means "add once", even if two devices try.
@@ -67,6 +83,11 @@ export async function addTaskFromText(
     createdAt: now,
     updatedAt: now,
   }
+  if (p.remindBefore) task.remindBefore = p.remindBefore
+  if (p.energy) task.energy = p.energy
+  if (defaults.goalId) task.goalId = defaults.goalId
+  const day = repeatDayOf(task)
+  if (day) task.repeatDay = day
   await db.tasks.put(task)
   return task
 }
@@ -74,39 +95,166 @@ export async function addTaskFromText(
 export async function addTask(t: Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'done'>): Promise<Task> {
   const now = Date.now()
   const task: Task = { ...t, id: newId(), done: 0, createdAt: now, updatedAt: now }
+  const day = repeatDayOf(task)
+  if (day && !task.repeatDay) task.repeatDay = day
   await db.tasks.add(task)
   return task
 }
 
+export interface Completed {
+  /** Repeating tasks: the date it moved to. */
+  next?: string
+  /** Puts the task (and its steps) back as they were. */
+  undo: () => Promise<void>
+}
+
 /**
- * Tick a task. Repeating tasks jump to their next date instead of being
+ * Tick a task off. Repeating tasks jump to their next date instead (keeping their day
+ * of the month, see repeatDay) and their steps start fresh. Snoozing ends either way.
+ */
+export async function completeTask(task: Task, now: Date = new Date()): Promise<Completed> {
+  const cur = (await db.tasks.get(task.id)) ?? task
+  const stamp = now.getTime()
+  const restore = (rows: Task[]) => async () => {
+    await db.tasks.bulkPut(rows)
+  }
+  if (cur.repeat) {
+    const { due: next, repeatDay } = nextRepeat(cur, now)
+    const steps = await db.tasks.where('parentId').equals(cur.id).toArray()
+    await db.transaction('rw', db.tasks, async () => {
+      await db.tasks.update(cur.id, { due: next, repeatDay, completedAt: stamp, snoozedUntil: undefined, status: undefined, updatedAt: stamp })
+      for (const s of steps) if (s.done) await db.tasks.update(s.id, { done: 0, completedAt: undefined, updatedAt: stamp })
+    })
+    return { next, undo: restore([cur, ...steps]) }
+  }
+  await db.tasks.update(cur.id, { done: 1, completedAt: stamp, snoozedUntil: undefined, updatedAt: stamp })
+  return { undo: restore([cur]) }
+}
+
+/** Untick a finished task. */
+export async function reopenTask(task: Task, changes: Partial<Task> = {}) {
+  await db.tasks.update(task.id, { done: 0, completedAt: undefined, ...changes, updatedAt: Date.now() })
+}
+
+/**
+ * Tick or untick a task. Repeating tasks jump to their next date instead of being
  * marked done. Returns the new due date for repeating tasks.
  */
 export async function toggleTask(task: Task): Promise<string | undefined> {
-  const now = Date.now()
-  if (!task.done && task.repeat) {
-    const next = rollForward(task.due, task.repeat)
-    await db.tasks.update(task.id, { due: next, completedAt: now, updatedAt: now })
-    return next
+  if (task.done) {
+    await reopenTask(task)
+    return undefined
   }
-  await db.tasks.update(task.id, {
-    done: task.done ? 0 : 1,
-    completedAt: task.done ? undefined : now,
-    updatedAt: now,
-  })
-  return undefined
+  return (await completeTask(task)).next
 }
 
+/**
+ * Save an edited task. A monthly or yearly repeat remembers the day of the month it's on
+ * (repeatDay), so the 31st comes back after a short month; clear repeatDay to take it
+ * from the due date again (the editor does when the date changes).
+ */
 export async function saveTask(task: Task) {
-  await db.tasks.put({ ...task, updatedAt: Date.now() })
+  const clean: Task = { ...task, updatedAt: Date.now() }
+  const day = repeatDayOf(clean)
+  if (day) clean.repeatDay = day
+  else delete clean.repeatDay
+  await db.tasks.put(clean)
 }
 
+/** Deletes a task and its steps, with Undo. */
 export async function deleteTask(id: string) {
-  await db.tasks.delete(id)
+  const task = await db.tasks.get(id)
+  if (!task) return
+  const steps = await db.tasks.where('parentId').equals(id).primaryKeys()
+  const text = task.parentId ? 'Step deleted' : steps.length ? `Deleted “${task.title}” and its steps` : `Deleted “${task.title}”`
+  await removeWithUndo('tasks', [id, ...steps], text)
 }
 
-export async function clearCompleted() {
-  await db.tasks.where('done').equals(1).delete()
+/**
+ * Deletes finished tasks (and their steps). Tasks in projects stay, as they make up the
+ * project's progress; steps of unfinished tasks stay with their task.
+ */
+export async function clearCompleted(): Promise<number> {
+  const projects = new Set((await db.lists.toArray()).filter((l) => l.kind === 'project').map((l) => l.id))
+  const done = await db.tasks
+    .where('done')
+    .equals(1)
+    .filter((t) => !t.parentId && !(t.listId && projects.has(t.listId)))
+    .primaryKeys()
+  if (!done.length) return 0
+  const steps = await db.tasks.where('parentId').anyOf(done).primaryKeys()
+  await removeWithUndo('tasks', [...done, ...steps], `Cleared ${done.length} finished task${done.length === 1 ? '' : 's'}`)
+  return done.length
+}
+
+/** Snoozes a task until `day` (see features/tasks/logic.ts for how). Returns undo. */
+export async function snoozeTask(task: Task, day: string): Promise<() => Promise<void>> {
+  const cur = (await db.tasks.get(task.id)) ?? task
+  await db.tasks.update(cur.id, { ...snoozePatch(cur, day), updatedAt: Date.now() })
+  return async () => {
+    await db.tasks.put(cur)
+  }
+}
+
+export async function unsnoozeTask(id: string) {
+  await db.tasks.update(id, { snoozedUntil: undefined, updatedAt: Date.now() })
+}
+
+/** Board: To do / Doing / Done. Done ticks the task off (returns undo); the others reopen it if needed. */
+export async function moveToColumn(task: Task, column: 'todo' | 'doing' | 'done'): Promise<Completed | null> {
+  if (column === 'done') return task.done ? null : completeTask(task)
+  const status = column === 'doing' ? 'doing' : undefined
+  if (task.done) await reopenTask(task, { status })
+  else await db.tasks.update(task.id, { status, updatedAt: Date.now() })
+  return null
+}
+
+/* ---------- Steps (sub-tasks) ---------- */
+
+async function nextStepOrder(parentId: string): Promise<number> {
+  const steps = await db.tasks.where('parentId').equals(parentId).toArray()
+  return steps.reduce((m, s) => Math.max(m, s.order ?? 0), 0) + 1
+}
+
+/** Adds steps to the end of a task's checklist. */
+export async function addSteps(parentId: string, titles: string[]): Promise<number> {
+  const clean = titles.map((t) => t.trim().slice(0, 200)).filter(Boolean)
+  if (!clean.length) return 0
+  // One read-write transaction at a time, so steps typed in quick succession get their own places.
+  await db.transaction('rw', db.tasks, async () => {
+    const start = await nextStepOrder(parentId)
+    const now = Date.now()
+    await db.tasks.bulkAdd(
+      clean.map((title, i): Task => ({ id: newId(), title, parentId, order: start + i, priority: 0, done: 0, createdAt: now + i, updatedAt: now })),
+    )
+  })
+  return clean.length
+}
+
+/** Ticks or unticks a step. Returns true when that was the last open step. */
+export async function setStepDone(step: Task, done: boolean): Promise<boolean> {
+  const now = Date.now()
+  await db.tasks.update(step.id, { done: done ? 1 : 0, completedAt: done ? now : undefined, updatedAt: now })
+  if (!done || !step.parentId) return false
+  const open = await db.tasks
+    .where('parentId')
+    .equals(step.parentId)
+    .filter((s) => !s.done)
+    .count()
+  return open === 0
+}
+
+export async function renameStep(id: string, title: string) {
+  const clean = title.trim()
+  if (clean) await db.tasks.update(id, { title: clean.slice(0, 200), updatedAt: Date.now() })
+}
+
+/** Saves the steps' order (ids from first to last). */
+export async function reorderSteps(ids: string[]) {
+  const now = Date.now()
+  await db.transaction('rw', db.tasks, async () => {
+    for (const [i, id] of ids.entries()) await db.tasks.update(id, { order: i + 1, updatedAt: now })
+  })
 }
 
 /** Open tasks: overdue first, then by date, time, priority. */
@@ -123,8 +271,9 @@ export function sortTasks(tasks: Task[]): Task[] {
   })
 }
 
+/** Past its due date (and not snoozed past it on purpose). */
 export function isOverdue(t: Task, today = todayKey()): boolean {
-  return !t.done && !!t.due && t.due < today
+  return isLate(t, today)
 }
 
 /* ---------- Events ---------- */

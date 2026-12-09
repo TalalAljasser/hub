@@ -1,6 +1,7 @@
 import { addDays, addMonths, addWeeks, addYears, differenceInCalendarDays, format, getDaysInMonth, isLeapYear } from 'date-fns'
 import type { CalEvent, Course, Cycle, Exam, Expiry, Person, Subscription, Task, TaskList } from '../types'
 import { dayKeyOf, eventsOn, formatClock, formatTime, fromKey, hijriMonth, toKey } from './dates'
+import { isLate, showDay } from '../features/tasks/logic'
 import { DEFAULT_REMINDER_PREFS, type ReminderPrefs } from './prefs'
 import { prayerTimesFor, type PrayerSettings } from './prayer'
 
@@ -76,6 +77,29 @@ function inDays(n: number): string {
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`
 }
 
+/**
+ * When a task's early reminder goes: `minutes` before its due time, or for a task with
+ * no time, at the morning time that many whole days before (at least one; "1 hour before"
+ * an all-day task means the morning before, as the morning summary already covers the day).
+ */
+export function earlyAt(due: string, dueTime: string | undefined, minutes: number, morning: string): number {
+  if (dueTime) return dateAt(due, dueTime) - minutes * 60_000
+  const days = Math.max(1, Math.ceil(minutes / 1440))
+  return dateAt(toKey(addDays(fromKey(due), -days)), morning)
+}
+
+/** "Due in 2 hours · 17:00", "Due tomorrow", "Due in 7 days · 09:00" */
+function earlyText(due: string, dueTime: string | undefined, minutes: number, at: number): string {
+  const time = dueTime ? formatTime(dueTime) : ''
+  let when: string
+  if (dueTime && minutes < 1440) {
+    when = minutes % 60 === 0 ? `in ${minutes / 60} hour${minutes === 60 ? '' : 's'}` : `in ${minutes} minutes`
+  } else {
+    when = inDays(differenceInCalendarDays(fromKey(due), new Date(at)))
+  }
+  return [`Due ${when}`, time].filter(Boolean).join(' · ')
+}
+
 function money(amount: number, currency: string): string {
   try {
     return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: amount % 1 ? 2 : 0 }).format(amount)
@@ -92,6 +116,7 @@ function someOf(names: string[], max = 3): string {
  * Reminders shared by every device (times come from Settings → Reminders):
  * - each morning: the day's tasks, events, exams and birthdays (with the icon badge)
  * - tasks with a time: when they're due; events: a few minutes before
+ * - tasks with an early reminder (Task.remindBefore): that long before, too
  * - exams: a week before, the evening before, and an hour before
  * - subscription renewals, expiring documents and birthdays, a few days ahead
  * - bedtime: a wind-down reminder
@@ -110,7 +135,8 @@ export function buildSchedule(
   }
   const morning = prefs.morning || MORNING_TIME
   const lead = Math.max(0, prefs.eventLead ?? EVENT_LEAD_MINUTES)
-  const open = tasks.filter((t) => !t.done)
+  // Steps (sub-tasks) belong to their task, so only top-level tasks remind.
+  const open = tasks.filter((t) => !t.done && !t.parentId)
   const listName = new Map(lists.map((l) => [l.id, l.name]))
   const courseName = new Map((data.courses ?? []).map((c) => [c.id, c.code || c.name]))
   const today = toKey(now)
@@ -119,8 +145,9 @@ export function buildSchedule(
 
   for (let i = 0; i < days; i++) {
     const key = toKey(addDays(now, i))
+    // A snoozed task counts on the day it comes back (see features/tasks/logic.ts).
     const due = open
-      .filter((t) => t.due === key)
+      .filter((t) => showDay(t) === key)
       .sort((a, b) => (a.dueTime ?? '99').localeCompare(b.dueTime ?? '99') || b.priority - a.priority)
     const evs = eventsOn(events, key)
     const examsToday = exams.filter((e) => e.date === key)
@@ -139,7 +166,7 @@ export function buildSchedule(
         lines.push(`${evs.length === 1 ? 'Event' : `${evs.length} events`}: ${someOf(names)}`)
       }
       if (birthdays.length) lines.push(`Birthday: ${birthdays.map((p) => p.name).join(', ')}`)
-      const overdue = open.filter((t) => t.due && t.due < key).length
+      const overdue = open.filter((t) => isLate(t, key)).length
       if (lines.length) {
         if (overdue) lines.push(`${overdue} overdue`)
         add({
@@ -154,7 +181,8 @@ export function buildSchedule(
     }
 
     for (const t of due) {
-      if (!t.dueTime) continue
+      // Snoozed past its due time on purpose: no "Due now".
+      if (!t.dueTime || t.due !== key) continue
       const list = t.listId ? listName.get(t.listId) : undefined
       add({
         at: dateAt(key, t.dueTime),
@@ -192,6 +220,23 @@ export function buildSchedule(
 
   const horizon = toKey(addDays(now, days))
   const within = (key: string) => key >= today && key < horizon
+
+  // Early reminders ("remind 2d"): a timed task that many minutes before; one without a
+  // time at the morning time, that many whole days before (at least one).
+  const windowEnd = dateAt(horizon, '00:00')
+  for (const t of open) {
+    if (!t.due || !t.remindBefore || t.remindBefore <= 0) continue
+    const at = earlyAt(t.due, t.dueTime, t.remindBefore, morning)
+    if (at >= windowEnd ||(t.snoozedUntil && toKey(new Date(at)) < t.snoozedUntil)) continue
+    const list = t.listId ? listName.get(t.listId) : undefined
+    add({
+      at,
+      title: t.title,
+      body: [earlyText(t.due, t.dueTime, t.remindBefore, at), list].filter(Boolean).join(' · '),
+      url: '#/tasks',
+      tag: `task-early-${t.id}`,
+    })
+  }
 
   // Exams: a week before (morning), the evening before, and an hour before
   for (const x of exams) {

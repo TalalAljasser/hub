@@ -57,6 +57,32 @@ describe('parseTask', () => {
   it('defaults a daily task with no date to today', () => {
     expect(parseTask('read quran daily', NOW)).toMatchObject({ title: 'read quran', repeat: 'daily', due: '2026-12-06' })
   })
+
+  it('reads an early reminder', () => {
+    expect(parseTask('essay due fri 5pm remind 2d #school', NOW)).toMatchObject({
+      title: 'essay',
+      due: '2026-12-11',
+      dueTime: '17:00',
+      remindBefore: 2880,
+      listName: 'school',
+    })
+    expect(parseTask('dentist tomorrow 3pm remind 1h', NOW)).toMatchObject({ title: 'dentist', due: '2026-12-07', dueTime: '15:00', remindBefore: 60 })
+    expect(parseTask('rent dec 28 remind me 1 week before', NOW)).toMatchObject({ title: 'rent', due: '2026-12-28', remindBefore: 10080 })
+    expect(parseTask('flight dec 20 remind 3 days', NOW)).toMatchObject({ title: 'flight', due: '2026-12-20', remindBefore: 4320 })
+    expect(parseTask('standup tomorrow 9am remind 30 minutes', NOW)).toMatchObject({ title: 'standup', dueTime: '09:00', remindBefore: 30 })
+  })
+
+  it('leaves "remind" alone when it isn’t a reminder', () => {
+    const t = parseTask('remind mum about dinner', NOW)
+    expect(t.title).toBe('remind mum about dinner')
+    expect(t.remindBefore).toBeUndefined()
+  })
+
+  it('reads how much energy it takes', () => {
+    expect(parseTask('tidy desk ~easy', NOW)).toMatchObject({ title: 'tidy desk', energy: 'low' })
+    expect(parseTask('write chapter 2 ~hard tomorrow', NOW)).toMatchObject({ title: 'write chapter 2', energy: 'high', due: '2026-12-07' })
+    expect(parseTask('reply to emails', NOW).energy).toBeUndefined()
+  })
 })
 
 describe('parseEvent', () => {
@@ -109,6 +135,23 @@ describe('recurrence', () => {
   })
   it('moves a future weekly task by one week', () => {
     expect(rollForward('2026-12-10', 'weekly', NOW)).toBe('2026-12-17')
+  })
+  it('brings a monthly task on the 31st back to the 31st after a short month', () => {
+    const jan = new Date(2027, 0, 31, 9)
+    expect(rollForward('2027-01-31', 'monthly', jan, 31)).toBe('2027-02-28')
+    expect(rollForward('2027-02-28', 'monthly', new Date(2027, 1, 28, 9), 31)).toBe('2027-03-31')
+    expect(rollForward('2027-03-31', 'monthly', new Date(2027, 2, 31, 9), 31)).toBe('2027-04-30')
+    expect(rollForward('2027-04-30', 'monthly', new Date(2027, 3, 30, 9), 31)).toBe('2027-05-31')
+    // The 30th skips to 28 Feb and back to 30 Mar.
+    expect(rollForward('2027-02-28', 'monthly', new Date(2027, 1, 28, 9), 30)).toBe('2027-03-30')
+  })
+  it('keeps a monthly task overdue by months on its day', () => {
+    expect(rollForward('2026-08-31', 'monthly', NOW, 31)).toBe('2026-12-31')
+    expect(rollForward('2026-10-29', 'monthly', new Date(2027, 1, 10), 29)).toBe('2027-02-28')
+  })
+  it('keeps a yearly 29 February on the 29th in leap years', () => {
+    expect(rollForward('2028-02-29', 'yearly', new Date(2028, 1, 29, 9), 29)).toBe('2029-02-28')
+    expect(rollForward('2031-02-28', 'yearly', new Date(2031, 1, 28, 9), 29)).toBe('2032-02-29')
   })
   it('matches weekly events on the same weekday only', () => {
     const ev = { date: '2026-12-07', repeat: 'weekly' as const }
