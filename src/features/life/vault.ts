@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { db, newId } from '../../db'
 import type { VaultItem } from '../../types'
-import { createVault, open, openText, seal, sealText, unlockVault, type Sealed, type VaultHeader } from './vaultCrypto'
+import { createVault, keyOpens, open, openText, seal, sealText, unlockVault, type Sealed, type VaultHeader } from './vaultCrypto'
 
 /**
  * The vault while Hub is open: the key lives only in this module's memory (never stored,
@@ -89,6 +89,25 @@ export async function unlock(passphrase: string): Promise<boolean> {
   return !!k
 }
 
+/** The vault was changed on another device (a new passphrase, or erased) while it was open here. */
+export class VaultChangedError extends Error {
+  constructor() {
+    super('The vault was changed on another device, perhaps a new passphrase. Unlock it again.')
+  }
+}
+
+/**
+ * Before anything is sealed: the key must still open the vault as it's saved now. If the
+ * passphrase was changed on another device while the vault was open here, an item sealed
+ * with the old key could never be opened with the new passphrase. Locks and throws if not.
+ */
+async function checkKey(k: CryptoKey): Promise<VaultHeader> {
+  const header = await getHeader()
+  if (header && (await keyOpens(k, header))) return header
+  lockVault()
+  throw new VaultChangedError()
+}
+
 /* ---------- Items ---------- */
 
 const pack = (s: Sealed) => `${s.iv}.${s.data}`
@@ -125,6 +144,7 @@ async function sealItem(k: CryptoKey, id: string, title: string, bytes: Uint8Arr
 
 export async function saveNote(k: CryptoKey, id: string | null, title: string, text: string): Promise<string> {
   touchVault()
+  await checkKey(k)
   const now = Date.now()
   const itemId = id ?? newId()
   const bytes = new TextEncoder().encode(text)
@@ -164,6 +184,7 @@ export async function prepareFile(file: File): Promise<{ bytes: Uint8Array<Array
 export async function addFile(k: CryptoKey, file: File): Promise<string> {
   const { bytes, mime, name } = await prepareFile(file)
   touchVault()
+  await checkKey(k)
   const id = newId()
   const now = Date.now()
   const sealed = await sealItem(k, id, name, bytes)
@@ -173,15 +194,19 @@ export async function addFile(k: CryptoKey, file: File): Promise<string> {
 
 export async function renameItem(k: CryptoKey, item: VaultItem, title: string): Promise<void> {
   touchVault()
+  await checkKey(k)
   const t = await sealText(k, title.trim() || 'Untitled', `title:${item.id}`)
   await db.vault.update(item.id, { title: pack(t), updatedAt: Date.now() })
 }
 
 /**
  * A new passphrase: everything is opened with the old key and sealed again with the new
- * one, then saved in one go (so it's all or nothing).
+ * one, then saved in one go (so it's all or nothing). If anything in the vault changed
+ * meanwhile (synced from another device), nothing is saved: it would be left sealed with
+ * the old passphrase, or an edit made there lost.
  */
 export async function changePassphrase(oldKey: CryptoKey, passphrase: string): Promise<void> {
+  const before = await checkKey(oldKey)
   const items = await db.vault.toArray()
   const { header, key: k } = await createVault(passphrase)
   const resealed: VaultItem[] = []
@@ -190,10 +215,21 @@ export async function changePassphrase(oldKey: CryptoKey, passphrase: string): P
     resealed.push({ ...item, ...(await sealItem(k, item.id, title, data)), updatedAt: Date.now() })
   }
   await db.transaction('rw', db.vault, db.prefs, async () => {
+    const now = new Map<string, number>()
+    await db.vault.each((i) => void now.set(i.id, i.updatedAt))
+    const salt = (await getHeader())?.salt
+    if (salt !== before.salt || !sameItems(items, now)) {
+      throw new Error('Something in the vault changed on another device while this was running. Nothing was changed: try again.')
+    }
     await db.vault.bulkPut(resealed)
     await db.prefs.put({ id: VAULT_PREF, value: header })
   })
   setKey(k)
+}
+
+/** The same items, none changed since (by id and updatedAt). */
+export function sameItems(before: Pick<VaultItem, 'id' | 'updatedAt'>[], now: Map<string, number>): boolean {
+  return before.length === now.size && before.every((i) => now.get(i.id) === i.updatedAt)
 }
 
 /** Forgot the passphrase: removes every vault item and the vault itself. Can't be undone. */
@@ -203,6 +239,19 @@ export async function eraseVault(): Promise<void> {
     await db.vault.clear()
     await db.prefs.delete(VAULT_PREF)
   })
+}
+
+/** Types a vault file may be opened as; anything else opens as a plain download. */
+const VIEWABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic', 'image/heif', 'image/avif', 'application/pdf', 'text/plain'])
+
+/**
+ * The type to open a decrypted file as. A file opened from the vault runs as Hub, so an
+ * HTML or SVG file kept as itself could run code with all your data: those open as plain
+ * downloads instead.
+ */
+export function viewType(mime: string | undefined): string {
+  const m = (mime ?? '').toLowerCase().split(';')[0].trim()
+  return VIEWABLE.has(m) ? m : 'application/octet-stream'
 }
 
 export function sizeWords(bytes: number): string {

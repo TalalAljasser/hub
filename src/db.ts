@@ -303,18 +303,43 @@ export async function exportBackup(): Promise<Backup> {
   }
 }
 
-export async function importBackup(data: unknown): Promise<void> {
+/** The vault's header (salt and check value) in the prefs table; see features/life/vault.ts. */
+const VAULT_HEADER_ID = 'vault'
+
+/**
+ * Vault items only open with the vault they were sealed in. If this device's vault isn't
+ * the backup's (a new passphrase, or a fresh vault, since the backup), restoring the
+ * backup's header and items would leave everything sealed since unopenable for good.
+ */
+export function vaultClash(current: unknown, backup: unknown): boolean {
+  const salt = (h: unknown) => (h && typeof h === 'object' ? (h as { salt?: unknown }).salt : undefined)
+  const a = salt(current)
+  const b = salt(backup)
+  return typeof a === 'string' && typeof b === 'string' && a !== b
+}
+
+/**
+ * Puts a backup's rows back (adding to what's here; nothing is cleared). Returns how many
+ * vault items were left out because they belong to a different vault (see vaultClash).
+ */
+export async function importBackup(data: unknown): Promise<{ vaultSkipped: number }> {
   const b = data as Partial<Backup>
   if (!b || b.app !== 'hub' || !Array.isArray(b.tasks)) {
     throw new Error('This file is not a Hub backup.')
   }
   const tables: Record<string, unknown[]> = { tasks: b.tasks, lists: b.lists ?? [], events: b.events ?? [], ideas: b.ideas ?? [], ...b.tables }
-  await db.transaction('rw', [...DATA_TABLES.map((t) => db.table(t)), db.kv], async () => {
+  const isHeader = (r: unknown) => !!r && typeof r === 'object' && (r as { id?: unknown }).id === VAULT_HEADER_ID
+  return db.transaction('rw', [...DATA_TABLES.map((t) => db.table(t)), db.kv], async () => {
+    const backupHeader = Array.isArray(tables.prefs) ? (tables.prefs.find(isHeader) as { value?: unknown } | undefined)?.value : undefined
+    const skip = vaultClash((await db.prefs.get(VAULT_HEADER_ID))?.value, backupHeader)
     for (const t of DATA_TABLES) {
-      const rows = tables[t]
-      if (Array.isArray(rows)) await db.table(t).bulkPut(stripSync(rows as object[]))
+      let rows = tables[t]
+      if (!Array.isArray(rows) || (skip && t === 'vault')) continue
+      if (skip && t === 'prefs') rows = rows.filter((r) => !isHeader(r))
+      await db.table(t).bulkPut(stripSync(rows as object[]))
     }
     await db.kv.bulkPut((b.settings ?? []).filter((r) => !isPrivateKey(r.key)))
+    return { vaultSkipped: skip && Array.isArray(tables.vault) ? tables.vault.length : 0 }
   })
 }
 

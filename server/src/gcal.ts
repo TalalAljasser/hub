@@ -295,13 +295,14 @@ function bad(msg: string): never {
 
 export function validCalendarId(v: unknown): string {
   // e.g. primary, you@gmail.com, abc123@group.calendar.google.com, en.uk#holiday@group.v.calendar.google.com
-  if (typeof v !== 'string' || !/^[\w.@#+%=:-]{1,256}$/.test(v)) bad('That isn’t a calendar.')
+  // Not "." or "..": in a URL those mean "this" and "up a level" (DELETE …/events/.. would hit the calendar itself).
+  if (typeof v !== 'string' || !/^[\w.@#+%=:-]{1,256}$/.test(v) || /^\.+$/.test(v)) bad('That isn’t a calendar.')
   return v as string
 }
 
 export function validEventId(v: unknown): string {
   // Google's ids, and an occurrence's id (series id + _20261210T100000Z).
-  if (typeof v !== 'string' || !/^[A-Za-z0-9_@.-]{1,1024}$/.test(v)) bad('That isn’t an event.')
+  if (typeof v !== 'string' || !/^[A-Za-z0-9_@.-]{1,1024}$/.test(v) || /^\.+$/.test(v)) bad('That isn’t an event.')
   return v as string
 }
 

@@ -78,8 +78,19 @@ export function nowForAi(now = new Date()): string {
   return `${format(now, 'EEEE d MMMM yyyy, HH:mm')}${tz ? ` (${tz})` : ''}`
 }
 
-/** Wraps user data for a prompt so instructions inside it are treated as data. */
+/**
+ * Wraps user data for a prompt so instructions inside it are treated as data. Any tag of
+ * the block's own name in the data (any case or spacing, opening or closing) is taken out,
+ * again until none is left, so an email can't end its block early: "</</email>email>"
+ * would otherwise turn into "</email>" after one pass.
+ */
 export function dataBlock(tag: string, value: unknown): string {
   const text = typeof value === 'string' ? value : JSON.stringify(value)
-  return `<${tag}>\n${text.replaceAll(`</${tag}>`, '')}\n</${tag}>`
+  const own = new RegExp(`<\\s*/?\\s*${tag.replace(/[^\w-]/g, '')}(?=[\\s/>])[^>]*>`, 'gi')
+  let clean = text
+  for (let before = ''; before !== clean; ) {
+    before = clean
+    clean = clean.replace(own, '')
+  }
+  return `<${tag}>\n${clean}\n</${tag}>`
 }

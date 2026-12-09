@@ -577,9 +577,13 @@ function DataCard() {
 
   async function restore(file: File) {
     try {
-      await importBackup(JSON.parse(await file.text()))
+      const { vaultSkipped } = await importBackup(JSON.parse(await file.text()))
       platform.haptic('success')
-      setMsg('Backup restored.')
+      setMsg(
+        vaultSkipped
+          ? `Backup restored, apart from ${vaultSkipped} vault ${vaultSkipped === 1 ? 'item' : 'items'}: ${vaultSkipped === 1 ? 'it uses' : 'they use'} a different passphrase from the vault here, so the vault was left as it is.`
+          : 'Backup restored.',
+      )
     } catch (e) {
       setMsg(e instanceof SyntaxError ? 'That file isn’t a Hub backup.' : e instanceof Error ? e.message : 'Couldn’t read that file.')
     }

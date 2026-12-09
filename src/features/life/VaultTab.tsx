@@ -261,6 +261,8 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
           disabled={adding}
           onClick={() => {
             holdOpen(true)
+            // Choosing nothing fires no change event: stop holding the vault open then too.
+            fileInput.current?.addEventListener('cancel', () => holdOpen(false), { once: true })
             fileInput.current?.click()
           }}
         >
