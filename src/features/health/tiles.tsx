@@ -2,6 +2,7 @@ import { Activity, Check, Dumbbell, Plus } from 'lucide-react'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
 import { todayKey } from '../../lib/dates'
+import { useProfile } from '../../lib/profile'
 import { useWhoop } from '../../lib/whoop'
 import type { SquareProps } from '../types'
 import { useHabitLogsOn, useHabits, useStoredDraft, useTemplates, useWorkouts } from './data'
@@ -62,10 +63,11 @@ export function HealthSquare({ go, now }: SquareProps) {
   )
 }
 
-/** One line under the habits: a workout in progress, Whoop recovery, a nudge to connect, or the next workout. */
+/** One line under the habits: a workout in progress, Whoop recovery (when it's on), a nudge to connect, or the next workout. */
 function HealthLine({ now }: { now: Date }) {
   const today = todayKey(now)
-  const { data, available } = useWhoop()
+  const [profile] = useProfile()
+  const { data, available } = useWhoop(profile.whoop)
   const templates = useTemplates()
   const workouts = useWorkouts()
   const draft = useStoredDraft()

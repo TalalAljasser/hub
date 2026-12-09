@@ -23,6 +23,7 @@ import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { EmailCard } from '../features/mail/settings'
+import { SchoolHealthSettings } from '../features/health/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { PALETTES, type PaletteId } from '../lib/palette'
 import {
@@ -111,6 +112,7 @@ export function SettingsPage({
         {PUSH_CONFIGURED && <RemindersCard />}
         {PUSH_CONFIGURED && <ReminderTimesCard />}
         <PrayerSettingsCard />
+        <SchoolHealthSettings />
         {PUSH_URL && <SiriCard />}
         {PUSH_URL && <EmailCard />}
         {PUSH_URL && <CalendarLinksCard />}

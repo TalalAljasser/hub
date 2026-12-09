@@ -4,8 +4,9 @@ import { newId } from '../../db'
 import { Button, ColorPicker, Field, IconButton, Sheet } from '../../components/ui'
 import { addMinutesToTime, todayKey } from '../../lib/dates'
 import { COLORS, type CalEvent, type ColorName, type Course } from '../../types'
+import { useSchoolPrefs } from './prefs'
 import { DAY_NAMES, sessionsFromEvents, type SessionDraft } from './schedule'
-import { deleteCourse, saveCourse, setArchived } from './store'
+import { removeCourse, saveCourse, setArchived } from './store'
 
 /**
  * Add or edit a course and its weekly class times. `course` is null for a new one;
@@ -29,6 +30,8 @@ export function CourseSheet({
   const [credits, setCredits] = useState(course?.credits !== undefined ? String(course.credits) : '')
   const [room, setRoom] = useState(course?.room ?? '')
   const [teacher, setTeacher] = useState(course?.teacher ?? '')
+  const [travel, setTravel] = useState(course?.travelMinutes !== undefined ? String(course.travelMinutes) : '')
+  const [schoolPrefs] = useSchoolPrefs()
   const [sessions, setSessions] = useState<SessionDraft[]>(() => (course ? sessionsFromEvents(events, course) : []))
   const [until, setUntil] = useState(() => events.find((e) => e.repeatUntil)?.repeatUntil ?? '')
   const archived = !!course?.archived
@@ -49,6 +52,7 @@ export function CourseSheet({
   async function save() {
     if (!name.trim()) return
     const n = Number(credits.replace(',', '.'))
+    const t = Number(travel)
     const saved: Course = {
       ...(course ?? { id: newId(), archived: 0, createdAt: 0, updatedAt: 0 }),
       name: name.trim(),
@@ -57,6 +61,7 @@ export function CourseSheet({
       credits: credits.trim() && Number.isFinite(n) && n > 0 ? n : undefined,
       room: room.trim() || undefined,
       teacher: teacher.trim() || undefined,
+      travelMinutes: travel.trim() && Number.isFinite(t) && t >= 0 && t <= 600 ? Math.round(t) : undefined,
     }
     await saveCourse(saved, sessions, until || undefined)
     onClose()
@@ -74,10 +79,8 @@ export function CourseSheet({
               <Button
                 variant="danger"
                 onClick={async () => {
-                  if (confirm(`Delete “${course.name}”? Its class times and grades are deleted too. Exams and study time are kept.`)) {
-                    await deleteCourse(course.id)
-                    onClose()
-                  }
+                  await removeCourse(course.id, course.name)
+                  onClose()
                 }}
               >
                 <Trash2 size={16} /> Delete
@@ -138,9 +141,24 @@ export function CourseSheet({
             <input className="field" value={room} onChange={(e) => setRoom(e.target.value)} placeholder="Building / room" />
           </Field>
         </div>
-        <Field label="Teacher">
-          <input className="field" value={teacher} onChange={(e) => setTeacher(e.target.value)} placeholder="Dr. …" />
-        </Field>
+        <div className="grid grid-cols-[1fr_8rem] gap-3">
+          <Field label="Teacher">
+            <input className="field" value={teacher} onChange={(e) => setTeacher(e.target.value)} placeholder="Dr. …" />
+          </Field>
+          <Field label="Travel (min)">
+            <input
+              className="field"
+              inputMode="numeric"
+              value={travel}
+              onChange={(e) => setTravel(e.target.value.replace(/[^\d]/g, ''))}
+              placeholder={String(schoolPrefs.travelMinutes)}
+              aria-describedby="travel-hint"
+            />
+          </Field>
+        </div>
+        <p id="travel-hint" className="-mt-2 text-xs text-slate-400 dark:text-slate-500">
+          Travel time is how long it takes to get to its classes and exams, for “time to leave” alerts. Blank uses your usual {schoolPrefs.travelMinutes} min.
+        </p>
 
         <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
           <h3 className="mb-1 text-sm font-semibold">Class times</h3>

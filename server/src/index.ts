@@ -11,6 +11,7 @@
  */
 import { ackPayments, deletePayLink, getPayments, newPayLink, pay, payLinkStatus } from './applepay'
 import { bankCallback, bankDisconnect, bankStart, bankStatus, bankTransactions } from './bank'
+import { ackHealthDays, deleteHealthLink, getHealthDays, healthLinkStatus, healthPost, newHealthLink } from './health'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
 import { AI_RUN_MAX_BODY, aiDraft, aiRun } from './ai'
 import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction } from './mail'
@@ -102,6 +103,8 @@ async function route(req: Request, env: Env): Promise<Response> {
   if ((m === 'POST' || m === 'GET') && parts[0] === 'capture' && parts.length === 2) return capture(req, env, parts[1])
   // Apple Pay auto-log: an iPhone automation posts each card tap to the secret pay link.
   if ((m === 'POST' || m === 'GET') && parts[0] === 'pay' && parts.length === 2) return pay(req, env, parts[1])
+  // Apple Health: an iPhone Shortcut posts the day's numbers to the secret health link (key in the query).
+  if ((m === 'POST' || m === 'GET') && pathname === '/apple-health') return healthPost(req, env)
 
   // Whoop sends the browser back here after you connect.
   if (m === 'GET' && pathname === '/whoop/callback') return whoopCallback(req, env)
@@ -163,6 +166,13 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   if (m === 'GET' && pathname === '/payments') return getPayments(env)
   if (m === 'POST' && pathname === '/payments/ack') return ackPayments(env, parseJson(await readBody(req)))
+  if (pathname === '/health-link') {
+    if (m === 'GET') return healthLinkStatus(env)
+    if (m === 'POST') return newHealthLink(env, origin)
+    if (m === 'DELETE') return deleteHealthLink(env)
+  }
+  if (m === 'GET' && pathname === '/health-days') return getHealthDays(env)
+  if (m === 'POST' && pathname === '/health-days/ack') return ackHealthDays(env, parseJson(await readBody(req)))
   if (m === 'POST' && pathname === '/ai/draft') return aiDraft(env, parseJson(await readBody(req)))
   if (m === 'POST' && pathname === '/ai/run') return aiRun(env, parseJson(await readBody(req, AI_RUN_MAX_BODY)))
   if (parts[0] === 'mail') {

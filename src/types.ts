@@ -111,6 +111,8 @@ export interface Course {
   teacher?: string
   /** Final grade points if known (e.g. 4.0 or 5.0 scale); otherwise worked out from assessments. */
   gradePoints?: number
+  /** Minutes it takes to get to this course's classes and exams (leave-by alerts); missing = the default. */
+  travelMinutes?: number
   archived: 0 | 1
   createdAt: number
   updatedAt: number
@@ -516,6 +518,8 @@ export interface Meal {
   protein?: number
   carbs?: number
   fat?: number
+  /** The numbers are Claude's estimate from a photo (checked by you before saving). */
+  estimated?: boolean
   createdAt: number
   updatedAt: number
 }

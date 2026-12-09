@@ -7,6 +7,12 @@ export interface GpaPref {
   scale: GpaScale
   /** Goal percentage per course id, for the "needed on the rest" helper. */
   goals?: Record<string, number>
+  /** What "What do I need?" lists; missing = UK classes in the UK, letters elsewhere. */
+  targetSet?: TargetSet
+  /** Your own target percentages (targetSet 'custom'). */
+  customTargets?: number[]
+  /** A term GPA to aim for. */
+  gpaGoal?: number
 }
 
 export const DEFAULT_GPA_PREF: GpaPref = { scale: 4 }
@@ -175,4 +181,124 @@ export function parseScore(text: string): number | undefined {
   }
   const pct = /^(\d+(?:\.\d+)?)\s*%?$/.exec(t)
   return pct ? Number(pct[1]) : undefined
+}
+
+/* ---------- What do I need? ---------- */
+
+/** Which targets "What do I need?" lists: letter grades, UK degree classes, or your own percentages. */
+export type TargetSet = 'letters' | 'classes' | 'custom'
+
+export interface Target {
+  label: string
+  /** Lowest percentage that counts. */
+  percent: number
+  /** Grade points for a letter target. */
+  points?: number
+}
+
+export const UK_CLASSES: Target[] = [
+  { label: 'First', percent: 70 },
+  { label: '2:1', percent: 60 },
+  { label: '2:2', percent: 50 },
+  { label: 'Third', percent: 40 },
+]
+
+export const DEFAULT_CUSTOM_TARGETS = [70, 60, 50]
+
+/** The targets to show, highest first. */
+export function targetsFor(set: TargetSet, scale: GpaScale, custom: number[] = DEFAULT_CUSTOM_TARGETS): Target[] {
+  if (set === 'classes') return UK_CLASSES
+  if (set === 'custom') {
+    const list = [...new Set(custom.filter((n) => Number.isFinite(n) && n > 0 && n <= 100).map(clean))].sort((a, b) => b - a)
+    return list.map((n) => ({ label: `${n}%`, percent: n }))
+  }
+  return SCALES[scale].filter((b) => Number.isFinite(b.min)).map((b) => ({ label: b.letter, percent: b.min, points: b.points }))
+}
+
+/** Reads "70, 60 50%" -> [70, 60, 50] */
+export function parseTargets(text: string): number[] {
+  return (text.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.'))).filter((n) => n > 0 && n <= 100)
+}
+
+/**
+ * - secured: you get it even with 0 on everything left
+ * - needed: `score` is the average you need on the rest
+ * - unreachable: you'd need over 100%
+ * - met / missed: nothing left to grade
+ */
+export type NeedStatus = 'secured' | 'needed' | 'unreachable' | 'met' | 'missed'
+
+export interface NeedRow extends Target {
+  status: NeedStatus
+  /** Average needed on the rest (status 'needed'), rounded up to 0.1. */
+  score?: number
+}
+
+export function whatDoINeed(items: Item[], targets: Target[]): { remaining: number; rows: NeedRow[] } {
+  const { percent } = courseGrade(items)
+  let remaining = 0
+  const rows = targets.map((t): NeedRow => {
+    const need = neededForTarget(items, t.percent)
+    if (!need) return { ...t, status: percent !== null && percent >= t.percent ? 'met' : 'missed' }
+    remaining = need.remaining
+    if (need.score <= 0) return { ...t, status: 'secured' }
+    if (need.score > 100) return { ...t, status: 'unreachable' }
+    return { ...t, status: 'needed', score: Math.ceil(clean(need.score) * 10) / 10 }
+  })
+  return { remaining, rows }
+}
+
+/** Is everything in this course graded (nothing left that could change the grade)? */
+export function fullyGraded(items: Item[]): boolean {
+  return items.length > 0 && neededForTarget(items, 0) === null
+}
+
+/** One course's part in a GPA: credits and, if its grade is settled, its points. */
+export interface GpaCourse {
+  credits?: number
+  /** Points when the final grade is known (set by hand, or everything graded); null while there's work left. */
+  fixed: number | null
+}
+
+export interface GpaTargetResult {
+  /**
+   * secured: even the lowest grade in every open course gets there; needed: see `band`;
+   * met / missed: no open courses left; none: no courses with credits.
+   */
+  status: 'secured' | 'needed' | 'unreachable' | 'met' | 'missed' | 'none'
+  /** Average grade points needed across the open courses. */
+  average?: number
+  /** The lowest band that, in every open course, gets there. */
+  band?: GradeBand
+  openCourses: number
+  openCredits: number
+}
+
+/** What average you need across the courses still going to finish the term on a `target` GPA. */
+export function gpaTarget(courses: GpaCourse[], target: number, scale: GpaScale): GpaTargetResult {
+  let fixedSum = 0
+  let fixedCredits = 0
+  let openCredits = 0
+  let openCourses = 0
+  for (const c of courses) {
+    if (!c.credits || c.credits <= 0) continue
+    if (c.fixed === null) {
+      openCredits += c.credits
+      openCourses++
+    } else {
+      fixedSum += c.fixed * c.credits
+      fixedCredits += c.credits
+    }
+  }
+  if (openCredits === 0) {
+    if (fixedCredits === 0) return { status: 'none', openCourses, openCredits }
+    return { status: clean(fixedSum / fixedCredits) >= target ? 'met' : 'missed', openCourses, openCredits }
+  }
+  const average = clean((target * (fixedCredits + openCredits) - fixedSum) / openCredits)
+  const bands = SCALES[scale]
+  const rounded = Math.round(average * 100) / 100
+  if (average <= bands[bands.length - 1].points) return { status: 'secured', average: rounded, openCourses, openCredits }
+  if (average > bands[0].points) return { status: 'unreachable', average: rounded, openCourses, openCredits }
+  const band = [...bands].reverse().find((b) => b.points >= average)!
+  return { status: 'needed', average: rounded, band, openCourses, openCredits }
 }
