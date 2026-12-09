@@ -1,5 +1,5 @@
 import { differenceInCalendarDays, isValid } from 'date-fns'
-import { formatTime, fromKey } from '../../lib/dates'
+import { formatDate, formatTime, fromKey } from '../../lib/dates'
 
 /* Small time helpers shared by the Now card and the day timeline. */
 
@@ -44,13 +44,13 @@ export type TimeFmt = (hhmm: string) => string
 
 export const defaultFmt: TimeFmt = formatTime
 
-/** "yesterday", "Monday", "3 Dec" for a past day key. */
+/** "yesterday", "Monday", "3 Dec" (or "Dec 3": the device's own order) for a past day key. */
 export function pastDayWords(key: string, now: Date): string {
   const d = fromKey(key)
   if (!isValid(d)) return 'earlier'
   const diff = differenceInCalendarDays(now, d)
   if (diff <= 0) return 'today'
   if (diff === 1) return 'yesterday'
-  if (diff < 7) return d.toLocaleDateString('en-GB', { weekday: 'long' })
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  if (diff < 7) return formatDate(d, { weekday: 'long' })
+  return formatDate(d, { day: 'numeric', month: 'short' })
 }

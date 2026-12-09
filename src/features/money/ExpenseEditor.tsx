@@ -178,7 +178,7 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
           </p>
         )}
         <Field label="Note">
-          <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Coffee with Sara" />
+          <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Coffee with Alex" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Category">

@@ -1,10 +1,14 @@
-import { format, formatDistanceStrict } from 'date-fns'
+import { formatDistanceStrict } from 'date-fns'
 import { AlertTriangle, Check, Landmark, Link2, Loader2, RefreshCw, Unlink } from 'lucide-react'
-import { useEffect, useRef } from 'react'
-import { Button, Card, cx } from '../../components/ui'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button, Card, Field, cx } from '../../components/ui'
 import { daysLeft, useBank } from '../../lib/bank'
+import { formatDate } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
+import { useProfile } from '../../lib/profile'
+import { countryName } from '../profile/countries'
 import { ServerGated } from '../profile/ServerNote'
+import { BANK_COUNTRIES, defaultBankCountry } from './bank'
 
 /** What happened when you came back from the bank's page. */
 const RESULT: Record<string, { text: string; ok?: boolean }> = {
@@ -15,19 +19,12 @@ const RESULT: Record<string, { text: string; ok?: boolean }> = {
   noaccounts: { text: 'No accounts were shared. Link again and tick your accounts.' },
 }
 
-/**
- * The one bank Hub can link for now: Enable Banking's free tier covers EU banks only, so
- * this is Revolut's EU entity (Lithuania).
- */
-const BANK = 'Revolut'
-const COUNTRY = 'LT'
-
 interface Props {
   result: string | null
   onSeeSpending: () => void
 }
 
-/** Live Revolut link (EU accounts), when this account may use the Hub server. */
+/** A live, read-only link to your bank (UK and Europe), when this account may use the Hub server. */
 export function BankCard(props: Props) {
   return (
     <ServerGated>
@@ -42,6 +39,12 @@ function BankLink({ result, onSeeSpending }: Props) {
   const banner = result ? RESULT[result] : undefined
   const startedSync = useRef(false)
   const now = useNow(30_000).getTime()
+  const [profile] = useProfile()
+  // Which bank to link: the country starts on where you live (when the link reaches it).
+  const [pickedCountry, setPickedCountry] = useState('')
+  const [bankName, setBankName] = useState('')
+  const country = pickedCountry || defaultBankCountry(profile.country) || ''
+  const countries = useMemo(() => BANK_COUNTRIES.map((code) => ({ code, name: countryName(code) })).sort((a, b) => a.name.localeCompare(b.name)), [])
 
   // Coming back linked: fetch transactions straight away (banks give the most history now).
   useEffect(() => {
@@ -53,8 +56,11 @@ function BankLink({ result, onSeeSpending }: Props) {
   if (!available) return null
 
   const left = daysLeft(state.validUntil, now)
-  const name = state.bank ?? BANK
+  const name = state.bank ?? 'Your bank'
   const linked = state.connected && !state.expired
+  // Linking again goes back to the same bank; otherwise you choose one.
+  const relink = state.expired && state.country && state.bank ? { country: state.country, bank: state.bank } : null
+  const choosing = !linked && !relink
 
   return (
     <Card>
@@ -79,7 +85,7 @@ function BankLink({ result, onSeeSpending }: Props) {
           <Landmark size={20} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{linked ? `${name} is linked` : state.expired ? `${name} link ended` : 'Link Revolut (EU account)'}</p>
+          <p className="font-medium">{linked ? `${name} is linked` : state.expired ? `${name} link ended` : 'Connect your bank'}</p>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {linked
               ? state.syncedAt
@@ -87,10 +93,28 @@ function BankLink({ result, onSeeSpending }: Props) {
                 : 'Not synced yet.'
               : state.expired
                 ? 'Banks ask you to re-approve every few months. Link again to keep it syncing.'
-                : 'For Revolut EU accounts (IBAN starting LT). New spending shows up by itself. Read-only.'}
+                : 'For banks in the UK and Europe. New spending shows up by itself. Read-only.'}
           </p>
         </div>
       </div>
+
+      {choosing && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <Field label="Country" hint="Is your bank somewhere else? Import a CSV statement instead.">
+            <select className="field" value={country} onChange={(e) => setPickedCountry(e.target.value)}>
+              {!country && <option value="">Choose a country</option>}
+              {countries.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Bank" hint="Its name as the bank writes it, e.g. ING or Monzo.">
+            <input className="field" value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Your bank’s name" autoComplete="off" maxLength={80} />
+          </Field>
+        </div>
+      )}
 
       {linked && (state.accounts?.length ?? 0) > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -106,7 +130,7 @@ function BankLink({ result, onSeeSpending }: Props) {
       {linked && left !== undefined && (
         <p className={cx('mt-3 flex items-center gap-1.5 text-xs', left <= 7 ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400')}>
           {left <= 7 && <AlertTriangle size={14} />}
-          Access ends {format(new Date(state.validUntil!), 'd MMM yyyy')}
+          Access ends {formatDate(new Date(state.validUntil!), { day: 'numeric', month: 'short', year: 'numeric' })}
           {left <= 7 ? ` (${left === 0 ? 'today' : `in ${left} ${left === 1 ? 'day' : 'days'}`}). Link again to keep it going.` : ''}
         </p>
       )}
@@ -128,13 +152,13 @@ function BankLink({ result, onSeeSpending }: Props) {
               {busy ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />} Sync now
             </Button>
             {left !== undefined && left <= 7 && (
-              <Button disabled={busy} onClick={() => void connect(state.country ?? COUNTRY, state.bank ?? BANK)}>
+              <Button disabled={busy || !state.country || !state.bank} onClick={() => void connect(state.country ?? '', state.bank ?? '')}>
                 <Link2 size={16} /> Link again
               </Button>
             )}
             <Button
               variant="ghost"
-              className="ml-auto"
+              className="ms-auto"
               disabled={busy}
               onClick={() => {
                 if (confirm(`Unlink ${name}? New transactions stop coming in. The ones already in Money stay.`)) void disconnect()
@@ -145,9 +169,19 @@ function BankLink({ result, onSeeSpending }: Props) {
           </>
         ) : (
           <>
-            <Button variant="primary" disabled={busy || !state.configured || !navigator.onLine} onClick={() => void connect(COUNTRY, BANK)}>
-              {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} {state.expired ? 'Link again' : 'Connect Revolut'}
-            </Button>
+            {relink ? (
+              <Button variant="primary" disabled={busy || !state.configured || !navigator.onLine} onClick={() => void connect(relink.country, relink.bank)}>
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} Link again
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                disabled={busy || !state.configured || !navigator.onLine || !country || !bankName.trim()}
+                onClick={() => void connect(country, bankName.trim())}
+              >
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Link2 size={16} />} Connect your bank
+              </Button>
+            )}
           </>
         )}
       </div>

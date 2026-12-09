@@ -34,14 +34,18 @@ export function phaseWords(p: TripPhase): string {
   return p.days === 1 ? 'Back yesterday' : p.days < 14 ? `Back ${p.days} days ago` : 'Done'
 }
 
-/** "12–19 Dec", "28 Nov – 3 Dec", "30 Dec 2026 – 4 Jan 2027" (years only when not this year). */
-export function tripDates(trip: Pick<Trip, 'start' | 'end'>, thisYear: number): string {
+/**
+ * "12–19 Dec", "28 Nov – 3 Dec", "30 Dec 2026 – 4 Jan 2027" (years only when not this
+ * year), in the device's own date order ("Dec 12–19" in the US). `locale` is for tests.
+ */
+export function tripDates(trip: Pick<Trip, 'start' | 'end'>, thisYear: number, locale?: string): string {
   const s = dayOf(trip.start)
   const e = dayOf(trip.end >= trip.start ? trip.end : trip.start)
-  const year = (d: Date) => (d.getFullYear() !== thisYear ? ` ${d.getFullYear()}` : '')
-  if (trip.start === trip.end) return format(s, 'EEE d MMM') + year(s)
-  if (s.getMonth() === e.getMonth() && s.getFullYear() === e.getFullYear()) return `${format(s, 'd')}–${format(e, 'd MMM')}${year(e)}`
-  return `${format(s, 'd MMM')}${s.getFullYear() !== e.getFullYear() ? year(s) || ` ${s.getFullYear()}` : ''} – ${format(e, 'd MMM')}${year(e)}`
+  if (isNaN(s.getTime()) || isNaN(e.getTime())) return ''
+  const withYear = s.getFullYear() !== thisYear || e.getFullYear() !== thisYear
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) }
+  if (keyOf(s) === keyOf(e)) return new Intl.DateTimeFormat(locale, { weekday: 'short', ...opts }).format(s)
+  return new Intl.DateTimeFormat(locale, opts).formatRange(s, e)
 }
 
 /** Every day of the trip, first to last (at most 90). */
@@ -58,10 +62,17 @@ export function tripDays(trip: Pick<Trip, 'start' | 'end'>): string[] {
 
 /* ---------- Time zones ---------- */
 
+/**
+ * For working out offsets and comparing days, not for showing: a fixed locale whose parts
+ * are always plain 0-9 digits, whatever language the device is in. Anything shown to the
+ * user is formatted in the device's own locale instead.
+ */
+const PARTS_LOCALE = 'en-US-u-nu-latn'
+
 export function isTimeZone(tz: string | undefined): tz is string {
   if (!tz) return false
   try {
-    new Intl.DateTimeFormat('en-GB', { timeZone: tz })
+    new Intl.DateTimeFormat(PARTS_LOCALE, { timeZone: tz })
     return true
   } catch {
     return false
@@ -75,7 +86,7 @@ export function homeZone(): string {
 
 /** Minutes the zone is ahead of UTC at that moment (e.g. 180 for Riyadh, 60 for Paris in summer). */
 export function zoneOffset(tz: string, at: Date): number {
-  const parts = new Intl.DateTimeFormat('en-GB', {
+  const parts = new Intl.DateTimeFormat(PARTS_LOCALE, {
     timeZone: tz,
     hourCycle: 'h23',
     year: 'numeric',
@@ -112,7 +123,7 @@ export function timeIn(tz: string, at: Date): string {
 
 /** The weekday there, if it isn't the same day as here ("Thu"). */
 export function otherDay(tz: string, home: string, at: Date): string | null {
-  const day = (zone: string) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+  const day = (zone: string) => new Intl.DateTimeFormat(PARTS_LOCALE, { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
   return day(tz) === day(home) ? null : new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: 'short' }).format(at)
 }
 
@@ -146,7 +157,7 @@ export function flightTime(f: Flight, which: 'departs' | 'arrives', zone: string
   return v ? zonedTime(v, zone) : NaN
 }
 
-/** "BA 117", "LHR → JFK" */
+/** "UA 917 · JFK → NRT" */
 export function flightTitle(f: Flight): string {
   const route = f.from && f.to ? `${f.from} → ${f.to}` : f.to ? `to ${f.to}` : f.from ? `from ${f.from}` : ''
   return [f.number, route].filter(Boolean).join(' · ') || 'Flight'

@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { Button, Card, Empty, cx } from '../../components/ui'
 import { eventTimeLabel } from '../../components/events'
 import { BAR, DOT, SOFT, asColor } from '../../lib/colors'
-import { eventsOn, formatTime, fromKey, relativeDay, toKey } from '../../lib/dates'
+import { eventsOn, formatDate, formatTime, fromKey, relativeDay, toKey } from '../../lib/dates'
 import type { CalEvent, Course } from '../../types'
 import { WEEK_STARTS_ON, isOver, nowAndNext, sessionSummary, type ClassSlot } from './schedule'
 
@@ -92,7 +92,7 @@ export function TimetableTab({
                         )}
                       >
                         {relativeDay(key, now)}
-                        {key !== today && <span className="ml-1.5 font-medium normal-case">{format(fromKey(key), 'MMM d')}</span>}
+                        {key !== today && <span className="ml-1.5 font-medium normal-case">{formatDate(fromKey(key), { day: 'numeric', month: 'short' })}</span>}
                       </h3>
                       <ul className="space-y-1.5">
                         {events.map((ev) => (

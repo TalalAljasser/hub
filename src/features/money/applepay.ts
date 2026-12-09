@@ -16,17 +16,69 @@ export interface Payment {
   at: number
 }
 
+/** Dollars with a country in front: "US$", "C$", "A$", "NZ$", "HK$", "S$", "NT$", "MX$", "R$". Longest first. */
+const DOLLAR_PREFIX = /(?:^|[^A-Za-z])(US|CA|AU|NZ|HK|SG|NT|MX|A|C|S|R)\$/
+const DOLLARS: Record<string, string> = {
+  US: 'USD',
+  CA: 'CAD',
+  C: 'CAD',
+  AU: 'AUD',
+  A: 'AUD',
+  NZ: 'NZD',
+  HK: 'HKD',
+  SG: 'SGD',
+  S: 'SGD',
+  NT: 'TWD',
+  MX: 'MXN',
+  R: 'BRL',
+}
+
+/** Signs only one currency uses. Checked in order (E£ before £, CN¥ before the shared ¥). */
 const SYMBOLS: [RegExp, string][] = [
+  [/E£|ج\.?\s?م/, 'EGP'],
   [/£/, 'GBP'],
   [/€/, 'EUR'],
-  [/﷼|ر\.?\s?س|\bSR\b/i, 'SAR'],
-  [/د\.?\s?إ/, 'AED'],
-  [/US\$/, 'USD'],
-  [/¥/, 'JPY'],
   [/₹/, 'INR'],
+  [/₩/, 'KRW'],
   [/₺/, 'TRY'],
-  [/\$/, 'USD'],
+  [/₽/, 'RUB'],
+  [/₪/, 'ILS'],
+  [/₱/, 'PHP'],
+  [/₫/, 'VND'],
+  [/฿/, 'THB'],
+  [/₦/, 'NGN'],
+  [/zł/i, 'PLN'],
+  [/(?:^|[^A-Za-z])RM(?![A-Za-z])/, 'MYR'],
+  [/(?:^|[^A-Za-z])Rp(?![A-Za-z])/, 'IDR'],
+  [/CN¥|元|\bRMB\b/, 'CNY'],
+  [/円/, 'JPY'],
+  [/⃁|﷼|ر\.?\s?س|\bSR\b/i, 'SAR'],
+  [/د\.?\s?إ/, 'AED'],
+  [/د\.?\s?ك/, 'KWD'],
+  [/ر\.?\s?ق/, 'QAR'],
+  [/د\.?\s?ب/, 'BHD'],
+  [/ر\.?\s?ع/, 'OMR'],
 ]
+
+/** Signs several currencies share: your main currency when it's one of them, else the first. */
+const SHARED: [RegExp, string[]][] = [
+  [/\$/, ['USD', 'CAD', 'AUD', 'NZD', 'SGD', 'HKD', 'TWD', 'MXN', 'ARS', 'CLP', 'COP']],
+  [/¥|￥/, ['JPY', 'CNY']],
+  [/(?:^|[^A-Za-z])kr(?![A-Za-z])/i, ['SEK', 'NOK', 'DKK', 'ISK']],
+]
+
+/** The currency an amount is written in: a code ("SAR 18"), a sign ("€4"), else `fallback`. */
+export function currencyOf(text: string, fallback: string): string {
+  const code = text.match(/\b([A-Z]{3})\b/)?.[1]
+  if (code) return code
+  const dollar = DOLLAR_PREFIX.exec(text)?.[1]
+  if (dollar) return DOLLARS[dollar]
+  const own = SYMBOLS.find(([re]) => re.test(text))?.[1]
+  if (own) return own
+  const shared = SHARED.find(([re]) => re.test(text))?.[1]
+  if (shared) return shared.includes(fallback) ? fallback : shared[0]
+  return fallback
+}
 
 /**
  * A minus amount is money coming back: "-£3.10", "£-3.10", "−3.10", "3.10-", "(£3.10)"
@@ -46,8 +98,7 @@ export function isNegativeAmount(raw: string): boolean {
  */
 export function readAmount(raw: string, fallback: string): { amount: number; currency: string; negative: boolean } | null {
   const text = raw.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/٫/g, '.').replace(/٬/g, ',')
-  const code = text.match(/\b([A-Z]{3})\b/)?.[1]
-  const currency = code ?? SYMBOLS.find(([re]) => re.test(text))?.[1] ?? fallback
+  const currency = currencyOf(text, fallback)
   const m = text.match(/\d[\d.,\s  ']*/)
   if (!m) return null
   let num = m[0].replace(/[\s  ']/g, '').replace(/[.,]$/, '')
@@ -81,12 +132,13 @@ function withoutRefundWords(merchant: string): string {
     .trim()
 }
 
-/** "Revolut", "Mada ••1234" → a short name for where it was paid from. */
+/** "Monzo Metal" → "Monzo", "Mada ••1234" stays: a short name for where it was paid from. */
 export function cardName(card: string | undefined): string {
   const c = (card ?? '').trim()
   if (!c) return 'Apple Pay'
-  if (/revolut/i.test(c)) return 'Revolut'
-  return c.slice(0, 30)
+  // The card's tier says nothing about where the money came from.
+  const bank = c.replace(/\s+(metal|premium|plus|platinum|gold|silver|black|standard|ultra)$/i, '').trim()
+  return (bank || c).slice(0, 30)
 }
 
 export const AMOUNT_MISSING = 'amount missing'

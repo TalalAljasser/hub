@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Expense } from '../../types'
-import { SKIP_DUPLICATE, SKIP_PENDING, bankId, isInternalBank, readBank, type BankTx } from './bank'
+import { SKIP_DUPLICATE, SKIP_PENDING, bankId, defaultBankCountry, isInternalBank, readBank, type BankTx } from './bank'
 import { SKIP_INTERNAL } from './csv'
 
 const CATS = ['Food', 'Coffee', 'Groceries', 'Transport', 'Shopping', 'Other']
@@ -83,5 +83,15 @@ describe('readBank', () => {
     expect(readBank([tx({})], { categories: CATS, existing: [typed] }).rows).toHaveLength(1)
     const eur = expense({ currency: 'EUR' })
     expect(readBank([tx({})], { categories: CATS, existing: [eur] }).rows).toHaveLength(1)
+  })
+})
+
+describe('defaultBankCountry', () => {
+  it('starts on where you live, else the device’s region, when the bank link reaches it', () => {
+    expect(defaultBankCountry('fr', 'en-US')).toBe('FR')
+    expect(defaultBankCountry('', 'de-DE')).toBe('DE')
+    expect(defaultBankCountry('US', 'en-GB')).toBe('GB')
+    expect(defaultBankCountry('SA', 'ar-SA')).toBeUndefined()
+    expect(defaultBankCountry(undefined, 'en')).toBeUndefined()
   })
 })

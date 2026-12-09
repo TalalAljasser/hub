@@ -47,10 +47,15 @@ describe('countdown', () => {
     expect(phaseWords(tripPhase(trip({ end: '2026-12-18' }), '2026-12-18'))).toBe('Today')
   })
 
-  it('writes the dates', () => {
-    expect(tripDates(trip(), 2026)).toBe('18–22 Dec')
-    expect(tripDates(trip({ start: '2026-11-28', end: '2026-12-03' }), 2026)).toBe('28 Nov – 3 Dec')
-    expect(tripDates(trip({ start: '2026-12-30', end: '2027-01-04' }), 2026)).toBe('30 Dec 2026 – 4 Jan 2027')
+  it('writes the dates in the order the locale uses', () => {
+    // Intl puts thin spaces round the dash; plain spaces keep the checks readable.
+    const dates = (t: Partial<Trip>, locale: string) => tripDates(trip(t), 2026, locale).replace(/\s+/g, ' ')
+    expect(dates({}, 'en-GB')).toBe('18 – 22 Dec')
+    expect(dates({ start: '2026-11-28', end: '2026-12-03' }, 'en-GB')).toBe('28 Nov – 3 Dec')
+    expect(dates({ start: '2026-12-30', end: '2027-01-04' }, 'en-GB')).toBe('30 Dec 2026 – 4 Jan 2027')
+    expect(dates({ start: '2026-12-18', end: '2026-12-18' }, 'en-GB')).toBe('Fri 18 Dec')
+    expect(dates({}, 'en-US')).toBe('Dec 18 – 22')
+    expect(dates({ start: '2026-12-30', end: '2027-01-04' }, 'en-US')).toBe('Dec 30, 2026 – Jan 4, 2027')
   })
 
   it('lists every day', () => {

@@ -171,7 +171,7 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
         </Field>
 
         <Field label="Name (optional)">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Sara’s wedding" />
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Alex’s wedding" />
         </Field>
       </form>
     </Sheet>

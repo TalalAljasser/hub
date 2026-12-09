@@ -1,5 +1,5 @@
 import { addDays, differenceInCalendarDays } from 'date-fns'
-import { formatTime, fromKey, toKey } from '../../lib/dates'
+import { formatDate, formatTime, fromKey, toKey } from '../../lib/dates'
 import type { CalEvent } from '../../types'
 
 /**
@@ -106,18 +106,10 @@ export function withTiming<T extends CalEvent>(ev: T, t: Timing): T {
   return out
 }
 
-const dayFmt = (() => {
-  try {
-    return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
-  } catch {
-    return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-  }
-})()
-
-/** "Tue 22 Dec" (in the device's own date style). */
+/** "Tue 22 Dec" or "Tue, Dec 22" (in the device's own date style). */
 export function shortDay(key: string): string {
   const d = fromKey(key)
-  return Number.isNaN(d.getTime()) ? key : dayFmt.format(d)
+  return Number.isNaN(d.getTime()) ? key : formatDate(d, { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 /** "All day", "Sat 20 Dec – Tue 22 Dec", "7:00 pm – 8:00 pm", "7:00 pm – 1:00 am next day". */

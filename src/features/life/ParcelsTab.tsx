@@ -215,10 +215,10 @@ function ParcelSheet({ parcel, onClose }: { parcel: Parcel | null; onClose: () =
         }}
       >
         <Field label="Tracking number" hint={guess && !carrierTouched ? `Looks like ${CARRIER_NAMES[guess]}.` : 'From the shipping email or receipt.'}>
-          <input className="field font-mono" value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="e.g. AB123456789GB" autoCapitalize="characters" autoComplete="off" autoFocus={!parcel} />
+          <input className="field font-mono" value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="e.g. 1Z999AA10123456784" autoCapitalize="characters" autoComplete="off" autoFocus={!parcel} />
         </Field>
         <Field label="What is it">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. New trainers from ASOS" />
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Headphones from Amazon" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Carrier">

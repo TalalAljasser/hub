@@ -27,9 +27,12 @@ import { useSubscriptions } from './hooks'
 import { Approx } from './second'
 import { saveSubscription } from './store'
 
+/** Worldwide services first, then regional ones. */
 const SUGGESTIONS = [
-  'Netflix', 'Spotify', 'Apple Music', 'iCloud+', 'YouTube Premium', 'Shahid VIP', 'OSN+', 'Disney+', 'Amazon Prime',
-  'ChatGPT Plus', 'Claude Pro', 'Xbox Game Pass', 'PlayStation Plus', 'Gym', 'Mobile plan', 'Internet',
+  'Netflix', 'Spotify', 'Apple Music', 'Apple TV+', 'iCloud+', 'Apple One', 'YouTube Premium', 'Disney+', 'Amazon Prime',
+  'Max', 'Hulu', 'Paramount+', 'Google One', 'Microsoft 365', 'Adobe Creative Cloud', 'Dropbox', 'ChatGPT Plus',
+  'Claude Pro', 'Duolingo', 'Xbox Game Pass', 'PlayStation Plus', 'Nintendo Switch Online', 'Gym', 'Mobile plan',
+  'Internet', 'Shahid VIP', 'OSN+',
 ]
 
 const REMIND: { value: number; label: string }[] = [

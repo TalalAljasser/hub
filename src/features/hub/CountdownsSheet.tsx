@@ -1,4 +1,3 @@
-import { format } from 'date-fns'
 import { Hourglass, Pin, PinOff, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Square } from '../../components/Square'
@@ -6,7 +5,7 @@ import { SwipeRow } from '../../components/SwipeRow'
 import { removeWithUndo } from '../../components/Toast'
 import { Button, ColorPicker, Empty, Field, Sheet, Skeleton, Toggle, cx } from '../../components/ui'
 import { DOT } from '../../lib/colors'
-import { formatTime, fromKey, todayKey } from '../../lib/dates'
+import { formatDate, formatTime, fromKey, todayKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
 import { haptic } from '../../lib/haptics'
 import type { Countdown } from '../../types'
@@ -15,7 +14,7 @@ import { countdownParts, countdownWords, pinnedOnHub, sortCountdowns } from './c
 import { openSheet } from './sheetStore'
 import { saveCountdown, setPinned, useCountdowns, useCountdownsOrEmpty, type CountdownInput } from './store'
 
-/* Countdowns: "Eid", "flight home", "end of term". Pinned ones show on the hub. */
+/* Countdowns: "holiday", "birthday", "big exam". Pinned ones show on the hub. */
 
 export const COUNTDOWN_LOOK = { title: 'Countdowns', icon: Hourglass, tone: 'bg-fuchsia-500' }
 
@@ -60,7 +59,7 @@ export function CountdownsSheet({ open, onClose, editId, adding }: { open: boole
         </div>
       ) : list.length === 0 ? (
         <Empty icon={<Hourglass size={40} />} title="Nothing to count down to yet">
-          Add the things you’re looking forward to: a trip, Eid, the end of term. Pin one to see it on your hub.
+          Add the things you’re looking forward to: a trip, a birthday, the end of a project. Pin one to see it on your hub.
         </Empty>
       ) : (
         <ul className="-mx-4 divide-y divide-slate-100 dark:divide-slate-800">
@@ -81,7 +80,7 @@ export function CountdownsSheet({ open, onClose, editId, adding }: { open: boole
                         {!!c.pinned && <Pin size={12} className="shrink-0 text-fuchsia-500" fill="currentColor" aria-label="Pinned" />}
                       </span>
                       <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                        {format(fromKey(c.date), 'EEE d MMM yyyy')}
+                        {formatDate(fromKey(c.date), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                         {c.time ? ` · ${formatTime(c.time)}` : ''}
                       </span>
                     </span>
@@ -149,7 +148,7 @@ function CountdownEditor({ open, countdown, onClose, onDone }: { open: boolean; 
         }}
       >
         <Field label="What are you counting down to?">
-          <input className="field" value={draft.title} onChange={(e) => set({ title: e.target.value })} placeholder="Flight home, Eid, end of term…" autoFocus={!countdown} enterKeyHint="done" />
+          <input className="field" value={draft.title} onChange={(e) => set({ title: e.target.value })} placeholder="Holiday, birthday, big exam…" autoFocus={!countdown} enterKeyHint="done" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Date">

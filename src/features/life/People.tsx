@@ -243,7 +243,7 @@ function PersonSheet({ person, today, onClose }: { person: Person | null; today:
         }}
       >
         <Field label="Name">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!person} placeholder="e.g. Sara" />
+          <input className="field" value={name} onChange={(e) => setName(e.target.value)} autoFocus={!person} placeholder="e.g. Alex" />
         </Field>
 
         <div>
@@ -327,7 +327,7 @@ function PersonSheet({ person, today, onClose }: { person: Person | null; today:
           <span className="mt-1 block text-xs text-slate-400 dark:text-slate-500">
             {every && touch
               ? `The date is when you last talked. ${touch.overdue >= 0 ? 'Due now.' : `Next nudge ${dueWords(touch.overdue).toLowerCase()}.`}`
-              : 'Hub nudges you when it’s time to call or message, e.g. Mum every week.'}
+              : 'Hub nudges you when it’s time to call or message, e.g. a parent every week.'}
           </span>
         </div>
 

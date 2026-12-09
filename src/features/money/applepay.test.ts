@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardName, isNegativeAmount, isRefund, readAmount, readPayments } from './applepay'
+import { cardName, currencyOf, isNegativeAmount, isRefund, readAmount, readPayments } from './applepay'
 
 describe('readAmount', () => {
   it.each([
@@ -31,6 +31,39 @@ describe('readAmount', () => {
     expect(readAmount('7.5', 'SAR')).toEqual({ amount: 7.5, currency: 'SAR', negative: false })
   })
 
+  it.each([
+    ['US$4.20', 'USD'],
+    ['C$4.20', 'CAD'],
+    ['A$ 12', 'AUD'],
+    ['NZ$9', 'NZD'],
+    ['HK$88', 'HKD'],
+    ['S$5', 'SGD'],
+    ['R$ 10,50', 'BRL'],
+    ['₩5,000', 'KRW'],
+    ['₽300', 'RUB'],
+    ['₪40', 'ILS'],
+    ['฿120', 'THB'],
+    ['25 zł', 'PLN'],
+    ['RM12.50', 'MYR'],
+    ['CN¥30', 'CNY'],
+    ['E£150', 'EGP'],
+    ['د.إ 20', 'AED'],
+    ['5 د.ك', 'KWD'],
+    ['CHF 4.50', 'CHF'],
+  ])('knows the sign in %s', (raw, currency) => {
+    expect(currencyOf(raw, 'GBP')).toBe(currency)
+  })
+
+  it('reads a sign several currencies share as your own currency when it is one of them', () => {
+    expect(currencyOf('$4.20', 'CAD')).toBe('CAD')
+    expect(currencyOf('$4.20', 'AUD')).toBe('AUD')
+    expect(currencyOf('$4.20', 'GBP')).toBe('USD')
+    expect(currencyOf('¥500', 'CNY')).toBe('CNY')
+    expect(currencyOf('¥500', 'EUR')).toBe('JPY')
+    expect(currencyOf('45 kr', 'NOK')).toBe('NOK')
+    expect(currencyOf('45 kr', 'EUR')).toBe('SEK')
+  })
+
   it('gives up on no number or zero', () => {
     expect(readAmount('free', 'GBP')).toBeNull()
     expect(readAmount('£0.00', 'GBP')).toBeNull()
@@ -40,6 +73,8 @@ describe('readAmount', () => {
 describe('cardName', () => {
   it('shortens cards', () => {
     expect(cardName('Revolut Metal')).toBe('Revolut')
+    expect(cardName('Amex Platinum')).toBe('Amex')
+    expect(cardName('Metal')).toBe('Metal')
     expect(cardName('Mada ••1234')).toBe('Mada ••1234')
     expect(cardName(undefined)).toBe('Apple Pay')
   })

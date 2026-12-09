@@ -1,4 +1,4 @@
-import { format, isThisWeek, isThisYear, isToday } from 'date-fns'
+import { isThisWeek, isThisYear, isToday } from 'date-fns'
 import {
   Archive,
   ArrowUpRight,
@@ -21,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button, Card, Empty, IconButton, PageHeader, Segmented, Sheet, cx } from '../components/ui'
 import type { Go } from '../lib/hooks'
 import { useOnline } from '../lib/hooks'
+import { formatClock, formatDate } from '../lib/dates'
 import {
   DEFAULT_MAIL,
   PROVIDERS,
@@ -336,9 +337,9 @@ function ConnectCard({ status, error }: { status: MailStatus; error: string }) {
 
 function shortDate(iso: string): string {
   const d = new Date(iso)
-  if (isToday(d)) return format(d, 'HH:mm')
-  if (isThisWeek(d, { weekStartsOn: 1 })) return format(d, 'EEE')
-  return format(d, isThisYear(d) ? 'd MMM' : 'd MMM yyyy')
+  if (isToday(d)) return formatClock(d)
+  if (isThisWeek(d, { weekStartsOn: 1 })) return formatDate(d, { weekday: 'short' })
+  return formatDate(d, isThisYear(d) ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 function MailRow({ m, tag, triage, onOpen }: { m: MailItem; tag: boolean; triage?: Triage; onOpen: () => void }) {
@@ -412,7 +413,7 @@ function MessageSheet({
     const from = displayName(item.from)
     await addTask({
       title: (item.subject || `Email from ${from}`).slice(0, 140),
-      notes: [`From ${from} <${item.from.email}>, ${format(new Date(item.date), 'd MMM yyyy')}`, msg?.webLink].filter(Boolean).join('\n'),
+      notes: [`From ${from} <${item.from.email}>, ${formatDate(new Date(item.date), { day: 'numeric', month: 'short', year: 'numeric' })}`, msg?.webLink].filter(Boolean).join('\n'),
       priority: 0,
     })
     onDone('Added to Tasks.')
@@ -470,7 +471,7 @@ function MessageSheet({
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-slate-400">{format(new Date(item.date), 'EEE d MMM yyyy, HH:mm')}</p>
+          <p className="text-xs text-slate-400">{formatDate(new Date(item.date), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
           {triage !== undefined && <TriagePicker value={triage ?? undefined} onChange={(c) => void setTriage(item, c)} />}
         </div>
       </div>
@@ -745,7 +746,7 @@ function ComposeSheet({
             value={d.body}
             readOnly={busy === 'polish'}
             onChange={(e) => update({ body: e.target.value })}
-            placeholder={'Type or tap the mic and say what you want, e.g.\n“tell dr smith I’ll miss tuesday’s seminar, I’m ill, ask if the slides will be on moodle”'}
+            placeholder={'Type or tap the mic and say what you want, e.g.\n“tell alex I’m running 15 minutes late for tomorrow’s meeting, ask if we can start at 10:15 instead”'}
           />
           {dictation.listening && dictation.interim && (
             <p className="pointer-events-none absolute right-3 bottom-12 left-3 truncate text-sm text-slate-400 italic">{dictation.interim}</p>

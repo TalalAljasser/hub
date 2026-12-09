@@ -7,35 +7,65 @@ export const OTHER = 'Other'
  * keyword, so "grocer" covers grocery/groceries and "mcdonald" McDonald's;
  * a trailing $ means the whole word ("train$" isn't "training").
  * Checked in this order (Food before Transport so "Uber Eats" is food).
+ * Each list has everyday words and worldwide brands first, then regional shops (Gulf, UK).
  */
 const KEYWORDS: [string, string[]][] = [
-  ['Coffee', ['coffee', 'starbucks', 'cafe', 'café', 'latte', 'espresso', 'cappuccino', 'dunkin', 'barns$', 'costa$']],
+  [
+    'Coffee',
+    [
+      'coffee', 'cafe', 'café', 'latte', 'espresso', 'cappuccino', 'starbucks', 'dunkin', 'hortons', 'nespresso', 'pret$',
+      'barns$', 'costa$',
+    ],
+  ],
   [
     'Food',
     [
-      'restaurant', 'lunch', 'dinner', 'breakfast', 'burger', 'pizza', 'shawarma', 'mcdonald', 'kfc', 'albaik',
-      'hungerstation', 'jahez', 'talabat', 'deliveroo', 'ubereats', 'eats$', 'mrsool', 'keeta', 'sushi', 'kebab', 'snack',
+      'restaurant', 'lunch', 'dinner', 'breakfast', 'burger', 'pizza', 'sushi', 'kebab', 'taco', 'snack', 'mcdonald',
+      'kfc', 'domino', 'chipotle', 'popeyes', 'nando', 'ubereats', 'eats$', 'doordash', 'grubhub', 'justeat',
+      'glovo', 'wolt$', 'foodpanda', 'zomato', 'swiggy', 'deliveroo', 'shawarma', 'albaik', 'hungerstation', 'jahez',
+      'talabat', 'mrsool', 'keeta',
     ],
   ],
   [
     'Groceries',
     [
-      'tamimi', 'danube', 'panda$', 'carrefour', 'lulu$', 'grocer', 'othaim', 'supermarket', 'tesco', 'sainsbury',
-      'waitrose', 'aldi', 'lidl', 'asda', 'morrisons',
+      'grocer', 'supermarket', 'walmart', 'costco', 'kroger', 'safeway', 'publix', 'instacart', 'carrefour', 'aldi', 'lidl',
+      'spar$', 'woolworths', 'coles$', 'rewe$', 'edeka', 'tesco', 'sainsbury', 'waitrose', 'asda', 'morrisons', 'tamimi',
+      'danube', 'panda$', 'lulu$', 'othaim',
     ],
   ],
-  ['Transport', ['uber', 'careem', 'taxi', 'fuel', 'petrol', 'metro$', 'parking', 'bolt$', 'train$', 'trains$', 'jeeny', 'aldrees', 'sasco', 'tfl$']],
-  ['Shopping', ['amazon', 'noon$', 'shein', 'zara', 'ikea', 'namshi', 'jarir', 'aliexpress', 'temu', 'nike', 'adidas', 'uniqlo']],
+  [
+    'Transport',
+    [
+      'taxi', 'fuel', 'petrol', 'parking', 'toll$', 'metro$', 'bus$', 'train$', 'trains$', 'uber', 'lyft', 'bolt$',
+      'grab$', 'didi$', 'ola$', 'shell$', 'bp$', 'esso$', 'chevron', 'exxon', 'texaco', 'careem', 'jeeny', 'aldrees', 'sasco',
+      'tfl$',
+    ],
+  ],
+  [
+    'Shopping',
+    [
+      'amazon', 'ebay', 'etsy', 'aliexpress', 'temu', 'shein', 'target$', 'ikea', 'zara', 'uniqlo', 'nike', 'adidas',
+      'sephora', 'decathlon', 'primark', 'asos$', 'noon$', 'namshi', 'jarir',
+    ],
+  ],
   [
     'Bills',
     [
-      'netflix', 'spotify', 'youtube', 'apple$', 'icloud', 'stc$', 'mobily', 'zain$', 'electricity', 'internet', 'rent$',
-      'shahid', 'osn$', 'disney', 'insurance', 'bill$', 'bills$',
+      'electricity', 'internet', 'rent$', 'insurance', 'bill$', 'bills$', 'netflix', 'spotify', 'youtube', 'apple$',
+      'icloud', 'google$', 'microsoft', 'adobe', 'dropbox', 'disney', 'hulu', 'hbo$', 'paramount', 'openai', 'chatgpt',
+      'verizon', 'vodafone', 'stc$', 'mobily', 'zain$', 'shahid', 'osn$',
     ],
   ],
-  ['Fun', ['cinema', 'movie', 'game', 'playstation', 'steam', 'xbox', 'nintendo', 'vox$', 'muvi', 'concert', 'bowling']],
-  ['Health', ['pharmacy', 'nahdi', 'doctor', 'gym', 'dawaa', 'clinic', 'hospital', 'dentist', 'fitness']],
-  ['Education', ['book$', 'books$', 'course', 'tuition', 'udemy', 'coursera', 'stationery', 'university']],
+  [
+    'Fun',
+    [
+      'cinema', 'movie', 'game', 'concert', 'bowling', 'playstation', 'steam', 'xbox', 'nintendo', 'ticketmaster', 'imax',
+      'vox$', 'muvi',
+    ],
+  ],
+  ['Health', ['pharmacy', 'doctor', 'gym', 'clinic', 'hospital', 'dentist', 'fitness', 'cvs$', 'walgreens', 'nahdi', 'dawaa']],
+  ['Education', ['book$', 'books$', 'course', 'tuition', 'stationery', 'university', 'udemy', 'coursera', 'duolingo', 'skillshare']],
 ]
 
 /** Lower-case words, split on anything that isn't a letter or digit. */

@@ -48,7 +48,7 @@ export function useLists(): TaskList[] {
 /** Text box with natural-language parsing and a live preview. */
 export function QuickAddTask({
   defaults,
-  placeholder = 'Add a task, e.g. “essay due fri 5pm #school !high”',
+  placeholder = 'Add a task, e.g. “call the dentist fri 5pm #personal !high”',
   autoFocus,
 }: {
   defaults?: { due?: string; listId?: string; goalId?: string }
