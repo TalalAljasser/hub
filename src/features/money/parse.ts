@@ -1,17 +1,11 @@
 import { addDays } from 'date-fns'
 import { toKey } from '../../lib/dates'
+import { normalizeDigits } from '../../lib/digits'
 import { currencyOf } from './applepay'
 import { INCOME, findCategory, guessCategory, matchCategoryName } from './categories'
 import { isCurrencyCode } from './format'
 
-/** Arabic-Indic and Persian digits (and Arabic separators) to plain ASCII. */
-export function normalizeDigits(s: string): string {
-  return s
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/٫/g, '.')
-    .replace(/٬/g, ',')
-}
+export { normalizeDigits } from '../../lib/digits'
 
 /**
  * A plain number as typed: 18, 32.5, .5, 1,250.50 (comma thousands) or 32,5

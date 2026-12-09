@@ -167,3 +167,11 @@ describe('extractTags', () => {
     expect(extractTags('app for #School and #school #side-project')).toEqual(['school', 'side-project'])
   })
 })
+
+describe('Arabic digits', () => {
+  it('reads digits typed on an Arabic keyboard', () => {
+    const now = new Date(2026, 0, 5, 9, 0)
+    expect(parseEvent('gym fri ٥pm', now).start).toBe('17:00')
+    expect(parseTask('call dentist tomorrow ١٠am', now).dueTime).toBe('10:00')
+  })
+})

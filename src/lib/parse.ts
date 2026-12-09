@@ -2,6 +2,7 @@ import * as chrono from 'chrono-node/en'
 import { addDays } from 'date-fns'
 import { addMinutesToTime, firstOccurrenceFrom, fromKey, isWeekday, nextOccurrence, toKey, toTime } from './dates'
 import type { Priority, Repeat } from '../types'
+import { normalizeDigits } from './digits'
 
 export interface ParsedTask {
   title: string
@@ -59,7 +60,8 @@ function cutDatePhrase(text: string, index: number, phrase: string): string {
  *   "report due fri 5pm remind 2d ~hard" (an early reminder and how much energy it takes)
  */
 export function parseTask(input: string, now: Date = new Date()): ParsedTask {
-  let text = ` ${input} `
+  // Digits typed on an Arabic keyboard (٥) read like 5.
+  let text = ` ${normalizeDigits(input)} `
   let priority: Priority = 0
   let repeat: Repeat | undefined
   let listName: string | undefined
@@ -130,7 +132,7 @@ export interface ParsedEvent {
  *   "Physics lecture every monday 10-11:30am"
  */
 export function parseEvent(input: string, now: Date = new Date()): ParsedEvent {
-  let text = ` ${input} `
+  let text = ` ${normalizeDigits(input)} `
   let repeat: Repeat | undefined
   const rep = takeRepeat(text)
   text = rep.text
