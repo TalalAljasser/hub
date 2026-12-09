@@ -1,8 +1,8 @@
-import { format } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CloudOff, LayoutGrid, Lock, Mic, PenLine, Search, Settings, Square as StopIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { db } from '../db'
+import { formatDateFns, t, tn } from '../i18n'
 import { QuickAddEvent } from '../components/events'
 import { QuickAddTask } from '../components/tasks'
 import { Button, Segmented, cx } from '../components/ui'
@@ -25,10 +25,10 @@ const NO_EVENTS: CalEvent[] = []
 
 function greeting(d: Date): string {
   const h = d.getHours()
-  if (h < 5) return 'Good night'
-  if (h < 12) return 'Good morning'
-  if (h < 17) return 'Good afternoon'
-  return 'Good evening'
+  if (h < 5) return t('Good night')
+  if (h < 12) return t('Good morning')
+  if (h < 17) return t('Good afternoon')
+  return t('Good evening')
 }
 
 /**
@@ -61,8 +61,8 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
           {/* The row stays 28px tall; its 44px buttons reach a little above and below it. */}
           <div className="flex h-7 items-center justify-between gap-2">
             <p className="min-w-0 truncate text-[13px] font-semibold tracking-wide text-accent-600 uppercase dark:text-accent-400">
-              <span className="sm:hidden">{format(now, 'EEE d MMM')}</span>
-              <span className="hidden sm:inline">{format(now, 'EEEE d MMMM')}</span>
+              <span className="sm:hidden">{formatDateFns(now, 'EEE d MMM')}</span>
+              <span className="hidden sm:inline">{formatDateFns(now, 'EEEE d MMMM')}</span>
             </p>
             <div className="-me-2.5 flex shrink-0 items-center">
               {!online && <OfflineBadge />}
@@ -70,15 +70,15 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
                 <WeatherChip />
               </span>
               <AskButton />
-              <HeaderButton label="Search (⌘K)" onClick={onSearch}>
+              <HeaderButton label={t('Search (⌘K)')} onClick={onSearch}>
                 <Search size={18} />
               </HeaderButton>
               {lockEnabled && (
-                <HeaderButton label="Lock now" onClick={onLock}>
+                <HeaderButton label={t('Lock now')} onClick={onLock}>
                   <Lock size={18} />
                 </HeaderButton>
               )}
-              <HeaderButton label="Settings" onClick={() => go('settings')}>
+              <HeaderButton label={t('Settings')} onClick={() => go('settings')}>
                 <Settings size={18} />
               </HeaderButton>
             </div>
@@ -87,7 +87,7 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
             <div className="md:pb-3">
               <h1 className="text-[32px] leading-tight font-bold tracking-tight md:text-4xl">
                 {greeting(now)}
-                {name && <span className="text-slate-400 dark:text-slate-500">, {name}</span>}
+                {name && <span className="text-slate-400 dark:text-slate-500">{t(', {name}', { name })}</span>}
               </h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500 dark:text-slate-400">
                 <span>
@@ -106,17 +106,17 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
         <div className="@container mt-3 md:mt-5">
           {/* Edit sits by the squares as well as at the bottom, so sizes and order are easy to find. */}
           <div className="mb-1 flex items-center justify-between">
-            <h2 className="text-[13px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">Squares</h2>
+            <h2 className="text-[13px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{t('Squares')}</h2>
             <button
               type="button"
               onClick={() => {
                 haptic()
                 setEditing(true)
               }}
-              aria-label="Edit squares"
+              aria-label={t('Edit squares')}
               className="-me-3 inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
-              <LayoutGrid size={15} /> Edit
+              <LayoutGrid size={15} /> {t('Edit')}
             </button>
           </div>
           <div className="hub-grid">
@@ -144,7 +144,7 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
             }}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
-            <LayoutGrid size={16} /> Edit hub
+            <LayoutGrid size={16} /> {t('Edit hub')}
           </button>
         </div>
         <EditHubSheet open={editing} onClose={() => setEditing(false)} />
@@ -154,10 +154,11 @@ export function HubPage({ go, lockEnabled, onLock, onSearch }: { go: Go; lockEna
 }
 
 function summary(events: number, tasks: number): string {
-  if (events === 0 && tasks === 0) return 'A clear day'
-  const e = events === 0 ? 'no events' : `${events} event${events > 1 ? 's' : ''}`
-  const t = tasks === 0 ? 'no tasks due' : `${tasks} task${tasks > 1 ? 's' : ''} due`
-  return `${e[0].toUpperCase()}${e.slice(1)} and ${t} today`
+  if (events === 0 && tasks === 0) return t('A clear day')
+  return t('{events} and {tasks} today', {
+    events: events === 0 ? t('No events') : tn(events, '{n} event', '{n} events'),
+    tasks: tasks === 0 ? t('no tasks due') : tn(tasks, '{n} task due', '{n} tasks due'),
+  })
 }
 
 /* ---------- Quick capture ---------- */
@@ -171,7 +172,7 @@ function Capture({ today, go }: { today: string; go: Go }) {
     setModeState(m)
   }
   return (
-    <section className="mt-5 -mb-2 md:mt-0" aria-label="Quick add">
+    <section className="mt-5 -mb-2 md:mt-0" aria-label={t('Quick add')}>
       <div className="mb-2.5 flex items-center justify-between gap-2">
         {/* Taller buttons, so the switch is as easy to tap as the AI buttons beside it (44px in all). */}
         <div className="[&>div>button]:min-h-10">
@@ -179,16 +180,16 @@ function Capture({ today, go }: { today: string; go: Go }) {
             value={mode}
             onChange={setMode}
             options={[
-              { value: 'task', label: 'Task' },
-              { value: 'event', label: 'Event' },
-              { value: 'idea', label: 'Idea' },
-              { value: 'email', label: 'Email' },
+              { value: 'task', label: t('Task') },
+              { value: 'event', label: t('Event') },
+              { value: 'idea', label: t('Idea') },
+              { value: 'email', label: t('Email') },
             ]}
           />
         </div>
         <AiQuickButtons />
       </div>
-      {mode === 'task' && <QuickAddTask placeholder="Add a task: “call the dentist tomorrow 10am”" />}
+      {mode === 'task' && <QuickAddTask placeholder={t('Add a task: “call the dentist tomorrow 10am”')} />}
       {mode === 'event' && <QuickAddEvent date={today} />}
       {mode === 'idea' && <IdeaComposer compact />}
       {mode === 'email' && <QuickEmail go={go} />}
@@ -213,7 +214,7 @@ function QuickEmail({ go }: { go: Go }) {
       setText('')
       go('mail', { draft: id })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t start the email. Try again.')
+      setError(e instanceof Error ? e.message : t('Couldn’t start the email. Try again.'))
     }
   }
   return (
@@ -226,19 +227,19 @@ function QuickEmail({ go }: { go: Go }) {
     >
       <div className="relative min-w-0 flex-1">
         <input
-          className="field w-full pr-11"
+          className="field w-full pe-11"
           value={shown}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Email: “ask the landlord when the boiler will be fixed”"
-          aria-label="What the email should say"
+          placeholder={t('Email: “ask the landlord when the boiler will be fixed”')}
+          aria-label={t('What the email should say')}
         />
         {dictation.supported && (
           <button
             type="button"
             onClick={() => (dictation.listening ? dictation.stop() : dictation.start())}
-            aria-label={dictation.listening ? 'Stop listening' : 'Talk'}
+            aria-label={dictation.listening ? t('Stop listening') : t('Talk')}
             className={cx(
-              'absolute top-1/2 right-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full transition',
+              'absolute top-1/2 end-1.5 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full transition',
               dictation.listening ? 'animate-pulse bg-rose-500 text-white' : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800',
             )}
           >
@@ -247,7 +248,7 @@ function QuickEmail({ go }: { go: Go }) {
         )}
       </div>
       <Button type="submit" variant="primary" disabled={!shown.trim()}>
-        <PenLine size={16} /> Write
+        <PenLine size={16} /> {t('Write')}
       </Button>
       {error && <p className="w-full text-sm text-rose-600 dark:text-rose-400">{error}</p>}
     </form>
@@ -271,10 +272,10 @@ function HeaderButton({ label, onClick, children }: { label: string; onClick: ()
 function OfflineBadge() {
   return (
     <span
-      className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
-      title="You’re offline. Everything still works and is saved on this device."
+      className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+      title={t('You’re offline. Everything still works and is saved on this device.')}
     >
-      <CloudOff size={12} /> Offline
+      <CloudOff size={12} /> {t('Offline')}
     </span>
   )
 }

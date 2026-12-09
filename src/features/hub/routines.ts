@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns'
+import { msg } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Routine, RoutineLog } from '../../types'
 
@@ -13,10 +14,11 @@ export const WINDOWS: Record<'morning' | 'evening', [number, number]> = {
   evening: [18 * 60, 24 * 60],
 }
 
+/** In English (msg): show with t(). */
 export const WHEN_LABEL: Record<Routine['when'], string> = {
-  morning: 'Morning',
-  evening: 'Evening',
-  any: 'Any time',
+  morning: msg('Morning'),
+  evening: msg('Evening'),
+  any: msg('Any time'),
 }
 
 export function routineLogId(routineId: string, date: string): string {
@@ -92,8 +94,15 @@ export function remapDone(oldSteps: string[], newSteps: string[], done: number[]
   return out.sort((a, b) => a - b)
 }
 
-/** Ready-made examples to start from (only added when you tap one). */
+/**
+ * Ready-made examples to start from (only added when you tap one). In English (msg):
+ * they're translated with t() when one is picked, and saved in the language you saw.
+ */
 export const ROUTINE_EXAMPLES: { name: string; when: Routine['when']; steps: string[] }[] = [
-  { name: 'Morning routine', when: 'morning', steps: ['Glass of water', 'Make the bed', 'Stretch for 5 minutes', 'Look at today’s plan'] },
-  { name: 'Evening routine', when: 'evening', steps: ['Tidy up for 10 minutes', 'Get things ready for tomorrow', 'Phone on charge, away from bed', 'Read for 15 minutes'] },
+  { name: msg('Morning routine'), when: 'morning', steps: [msg('Glass of water'), msg('Make the bed'), msg('Stretch for 5 minutes'), msg('Look at today’s plan')] },
+  {
+    name: msg('Evening routine'),
+    when: 'evening',
+    steps: [msg('Tidy up for 10 minutes'), msg('Get things ready for tomorrow'), msg('Phone on charge, away from bed'), msg('Read for 15 minutes')],
+  },
 ]

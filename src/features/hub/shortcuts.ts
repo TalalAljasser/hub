@@ -1,3 +1,4 @@
+import { msg } from '../../i18n'
 import type { Route } from '../../lib/hooks'
 
 /**
@@ -88,27 +89,27 @@ export function isTypingTarget(el: { tagName?: string; isContentEditable?: boole
   return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file'].includes(type)
 }
 
-/** The list shown in the Shortcuts sheet. */
+/** The list shown in the Shortcuts sheet (labels in English: shown with t(), {app} is the app's name). */
 export const SHORTCUT_LIST: { keys: string[]; label: string; ai?: boolean }[] = [
-  { keys: ['⌘', 'K'], label: 'Search and commands' },
-  { keys: ['/'], label: 'Search' },
-  { keys: ['N'], label: 'New task' },
-  { keys: ['E'], label: 'New event' },
-  { keys: ['A'], label: 'Ask Hub', ai: true },
-  { keys: ['?'], label: 'These shortcuts' },
-  { keys: ['Esc'], label: 'Close' },
+  { keys: ['⌘', 'K'], label: msg('Search and commands') },
+  { keys: ['/'], label: msg('Search') },
+  { keys: ['N'], label: msg('New task') },
+  { keys: ['E'], label: msg('New event') },
+  { keys: ['A'], label: msg('Ask {app}'), ai: true },
+  { keys: ['?'], label: msg('These shortcuts') },
+  { keys: ['Esc'], label: msg('Close') },
 ]
 
 export const GO_LIST: { key: string; label: string }[] = [
-  { key: 'G', label: 'Hub' },
-  { key: 'T', label: 'Tasks' },
-  { key: 'C', label: 'Calendar' },
-  { key: 'E', label: 'Email' },
-  { key: 'I', label: 'Ideas' },
-  { key: 'F', label: 'Faith' },
-  { key: 'S', label: 'School' },
-  { key: 'H', label: 'Health' },
-  { key: 'M', label: 'Money' },
-  { key: 'L', label: 'Life' },
-  { key: ',', label: 'Settings' },
+  { key: 'G', label: msg('Hub') },
+  { key: 'T', label: msg('Tasks') },
+  { key: 'C', label: msg('Calendar') },
+  { key: 'E', label: msg('Email') },
+  { key: 'I', label: msg('Ideas') },
+  { key: 'F', label: msg('Faith') },
+  { key: 'S', label: msg('School') },
+  { key: 'H', label: msg('Health') },
+  { key: 'M', label: msg('Money') },
+  { key: 'L', label: msg('Life') },
+  { key: ',', label: msg('Settings') },
 ]

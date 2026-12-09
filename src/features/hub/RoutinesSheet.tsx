@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Square } from '../../components/Square'
 import { removeWithUndo } from '../../components/Toast'
 import { Button, CheckCircle, ColorPicker, Empty, Field, IconButton, Segmented, Sheet, Skeleton, cx } from '../../components/ui'
+import { formatNumber, msg, t, tn } from '../../i18n'
 import { DOT } from '../../lib/colors'
 import { todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -16,12 +17,12 @@ import { resetRoutineDay, saveRoutine, tickStep, useRoutineLogs, useRoutineLogsO
 
 /* Routines: morning and evening checklists you tick through, with a streak. */
 
-export const ROUTINE_LOOK = { title: 'Routines', icon: ListTodo, tone: 'bg-teal-500' }
+export const ROUTINE_LOOK = { title: msg('Routines'), icon: ListTodo, tone: 'bg-teal-500' }
 
 type View = { mode: 'list' } | { mode: 'run'; id: string } | { mode: 'edit'; id?: string; example?: number }
 
 async function tick(r: Routine, today: string, i: number) {
-  if (await tickStep(r, today, i)) celebrate({ message: `${r.name}: all done` })
+  if (await tickStep(r, today, i)) celebrate({ message: t('{name}: all done', { name: r.name }) })
 }
 
 /** The Routines sheet: the list, running one, or editing one. */
@@ -62,12 +63,12 @@ export function RoutinesSheet({ open, onClose, runId }: { open: boolean; onClose
     <Sheet
       open={open}
       onClose={onClose}
-      title="Routines"
+      title={t('Routines')}
       footer={
         <>
           <span />
           <Button variant="primary" onClick={() => setView({ mode: 'edit' })}>
-            <Plus size={16} /> New routine
+            <Plus size={16} /> {t('New routine')}
           </Button>
         </>
       }
@@ -79,13 +80,13 @@ export function RoutinesSheet({ open, onClose, runId }: { open: boolean; onClose
         </div>
       ) : routines.length === 0 ? (
         <>
-          <Empty icon={<ListTodo size={40} />} title="No routines yet">
-            Short checklists for your morning or evening. Tick through them each day and build a streak; the right one shows on your hub at the right time.
+          <Empty icon={<ListTodo size={40} />} title={t('No routines yet')}>
+            {t('Short checklists for your morning or evening. Tick through them each day and build a streak; the right one shows on your hub at the right time.')}
           </Empty>
           <div className="flex flex-wrap justify-center gap-2">
             {ROUTINE_EXAMPLES.map((ex, i) => (
               <Button key={ex.name} size="sm" onClick={() => setView({ mode: 'edit', example: i })}>
-                Start from “{ex.name}”
+                {t('Start from “{name}”', { name: t(ex.name) })}
               </Button>
             ))}
           </div>
@@ -96,16 +97,16 @@ export function RoutinesSheet({ open, onClose, runId }: { open: boolean; onClose
             const p = progressOf(r, logs.find((l) => l.routineId === r.id))
             return (
               <li key={r.id} className="animate-enter">
-                <button type="button" onClick={() => setView({ mode: 'run', id: r.id })} className="flex w-full items-center gap-3 px-4 py-3 text-left transition active:bg-slate-50 dark:active:bg-slate-800/60">
+                <button type="button" onClick={() => setView({ mode: 'run', id: r.id })} className="flex w-full items-center gap-3 px-4 py-3 text-start transition active:bg-slate-50 dark:active:bg-slate-800/60">
                   <span className={cx('h-9 w-1 shrink-0 rounded-full', DOT[r.color])} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{r.name}</span>
                     <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-                      {WHEN_LABEL[r.when]} · {p.complete ? 'done today ✓' : `${p.done} of ${p.total} today`}
+                      {t(WHEN_LABEL[r.when])} · {p.complete ? t('done today ✓') : t('{done} of {total} today', { done: p.done, total: p.total })}
                     </span>
                   </span>
                   <StreakFor routine={r} today={today} />
-                  <ChevronRight size={18} className="shrink-0 text-slate-300 dark:text-slate-600" />
+                  <ChevronRight size={18} className="shrink-0 text-slate-300 rtl:-scale-x-100 dark:text-slate-600" />
                 </button>
               </li>
             )
@@ -121,8 +122,8 @@ function StreakFor({ routine, today }: { routine: Routine; today: string }) {
   const n = routineStreak(routine, logs, today)
   if (n < 1) return null
   return (
-    <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-orange-600 tabular-nums dark:text-orange-400" title={`${n} day${n === 1 ? '' : 's'} in a row`}>
-      <Flame size={12} fill="currentColor" /> {n}
+    <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-orange-600 tabular-nums dark:text-orange-400" title={tn(n, '{n} day in a row', '{n} days in a row')}>
+      <Flame size={12} fill="currentColor" /> {formatNumber(n)}
     </span>
   )
 }
@@ -155,23 +156,23 @@ function RoutineRun({
         <>
           <div className="flex gap-1">
             <Button variant="ghost" size="sm" onClick={onEdit}>
-              <Pencil size={14} /> Edit
+              <Pencil size={14} /> {t('Edit')}
             </Button>
             {p.done > 0 && (
               <Button variant="ghost" size="sm" onClick={() => void resetRoutineDay(r, today)}>
-                <RotateCcw size={14} /> Start over
+                <RotateCcw size={14} /> {t('Start over')}
               </Button>
             )}
           </div>
           <Button variant="primary" onClick={onBack}>
-            Done
+            {t('Done')}
           </Button>
         </>
       }
     >
       <div className="mb-3 flex items-center justify-between gap-2 text-sm text-slate-500 dark:text-slate-400">
         <span>
-          {WHEN_LABEL[r.when]} · {p.done} of {p.total}
+          {t(WHEN_LABEL[r.when])} · {t('{done} of {total}', { done: p.done, total: p.total })}
         </span>
         <StreakFor routine={r} today={today} />
       </div>
@@ -179,7 +180,7 @@ function RoutineRun({
         <div className={cx('h-full rounded-full transition-[width] duration-500 ease-out', DOT[r.color])} style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
       </div>
       {r.steps.length === 0 ? (
-        <Empty title="No steps yet">Tap Edit to add the steps of this routine.</Empty>
+        <Empty title={t('No steps yet')}>{t('Tap Edit to add the steps of this routine.')}</Empty>
       ) : (
         <ul className="-mx-2">
           {r.steps.map((s, i) => (
@@ -197,16 +198,16 @@ function RoutineRun({
                     void tick(r, today, i)
                   }
                 }}
-                className="flex w-full cursor-pointer items-start gap-3 rounded-xl px-2 py-2.5 text-left transition outline-none select-none focus-visible:ring-2 focus-visible:ring-accent-500 active:bg-slate-100 dark:active:bg-slate-800"
+                className="flex w-full cursor-pointer items-start gap-3 rounded-xl px-2 py-2.5 text-start transition outline-none select-none focus-visible:ring-2 focus-visible:ring-accent-500 active:bg-slate-100 dark:active:bg-slate-800"
               >
-                <CheckCircle checked={done.has(i)} onToggle={() => void tick(r, today, i)} label={`${done.has(i) ? 'Untick' : 'Tick'} ${s}`} />
+                <CheckCircle checked={done.has(i)} onToggle={() => void tick(r, today, i)} label={done.has(i) ? t('Untick {step}', { step: s }) : t('Tick {step}', { step: s })} />
                 <span className={cx('text-[15px] leading-snug transition', done.has(i) && 'text-slate-400 line-through dark:text-slate-500')}>{s}</span>
               </div>
             </li>
           ))}
         </ul>
       )}
-      {p.complete && <p className="animate-enter mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-center text-sm font-medium text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">All done for today. Nice one.</p>}
+      {p.complete && <p className="animate-enter mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-center text-sm font-medium text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-200">{t('All done for today. Nice one.')}</p>}
     </Sheet>
   )
 }
@@ -226,7 +227,9 @@ function RoutineEditor({
   onClose: () => void
   onDone: (id?: string) => void
 }) {
-  const start = routine ?? (example !== undefined ? ROUTINE_EXAMPLES[example] : undefined)
+  // An example is in English (msg) until picked: it's saved in the language it was shown in.
+  const ex = example !== undefined ? ROUTINE_EXAMPLES[example] : undefined
+  const start = routine ?? (ex ? { ...ex, name: t(ex.name), steps: ex.steps.map((s) => t(s)) } : undefined)
   const [draft, setDraft] = useState<RoutineInput>(() => ({
     name: start?.name ?? '',
     when: start?.when ?? (new Date().getHours() < 14 ? 'morning' : 'evening'),
@@ -251,8 +254,8 @@ function RoutineEditor({
   }
   async function save() {
     const steps = [...draft.steps, step].map((s) => s.trim()).filter(Boolean)
-    if (!draft.name.trim()) return setError('Give it a name.')
-    if (steps.length === 0) return setError('Add at least one step.')
+    if (!draft.name.trim()) return setError(t('Give it a name.'))
+    if (steps.length === 0) return setError(t('Add at least one step.'))
     const saved = await saveRoutine({ ...draft, steps }, routine?.id, today)
     haptic()
     onDone(saved.id)
@@ -261,73 +264,77 @@ function RoutineEditor({
     <Sheet
       open={open}
       onClose={onClose}
-      title={routine ? 'Edit routine' : 'New routine'}
+      title={routine ? t('Edit routine') : t('New routine')}
       footer={
         <>
           {routine ? (
             <Button
               variant="danger"
               onClick={() => {
-                void removeWithUndo('routines', routine.id, `“${routine.name}” deleted`)
+                void removeWithUndo('routines', routine.id, t('“{title}” deleted', { title: routine.name }))
                 onDone()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <Button variant="ghost" onClick={() => onDone()}>
-              Cancel
+              {t('Cancel')}
             </Button>
           )}
           <Button variant="primary" onClick={() => void save()}>
-            Save
+            {t('Save')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Name">
-          <input className="field" value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="Morning routine" autoFocus={!start} />
+        <Field label={t('Name')}>
+          <input className="field" value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder={t('Morning routine')} autoFocus={!start} />
         </Field>
-        <Field label="When">
+        <Field label={t('When')}>
           <div>
             <Segmented
               value={draft.when}
               onChange={(when) => set({ when })}
               options={[
-                { value: 'morning', label: 'Morning' },
-                { value: 'evening', label: 'Evening' },
-                { value: 'any', label: 'Any time' },
+                { value: 'morning', label: t(WHEN_LABEL.morning) },
+                { value: 'evening', label: t(WHEN_LABEL.evening) },
+                { value: 'any', label: t(WHEN_LABEL.any) },
               ]}
             />
           </div>
         </Field>
         <p className="-mt-2 text-xs text-slate-500 dark:text-slate-400">
-          {draft.when === 'morning' ? 'Shows on your hub from 4am until noon.' : draft.when === 'evening' ? 'Shows on your hub from 6pm.' : 'Open it from Routines whenever you like.'}
+          {draft.when === 'morning'
+            ? t('Shows on your hub from 4am until noon.')
+            : draft.when === 'evening'
+              ? t('Shows on your hub from 6pm.')
+              : t('Open it from Routines whenever you like.')}
         </p>
-        <Field label="Colour">
+        <Field label={t('Colour')}>
           <ColorPicker value={draft.color} onChange={(color: ColorName) => set({ color })} />
         </Field>
         <div>
-          <p className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">Steps</p>
+          <p className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{t('Steps')}</p>
           {draft.steps.length > 0 && (
             <ol className="mb-2 space-y-1">
               {draft.steps.map((s, i) => (
                 <li key={i} className="animate-enter flex items-center gap-1">
-                  <span className="w-5 shrink-0 text-right text-xs text-slate-400 tabular-nums">{i + 1}</span>
+                  <span className="w-5 shrink-0 text-end text-xs text-slate-400 tabular-nums">{formatNumber(i + 1)}</span>
                   <input
                     className="field min-w-0 flex-1 py-1.5"
                     value={s}
-                    aria-label={`Step ${i + 1}`}
+                    aria-label={t('Step {n}', { n: i + 1 })}
                     onChange={(e) => setSteps(draft.steps.map((x, k) => (k === i ? e.target.value : x)))}
                   />
-                  <IconButton label="Move up" className="h-8 w-8 shrink-0 disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)}>
+                  <IconButton label={t('Move up')} className="h-8 w-8 shrink-0 disabled:opacity-30" disabled={i === 0} onClick={() => move(i, -1)}>
                     <ArrowUp size={15} />
                   </IconButton>
-                  <IconButton label="Move down" className="h-8 w-8 shrink-0 disabled:opacity-30" disabled={i === draft.steps.length - 1} onClick={() => move(i, 1)}>
+                  <IconButton label={t('Move down')} className="h-8 w-8 shrink-0 disabled:opacity-30" disabled={i === draft.steps.length - 1} onClick={() => move(i, 1)}>
                     <ArrowDown size={15} />
                   </IconButton>
-                  <IconButton label="Remove step" className="h-8 w-8 shrink-0" onClick={() => setSteps(draft.steps.filter((_, k) => k !== i))}>
+                  <IconButton label={t('Remove step')} className="h-8 w-8 shrink-0" onClick={() => setSteps(draft.steps.filter((_, k) => k !== i))}>
                     <X size={15} />
                   </IconButton>
                 </li>
@@ -341,9 +348,9 @@ function RoutineEditor({
               addStep()
             }}
           >
-            <input className="field min-w-0 flex-1" value={step} onChange={(e) => setStep(e.target.value)} placeholder="Add a step, e.g. “Glass of water”" enterKeyHint="enter" aria-label="New step" />
+            <input className="field min-w-0 flex-1" value={step} onChange={(e) => setStep(e.target.value)} placeholder={t('Add a step, e.g. “Glass of water”')} enterKeyHint="enter" aria-label={t('New step')} />
             <Button type="submit" disabled={!step.trim()}>
-              <Plus size={16} /> Add
+              <Plus size={16} /> {t('Add')}
             </Button>
           </form>
         </div>
@@ -367,7 +374,7 @@ export function RoutinesSquare({ now, size = 'small' }: SquareProps) {
   const stepsShown = size === 'large' ? 7 : size === 'wide' ? 2 : 0
 
   return (
-    <Square head={ROUTINE_LOOK} onOpen={open} size={size} meta={r && p ? `${p.done}/${p.total}` : undefined}>
+    <Square head={ROUTINE_LOOK} onOpen={open} size={size} meta={r && p ? `${formatNumber(p.done)}/${formatNumber(p.total)}` : undefined}>
       {!routines ? (
         <div className="space-y-2">
           <Skeleton className="h-4 w-2/3" />
@@ -375,20 +382,20 @@ export function RoutinesSquare({ now, size = 'small' }: SquareProps) {
         </div>
       ) : !r || !p ? (
         <>
-          <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Morning and evening checklists you tick through.</p>
+          <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">{t('Morning and evening checklists you tick through.')}</p>
           <span className="mt-auto inline-flex w-fit items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
-            <Plus size={12} /> Set one up
+            <Plus size={12} /> {t('Set one up')}
           </span>
         </>
       ) : (
         <>
           <p className="truncate text-[15px] leading-snug font-semibold">{r.name}</p>
-          <p className="truncate text-xs text-slate-500 dark:text-slate-400">{p.complete ? 'Done today ✓' : (r.steps.find((_, i) => !done.has(i)) ?? '')}</p>
+          <p className="truncate text-xs text-slate-500 dark:text-slate-400">{p.complete ? t('Done today ✓') : (r.steps.find((_, i) => !done.has(i)) ?? '')}</p>
           {stepsShown > 0 && (
             <ul className="mt-2 min-h-0 space-y-1 overflow-hidden">
               {r.steps.slice(0, stepsShown).map((s, i) => (
                 <li key={`${i}-${s}`} className="flex items-center gap-2">
-                  <CheckCircle checked={done.has(i)} onToggle={() => void tick(r, today, i)} label={`${done.has(i) ? 'Untick' : 'Tick'} ${s}`} />
+                  <CheckCircle checked={done.has(i)} onToggle={() => void tick(r, today, i)} label={done.has(i) ? t('Untick {step}', { step: s }) : t('Tick {step}', { step: s })} />
                   <span className={cx('min-w-0 truncate text-[13px]', done.has(i) && 'text-slate-400 line-through dark:text-slate-500')}>{s}</span>
                 </li>
               ))}

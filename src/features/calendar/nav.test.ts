@@ -34,4 +34,12 @@ describe('calendar views', () => {
     expect(swipeDir(-120, 0, 1500, 200)).toBe(0)
     expect(swipeDir(120, 0, 200, 10)).toBe(0)
   })
+
+  it('mirrors swipes right to left, keeping both edges for the phone', () => {
+    // Arabic: the days run right to left, so a finger moving right moves on.
+    expect(swipeDir(120, 10, 200, 200, true, 400)).toBe(1)
+    expect(swipeDir(-120, 10, 200, 200, true, 400)).toBe(-1)
+    expect(swipeDir(-120, 0, 200, 390, true, 400)).toBe(0)
+    expect(swipeDir(120, 0, 200, 10, true, 400)).toBe(0)
+  })
 })

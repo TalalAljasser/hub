@@ -3,12 +3,13 @@ import { useMemo } from 'react'
 import { EventRow, QuickAddEvent } from '../../components/events'
 import { TaskRow } from '../../components/tasks'
 import { cx } from '../../components/ui'
+import { LOCALE, t } from '../../i18n'
 import { formatClock, fromKey, hijriDate } from '../../lib/dates'
 import { prayerTimesFor, type PrayerSettings } from '../../lib/prayer'
 import type { CalEvent, Task, TaskList } from '../../types'
 import { dayItems } from './expand'
 
-const longFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+const longFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })
 
 /** One day as a list: quick add, its events (unless the grid beside it shows them), tasks due and prayer times. */
 export function DayAgenda({
@@ -56,13 +57,13 @@ export function DayAgenda({
               <EventRow key={s.occ.key} ev={s.occ.ev} seg={s} onOpen={onOpenEvent} now={isToday ? now : undefined} />
             ))}
           </ul>
-          {segs.length === 0 && <p className="py-3 text-center text-sm text-slate-400">No events</p>}
+          {segs.length === 0 && <p className="py-3 text-center text-sm text-slate-400">{t('No events')}</p>}
         </>
       )}
 
       {due.length > 0 && (
         <div className="mt-4">
-          <h3 className="px-2 text-xs font-semibold tracking-wide text-slate-400 uppercase">{showEvents ? 'Tasks due' : 'Tasks due (no time)'}</h3>
+          <h3 className="px-2 text-xs font-semibold tracking-wide text-slate-400 uppercase">{showEvents ? t('Tasks due') : t('Tasks due (no time)')}</h3>
           <ul>
             {due.map((t) => (
               <TaskRow key={t.id} task={t} lists={lists} onOpen={onOpenTask} />
@@ -74,7 +75,7 @@ export function DayAgenda({
       {prayers && prayers.length > 0 && (
         <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
           <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase">
-            <Moon size={12} /> Prayer times
+            <Moon size={12} /> {t('Prayer times')}
           </h3>
           <div className="grid grid-cols-3 gap-1.5 text-center text-xs">
             {prayers.map((p) => (

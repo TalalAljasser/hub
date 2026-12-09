@@ -14,13 +14,16 @@ export interface Geom {
   cols: number
   /** Pixels per minute */
   pxPerMin: number
+  /** Columns run right to left (Arabic): the first day is at the right edge. */
+  rtl?: boolean
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
 /** The column under x (kept inside the grid). */
 export function colAt(g: Geom, x: number): number {
-  return clamp(Math.floor((x - g.left) / g.colWidth), 0, g.cols - 1)
+  const along = g.rtl ? g.left + g.cols * g.colWidth - x : x - g.left
+  return clamp(Math.floor(along / g.colWidth), 0, g.cols - 1)
 }
 
 /** Range minutes under the pointer (not snapped). */

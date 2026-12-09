@@ -1,15 +1,16 @@
 import { db } from '../../db'
 import { toast } from '../../components/Toast'
+import { t } from '../../i18n'
 import { toggleTask } from '../../store'
 import type { Task } from '../../types'
 
 /** Ticks (or unticks) a task from the hub, with Undo putting it back exactly as it was. */
-export async function tickTask(t: Task): Promise<void> {
-  const before = await db.tasks.get(t.id)
-  await toggleTask(t)
+export async function tickTask(task: Task): Promise<void> {
+  const before = await db.tasks.get(task.id)
+  await toggleTask(task)
   if (!before) return
-  const title = t.title.length > 40 ? `${t.title.slice(0, 39)}…` : t.title
-  toast(t.done ? `“${title}” is open again` : `Done: ${title}`, {
+  const title = task.title.length > 40 ? `${task.title.slice(0, 39)}…` : task.title
+  toast(task.done ? t('“{title}” is open again', { title }) : t('Done: {title}', { title }), {
     undo: () => db.tasks.put(before).then(() => undefined),
   })
 }

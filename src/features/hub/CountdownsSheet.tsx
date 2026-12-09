@@ -4,6 +4,7 @@ import { Square } from '../../components/Square'
 import { SwipeRow } from '../../components/SwipeRow'
 import { removeWithUndo } from '../../components/Toast'
 import { Button, ColorPicker, Empty, Field, Sheet, Skeleton, Toggle, cx } from '../../components/ui'
+import { formatNumber, msg, t } from '../../i18n'
 import { DOT } from '../../lib/colors'
 import { formatDate, formatTime, fromKey, todayKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
@@ -16,7 +17,7 @@ import { saveCountdown, setPinned, useCountdowns, useCountdownsOrEmpty, type Cou
 
 /* Countdowns: "holiday", "birthday", "big exam". Pinned ones show on the hub. */
 
-export const COUNTDOWN_LOOK = { title: 'Countdowns', icon: Hourglass, tone: 'bg-fuchsia-500' }
+export const COUNTDOWN_LOOK = { title: msg('Countdowns'), icon: Hourglass, tone: 'bg-fuchsia-500' }
 
 /** The Countdowns sheet: the list, or the editor when adding or editing one. */
 export function CountdownsSheet({ open, onClose, editId, adding }: { open: boolean; onClose: () => void; editId?: string; adding?: boolean }) {
@@ -42,12 +43,12 @@ export function CountdownsSheet({ open, onClose, editId, adding }: { open: boole
     <Sheet
       open={open}
       onClose={onClose}
-      title="Countdowns"
+      title={t('Countdowns')}
       footer={
         <>
-          <span className="text-xs text-slate-500 dark:text-slate-400">Swipe right to pin, left to delete.</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">{t('Swipe right to pin, left to delete.')}</span>
           <Button variant="primary" onClick={() => setEditing({})}>
-            <Plus size={16} /> New
+            <Plus size={16} /> {t('New')}
           </Button>
         </>
       }
@@ -58,8 +59,8 @@ export function CountdownsSheet({ open, onClose, editId, adding }: { open: boole
           <Skeleton className="h-12" />
         </div>
       ) : list.length === 0 ? (
-        <Empty icon={<Hourglass size={40} />} title="Nothing to count down to yet">
-          Add the things you’re looking forward to: a trip, a birthday, the end of a project. Pin one to see it on your hub.
+        <Empty icon={<Hourglass size={40} />} title={t('Nothing to count down to yet')}>
+          {t('Add the things you’re looking forward to: a trip, a birthday, the end of a project. Pin one to see it on your hub.')}
         </Empty>
       ) : (
         <ul className="-mx-4 divide-y divide-slate-100 dark:divide-slate-800">
@@ -69,24 +70,24 @@ export function CountdownsSheet({ open, onClose, editId, adding }: { open: boole
               <li key={c.id} className="animate-enter">
                 <SwipeRow
                   className="bg-white dark:bg-slate-900"
-                  right={{ label: c.pinned ? 'Unpin' : 'Pin', icon: c.pinned ? <PinOff size={18} /> : <Pin size={18} />, tone: 'bg-fuchsia-500', onAction: () => void setPinned(c, !c.pinned) }}
-                  left={{ label: 'Delete', icon: <Trash2 size={18} />, tone: 'bg-rose-500', exit: true, onAction: () => void removeWithUndo('countdowns', c.id, `“${c.title}” deleted`) }}
+                  right={{ label: c.pinned ? t('Unpin') : t('Pin'), icon: c.pinned ? <PinOff size={18} /> : <Pin size={18} />, tone: 'bg-fuchsia-500', onAction: () => void setPinned(c, !c.pinned) }}
+                  left={{ label: t('Delete'), icon: <Trash2 size={18} />, tone: 'bg-rose-500', exit: true, onAction: () => void removeWithUndo('countdowns', c.id, t('“{title}” deleted', { title: c.title })) }}
                 >
-                  <button type="button" onClick={() => setEditing({ id: c.id })} className={cx('flex w-full items-center gap-3 px-4 py-3 text-left transition active:bg-slate-50 dark:active:bg-slate-800/60', parts.past && 'opacity-60')}>
+                  <button type="button" onClick={() => setEditing({ id: c.id })} className={cx('flex w-full items-center gap-3 px-4 py-3 text-start transition active:bg-slate-50 dark:active:bg-slate-800/60', parts.past && 'opacity-60')}>
                     <span className={cx('h-9 w-1 shrink-0 rounded-full', DOT[c.color])} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 font-medium">
                         <span className="truncate">{c.title}</span>
-                        {!!c.pinned && <Pin size={12} className="shrink-0 text-fuchsia-500" fill="currentColor" aria-label="Pinned" />}
+                        {!!c.pinned && <Pin size={12} className="shrink-0 text-fuchsia-500" fill="currentColor" aria-label={t('Pinned')} />}
                       </span>
                       <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
                         {formatDate(fromKey(c.date), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                         {c.time ? ` · ${formatTime(c.time)}` : ''}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right">
+                    <span className="shrink-0 text-end">
                       <span className="block text-xl leading-none font-bold tabular-nums">{parts.value}</span>
-                      {parts.unit && <span className="text-[11px] text-slate-500 dark:text-slate-400">{parts.unit}</span>}
+                      {parts.unit && <span className="text-xs text-slate-500 dark:text-slate-400">{parts.unit}</span>}
                     </span>
                   </button>
                 </SwipeRow>
@@ -106,8 +107,8 @@ function CountdownEditor({ open, countdown, onClose, onDone }: { open: boolean; 
   const [error, setError] = useState('')
   const set = (patch: Partial<CountdownInput>) => setDraft((d) => ({ ...d, ...patch }))
   async function save() {
-    if (!draft.title.trim()) return setError('Give it a name.')
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return setError('Pick a date.')
+    if (!draft.title.trim()) return setError(t('Give it a name.'))
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return setError(t('Pick a date.'))
     await saveCountdown(draft, countdown?.id)
     haptic()
     onDone()
@@ -116,26 +117,26 @@ function CountdownEditor({ open, countdown, onClose, onDone }: { open: boolean; 
     <Sheet
       open={open}
       onClose={onClose}
-      title={countdown ? 'Edit countdown' : 'New countdown'}
+      title={countdown ? t('Edit countdown') : t('New countdown')}
       footer={
         <>
           {countdown ? (
             <Button
               variant="danger"
               onClick={() => {
-                void removeWithUndo('countdowns', countdown.id, `“${countdown.title}” deleted`)
+                void removeWithUndo('countdowns', countdown.id, t('“{title}” deleted', { title: countdown.title }))
                 onDone()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <Button variant="ghost" onClick={onDone}>
-              Cancel
+              {t('Cancel')}
             </Button>
           )}
           <Button variant="primary" onClick={() => void save()}>
-            Save
+            {t('Save')}
           </Button>
         </>
       }
@@ -147,26 +148,26 @@ function CountdownEditor({ open, countdown, onClose, onDone }: { open: boolean; 
           void save()
         }}
       >
-        <Field label="What are you counting down to?">
-          <input className="field" value={draft.title} onChange={(e) => set({ title: e.target.value })} placeholder="Holiday, birthday, big exam…" autoFocus={!countdown} enterKeyHint="done" />
+        <Field label={t('What are you counting down to?')}>
+          <input className="field" value={draft.title} onChange={(e) => set({ title: e.target.value })} placeholder={t('Holiday, birthday, big exam…')} autoFocus={!countdown} enterKeyHint="done" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Date">
+          <Field label={t('Date')}>
             <input type="date" className="field" value={draft.date} onChange={(e) => set({ date: e.target.value })} />
           </Field>
-          <Field label="Time (optional)">
+          <Field label={t('Time (optional)')}>
             <input type="time" className="field" value={draft.time ?? ''} onChange={(e) => set({ time: e.target.value || undefined })} />
           </Field>
         </div>
-        <Field label="Colour">
+        <Field label={t('Colour')}>
           <ColorPicker value={draft.color} onChange={(color) => set({ color })} />
         </Field>
         <div className="flex items-center justify-between gap-3">
           <span>
-            <span className="block text-sm font-medium">Show on my hub</span>
-            <span className="block text-xs text-slate-500 dark:text-slate-400">Pinned countdowns sit at the top of the hub.</span>
+            <span className="block text-sm font-medium">{t('Show on my hub')}</span>
+            <span className="block text-xs text-slate-500 dark:text-slate-400">{t('Pinned countdowns sit at the top of the hub.')}</span>
           </span>
-          <Toggle label="Show on my hub" checked={!!draft.pinned} onChange={(on) => set({ pinned: on ? 1 : 0 })} />
+          <Toggle label={t('Show on my hub')} checked={!!draft.pinned} onChange={(on) => set({ pinned: on ? 1 : 0 })} />
         </div>
         {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
       </form>
@@ -181,7 +182,7 @@ export function PinnedCountdowns({ now, className }: { now: Date; className?: st
   const pinned = pinnedOnHub(list, today)
   if (pinned.length === 0) return null
   return (
-    <div className={cx('-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:px-0', className)} aria-label="Countdowns">
+    <div className={cx('-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:px-0', className)} aria-label={t('Countdowns')}>
       {pinned.map((c) => (
         <button
           key={c.id}
@@ -208,7 +209,7 @@ export function CountdownsSquare({ now, size = 'small' }: SquareProps) {
   const upcoming = list ? sortCountdowns(list, today).filter((c) => c.date >= today) : []
   const shown = upcoming.slice(0, size === 'large' ? 5 : size === 'wide' ? 2 : 1)
   return (
-    <Square head={COUNTDOWN_LOOK} onOpen={() => openSheet({ kind: 'countdowns', adding: list?.length === 0 || undefined })} size={size} meta={upcoming.length > shown.length ? `+${upcoming.length - shown.length}` : undefined}>
+    <Square head={COUNTDOWN_LOOK} onOpen={() => openSheet({ kind: 'countdowns', adding: list?.length === 0 || undefined })} size={size} meta={upcoming.length > shown.length ? `+${formatNumber(upcoming.length - shown.length)}` : undefined}>
       {!list ? (
         <div className="space-y-2">
           <Skeleton className="h-6 w-1/2" />
@@ -216,9 +217,9 @@ export function CountdownsSquare({ now, size = 'small' }: SquareProps) {
         </div>
       ) : shown.length === 0 ? (
         <>
-          <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Count down to something you’re looking forward to.</p>
+          <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">{t('Count down to something you’re looking forward to.')}</p>
           <span className="mt-auto inline-flex w-fit items-center gap-1 rounded-full bg-fuchsia-50 px-2.5 py-1 text-xs font-semibold text-fuchsia-700 dark:bg-fuchsia-500/15 dark:text-fuchsia-300">
-            <Plus size={12} /> Add one
+            <Plus size={12} /> {t('Add one')}
           </span>
         </>
       ) : size === 'small' ? (

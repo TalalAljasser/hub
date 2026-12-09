@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, newId } from '../../db'
 import { toast } from '../../components/Toast'
+import { t } from '../../i18n'
 import type { ColorName, Countdown, Routine, RoutineLog } from '../../types'
 import { progressOf, remapDone, routineLogId, sortRoutines, toggleStep } from './routines'
 
@@ -33,7 +34,7 @@ export async function saveCountdown(input: CountdownInput, id?: string): Promise
 
 export async function setPinned(c: Countdown, pinned: boolean): Promise<void> {
   await db.countdowns.update(c.id, { pinned: pinned ? 1 : 0, updatedAt: Date.now() })
-  toast(pinned ? `“${c.title}” is on your hub` : `“${c.title}” is off your hub`, {
+  toast(pinned ? t('“{title}” is on your hub', { title: c.title }) : t('“{title}” is off your hub', { title: c.title }), {
     undo: () => db.countdowns.update(c.id, { pinned: c.pinned, updatedAt: Date.now() }).then(() => undefined),
   })
 }
@@ -74,7 +75,7 @@ export async function saveRoutine(input: RoutineInput, id: string | undefined, t
     const order = prev?.order ?? (await db.routines.count())
     const row: Routine = {
       id: prev?.id ?? newId(),
-      name: input.name.trim() || 'Routine',
+      name: input.name.trim() || t('Routine'),
       when: input.when,
       steps,
       color: input.color,
@@ -111,5 +112,5 @@ export async function resetRoutineDay(r: Routine, date: string): Promise<void> {
   const cur = await db.routineLogs.get(id)
   if (!cur) return
   await db.routineLogs.delete(id)
-  toast('Ticks cleared for today', { undo: () => db.routineLogs.put(cur).then(() => undefined) })
+  toast(t('Ticks cleared for today'), { undo: () => db.routineLogs.put(cur).then(() => undefined) })
 }

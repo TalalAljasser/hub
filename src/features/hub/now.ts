@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns'
+import { t, tn } from '../../i18n'
 import type { Route } from '../../lib/hooks'
 import { toKey } from '../../lib/dates'
 import type { CalEvent, ColorName, Exam, Task } from '../../types'
@@ -118,8 +119,8 @@ export function buildNow(input: NowInput): NowView {
       kind: 'live',
       score: 100,
       headline: live.e.title,
-      line1: join([`Now until ${fmt(live.until)}`, place(live.e)]),
-      short: `Now: ${live.e.title}`,
+      line1: join([t('Now until {time}', { time: fmt(live.until) }), place(live.e)]),
+      short: t('Now: {title}', { title: live.e.title }),
       color: color(live.e),
       target: cal(todayKey),
     })
@@ -133,9 +134,9 @@ export function buildNow(input: NowInput): NowView {
       cands.push({
         kind: 'soon',
         score: 85 - gap / 1000,
-        headline: `${next.e.title} ${inWords(gap)}`,
+        headline: t('{title} {when}', { title: next.e.title, when: inWords(gap) }),
         line1: join([fmt(next.e.start!), place(next.e)]),
-        short: `${next.e.title} ${inWords(gap)}`,
+        short: t('{title} {when}', { title: next.e.title, when: inWords(gap) }),
         color: color(next.e),
         target: cal(todayKey),
       })
@@ -143,13 +144,13 @@ export function buildNow(input: NowInput): NowView {
       cands.push({
         kind: 'free',
         score: 40,
-        headline: `Free until ${fmt(next.e.start!)}`,
-        line1: join([`Then ${next.e.title}`, place(next.e)]),
-        short: `Free until ${fmt(next.e.start!)}`,
+        headline: t('Free until {time}', { time: fmt(next.e.start!) }),
+        line1: join([t('Then {title}', { title: next.e.title }), place(next.e)]),
+        short: t('Free until {time}', { time: fmt(next.e.start!) }),
         target: cal(todayKey),
       })
     } else {
-      cands.push({ kind: 'soon', score: 30, headline: next.e.title, short: `Then ${next.e.title} at ${fmt(next.e.start!)}`, color: color(next.e), target: cal(todayKey) })
+      cands.push({ kind: 'soon', score: 30, headline: next.e.title, short: t('Then {title} at {time}', { title: next.e.title, time: fmt(next.e.start!) }), color: color(next.e), target: cal(todayKey) })
     }
   }
 
@@ -162,9 +163,9 @@ export function buildNow(input: NowInput): NowView {
         kind: 'prayer',
         // Just ahead of an event that's equally close: the prayer is the one to plan around.
         score: 85.0005 - gap / 1000,
-        headline: `${input.nextPrayer.name} ${inWords(gap)}`,
+        headline: t('{title} {when}', { title: input.nextPrayer.name, when: inWords(gap) }),
         line1: at,
-        short: `${input.nextPrayer.name} at ${at}`,
+        short: t('{title} at {time}', { title: input.nextPrayer.name, time: at }),
         color: 'violet',
         target: { route: 'prayer' },
       })
@@ -179,20 +180,28 @@ export function buildNow(input: NowInput): NowView {
       const gap = hhmmToMin(x.time) - mins
       if (gap < -180) continue
       if (gap <= 0) {
-        cands.push({ kind: 'exam', score: 95, headline: `Exam: ${x.title}`, line1: join([`Started at ${fmt(x.time)}`, room]), short: `Exam: ${x.title}`, color: 'rose', target })
+        cands.push({
+          kind: 'exam',
+          score: 95,
+          headline: t('Exam: {title}', { title: x.title }),
+          line1: join([t('Started at {time}', { time: fmt(x.time) }), room]),
+          short: t('Exam: {title}', { title: x.title }),
+          color: 'rose',
+          target,
+        })
       } else {
         cands.push({
           kind: 'exam',
           score: gap <= 180 ? 88 : 65,
-          headline: `Exam today: ${x.title}`,
+          headline: t('Exam today: {title}', { title: x.title }),
           line1: join([`${fmt(x.time)} (${inWords(gap)})`, room]),
-          short: `Exam at ${fmt(x.time)}`,
+          short: t('Exam at {time}', { time: fmt(x.time) }),
           color: 'rose',
           target,
         })
       }
     } else if (mins < 18 * 60) {
-      cands.push({ kind: 'exam', score: 65, headline: `Exam today: ${x.title}`, line1: room || 'Good luck!', short: `Exam today: ${x.title}`, color: 'rose', target })
+      cands.push({ kind: 'exam', score: 65, headline: t('Exam today: {title}', { title: x.title }), line1: room || t('Good luck!'), short: t('Exam today: {title}', { title: x.title }), color: 'rose', target })
     }
   }
 
@@ -203,8 +212,8 @@ export function buildNow(input: NowInput): NowView {
       kind: 'routine',
       score: 70,
       headline: r.name,
-      line1: r.done > 0 ? `${r.done} of ${r.total} done · tap to carry on` : `${r.total} step${r.total === 1 ? '' : 's'} · tap to start`,
-      short: `${r.name} not done yet`,
+      line1: r.done > 0 ? t('{done} of {total} done · tap to carry on', { done: r.done, total: r.total }) : tn(r.total, '{n} step · tap to start', '{n} steps · tap to start'),
+      short: t('{name} not done yet', { name: r.name }),
       color: r.color,
       target: { sheet: 'routine', id: r.id },
     })
@@ -213,27 +222,27 @@ export function buildNow(input: NowInput): NowView {
   // The top task.
   const due = todaysTasks(input.tasks, todayKey)
   if (due.length > 0) {
-    const t = due[0]
+    const top = due[0]
     const more = due.length - 1
     let score = 60
     let line: string
-    if (isLate(t, todayKey)) {
+    if (isLate(top, todayKey)) {
       score = 62
-      line = `Overdue · was due ${pastDayWords(t.due!, now)}`
-    } else if (t.dueTime && Number.isFinite(hhmmToMin(t.dueTime))) {
-      const gap = hhmmToMin(t.dueTime) - mins
-      line = gap < 0 ? `Was due at ${fmt(t.dueTime)}` : `Due ${fmt(t.dueTime)}`
+      line = t('Overdue · was due {when}', { when: pastDayWords(top.due!, now) })
+    } else if (top.dueTime && Number.isFinite(hhmmToMin(top.dueTime))) {
+      const gap = hhmmToMin(top.dueTime) - mins
+      line = gap < 0 ? t('Was due at {time}', { time: fmt(top.dueTime) }) : t('Due {time}', { time: fmt(top.dueTime) })
       if (gap >= 0 && gap <= 120) score = 75
     } else {
-      line = 'Due today'
+      line = t('Due today')
     }
-    if (more > 0) line += ` · ${more} more`
+    if (more > 0) line = tn(more, '{line} · {n} more', '{line} · {n} more', { line })
     cands.push({
       kind: 'task',
       score,
-      headline: t.title,
+      headline: top.title,
       line1: line,
-      short: due.length === 1 ? `To do: ${t.title}` : `${due.length} tasks to do today`,
+      short: due.length === 1 ? t('To do: {title}', { title: top.title }) : tn(due.length, '{n} task to do today', '{n} tasks to do today'),
       target: { route: 'tasks' },
     })
   }
@@ -245,9 +254,15 @@ export function buildNow(input: NowInput): NowView {
   cands.push({
     kind: 'clear',
     score: 10,
-    headline: input.today.length > 0 || late ? 'Nothing else today' : 'A clear day',
-    line1: first ? `Tomorrow: ${first.title}${first.start ? ` at ${fmt(first.start)}` : ''}` : late ? 'Time to rest.' : 'Nothing on the calendar or due today.',
-    short: 'Nothing else today',
+    headline: input.today.length > 0 || late ? t('Nothing else today') : t('A clear day'),
+    line1: first
+      ? first.start
+        ? t('Tomorrow: {title} at {time}', { title: first.title, time: fmt(first.start) })
+        : t('Tomorrow: {title}', { title: first.title })
+      : late
+        ? t('Time to rest.')
+        : t('Nothing on the calendar or due today.'),
+    short: t('Nothing else today'),
     target: first ? cal(tomorrowKey) : cal(todayKey),
   })
 

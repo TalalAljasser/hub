@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { toKey } from '../../lib/dates'
 import type { CalEvent, ColorName, Exam, Task } from '../../types'
 import { isSnoozed } from '../tasks/logic'
@@ -101,19 +102,19 @@ export function buildTimeline(input: TimelineInput): Timeline {
   for (const x of input.exams) {
     const start = x.time ? hhmmToMin(x.time) : NaN
     if (!Number.isFinite(start)) {
-      allDay.push({ id: `x-${x.id}`, kind: 'exam', start: 0, title: `Exam: ${x.title}`, place: x.room, color: 'rose', refId: x.id })
+      allDay.push({ id: `x-${x.id}`, kind: 'exam', start: 0, title: t('Exam: {title}', { title: x.title }), place: x.room, color: 'rose', refId: x.id })
       continue
     }
     busy.push([start, start + EXAM_MINUTES])
-    items.push({ id: `x-${x.id}`, kind: 'exam', start, title: `Exam: ${x.title}`, place: x.room?.trim() || undefined, color: 'rose', refId: x.id })
+    items.push({ id: `x-${x.id}`, kind: 'exam', start, title: t('Exam: {title}', { title: x.title }), place: x.room?.trim() || undefined, color: 'rose', refId: x.id })
   }
 
-  for (const t of input.tasks) {
+  for (const task of input.tasks) {
     // Steps belong to their task; one snoozed past this day isn't on it.
-    if (t.parentId || t.due !== day || !t.dueTime || isSnoozed(t, day)) continue
-    const start = hhmmToMin(t.dueTime)
+    if (task.parentId || task.due !== day || !task.dueTime || isSnoozed(task, day)) continue
+    const start = hhmmToMin(task.dueTime)
     if (!Number.isFinite(start)) continue
-    items.push({ id: `t-${t.id}`, kind: 'task', start, title: t.title, done: !!t.done, refId: t.id })
+    items.push({ id: `t-${task.id}`, kind: 'task', start, title: task.title, done: !!task.done, refId: task.id })
     // A moment, not a block: it splits free time so a gap never runs through it.
     busy.push([start, start])
   }
@@ -139,7 +140,7 @@ export function buildTimeline(input: TimelineInput): Timeline {
   if (windowEnd - cursor >= minGap) gaps.push([cursor, windowEnd])
   for (const [s, e] of gaps) {
     const current = isToday && s === nowMin
-    items.push({ id: `free-${s}`, kind: 'free', start: s, end: e, title: current ? 'Free now' : 'Free', live: current })
+    items.push({ id: `free-${s}`, kind: 'free', start: s, end: e, title: current ? t('Free now') : t('Free'), live: current })
   }
 
   // Past and live, then the now marker.
@@ -150,7 +151,7 @@ export function buildTimeline(input: TimelineInput): Timeline {
     it.live = it.end !== undefined && it.start <= nowMin && nowMin < it.end
     if (it.live) it.past = false
   }
-  if (isToday) items.push({ id: 'now', kind: 'now', start: nowMin, title: 'Now' })
+  if (isToday) items.push({ id: 'now', kind: 'now', start: nowMin, title: t('Now') })
 
   items.sort((a, b) => {
     if (a.start !== b.start) return a.start - b.start
