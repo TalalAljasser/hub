@@ -4,6 +4,7 @@
  * /apple-health?key=<token>. The server keeps them until the app saves them to Health.
  * The key is in the query (not the path) so it never shows in the request log.
  */
+import { rememberLink } from './users'
 import { HttpError, getJson, json, putJson, randomToken, readBody, sameHex, sha256hex, type Env } from './util'
 
 export interface HealthEntry {
@@ -159,7 +160,9 @@ export function summary(e: HealthEntry): string {
 
 export async function newHealthLink(env: Env, origin: string): Promise<Response> {
   const token = randomToken(24)
-  await putJson(env, LINK, { hash: await sha256hex(token), createdAt: Date.now() })
+  const hash = await sha256hex(token)
+  await rememberLink(env, 'health', LINK, hash)
+  await putJson(env, LINK, { hash, createdAt: Date.now() })
   return json({ url: `${origin}/apple-health?key=${token}` })
 }
 
@@ -169,6 +172,7 @@ export async function healthLinkStatus(env: Env): Promise<Response> {
 }
 
 export async function deleteHealthLink(env: Env): Promise<Response> {
+  await rememberLink(env, 'health', LINK, null)
   await env.HUB.delete(LINK)
   return json({ ok: true })
 }

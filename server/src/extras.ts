@@ -1,6 +1,7 @@
 /**
  * Quick capture (Siri / Shortcuts → Hub inbox) and the calendar-feed proxy.
  */
+import { rememberLink } from './users'
 import { HttpError, getJson, json, putJson, randomToken, readBody, sameHex, sha256hex, type Env } from './util'
 
 interface CaptureItem {
@@ -17,7 +18,9 @@ const MAX_CALENDAR = 5 * 1024 * 1024
 /** Makes a new secret capture link (the old one stops working). */
 export async function newCaptureToken(env: Env, origin: string): Promise<Response> {
   const token = randomToken(24)
-  await putJson(env, 'capture', { hash: await sha256hex(token), createdAt: Date.now() })
+  const hash = await sha256hex(token)
+  await rememberLink(env, 'capture', 'capture', hash)
+  await putJson(env, 'capture', { hash, createdAt: Date.now() })
   return json({ url: `${origin}/capture/${token}` })
 }
 
@@ -27,6 +30,7 @@ export async function captureStatus(env: Env): Promise<Response> {
 }
 
 export async function deleteCaptureToken(env: Env): Promise<Response> {
+  await rememberLink(env, 'capture', 'capture', null)
   await env.HUB.delete('capture')
   return json({ ok: true })
 }

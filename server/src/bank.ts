@@ -6,6 +6,7 @@
  * EB_PRIVATE_KEY (its .pem), with redirect URL https://<this worker>/bank/callback.
  */
 import { b64uEncode } from './webpush'
+import { callbackUser, rootEnv, stateUser } from './users'
 import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
 
 const API = 'https://api.enablebanking.com'
@@ -192,7 +193,8 @@ export async function bankStart(env: Env, origin: string, body: Record<string, u
   const maxSeconds = aspsp.maximum_consent_validity ?? 90 * 86400
   const ms = Math.min(maxSeconds * 1000, MAX_CONSENT_DAYS * DAY) - 10 * MINUTE
   const state = randomToken(16)
-  await putJson(env, `bank-state:${state}`, { returnTo }, { expirationTtl: 1800 })
+  // Kept with the state: the bank sends you back without a device sign-in, so this says whose link it is.
+  await putJson(rootEnv(env), `bank-state:${state}`, { returnTo, ...stateUser(env) }, { expirationTtl: 1800 })
   const { url } = await eb<{ url: string }>(env, '/auth', {
     method: 'POST',
     body: {
@@ -219,18 +221,21 @@ interface SessionAccount {
 export async function bankCallback(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url)
   const state = url.searchParams.get('state') ?? ''
-  const saved = state ? await getJson<{ returnTo: string }>(env, `bank-state:${state}`) : null
+  const root = rootEnv(env)
+  const saved = state ? await getJson<{ returnTo: string; uid?: string }>(root, `bank-state:${state}`) : null
   const back = (to: string, result: string) => Response.redirect(`${to}#/money?tab=import&bank=${result}`, 302)
   if (!saved) return back(env.APP_URL, 'expired')
-  await env.HUB.delete(`bank-state:${state}`)
+  await root.HUB.delete(`bank-state:${state}`)
+  const user = callbackUser(env, saved)
+  if (!user) return back(saved.returnTo, 'expired')
   const code = url.searchParams.get('code')
   if (!code || url.searchParams.get('error')) return back(saved.returnTo, 'denied')
   try {
-    const s = await eb<{ session_id: string; accounts?: SessionAccount[]; aspsp: { name: string; country: string }; access?: { valid_until?: string } }>(env, '/sessions', {
+    const s = await eb<{ session_id: string; accounts?: SessionAccount[]; aspsp: { name: string; country: string }; access?: { valid_until?: string } }>(user, '/sessions', {
       method: 'POST',
       body: { code },
     })
-    const old = await getJson<BankLink>(env, 'bank')
+    const old = await getJson<BankLink>(user, 'bank')
     const link: BankLink = {
       sessionId: s.session_id,
       aspsp: { name: s.aspsp.name, country: s.aspsp.country },
@@ -246,10 +251,10 @@ export async function bankCallback(req: Request, env: Env): Promise<Response> {
       validUntil: s.access?.valid_until ?? new Date(Date.now() + 90 * DAY).toISOString(),
       connectedAt: Date.now(),
     }
-    await putJson(env, 'bank', link)
-    await env.HUB.delete('bank-cache')
+    await putJson(user, 'bank', link)
+    await user.HUB.delete('bank-cache')
     // Linking again replaces the old session; close it at the bank.
-    if (old?.sessionId && old.sessionId !== link.sessionId) await eb(env, `/sessions/${old.sessionId}`, { method: 'DELETE' }).catch(() => null)
+    if (old?.sessionId && old.sessionId !== link.sessionId) await eb(user, `/sessions/${old.sessionId}`, { method: 'DELETE' }).catch(() => null)
     return back(saved.returnTo, link.accounts.length ? 'connected' : 'noaccounts')
   } catch (e) {
     console.warn('bank connect failed', e instanceof Error ? e.message : e)

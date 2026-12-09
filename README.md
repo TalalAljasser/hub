@@ -60,14 +60,24 @@ or Google's push service. Any signed-in device keeps the list current, so a task
 rings on the phone. Prayer reminders are worked out on, and sent to, each device separately.
 
 - Turn them on from **Settings → Reminders** (on iPhone, from the Home Screen app; needs iOS 16.4+).
-- Only you can register a device: the app proves it with its Dexie Cloud sign-in token.
+- Only you, and people you let in, can register a device: the app proves who it is with its Dexie Cloud
+  sign-in token. Anyone else gets the same refusal as always, and the app tells them the server isn't open to them.
+- **Letting a friend in**: get the SHA-256 hex of their Dexie Cloud user id (for an email sign-in, the email
+  shown in their Settings → Sync: `printf %s 'friend@example.com' | shasum -a 256`), then
+  `cd server && npx wrangler secret put ALLOWED_SUBS_SHA256` and paste every friend's hash, comma-separated (it
+  replaces the whole list; empty or unset means only you). No deploy needed. Taking someone off signs out all their
+  devices and stops their links and reminders; what they stored stays under `u:<their hash>:` in KV.
+- **Per user**: each user has their own devices, reminders, Siri inbox, Apple Pay and Apple Health links, Whoop,
+  email, Google Calendar and bank sign-ins. Yours stay on the KV keys they always had; other users' go under
+  `u:<their hash>:<key>`. Secret links and sign-ins (OAuth) are tied to whoever made them, and the cron sends each
+  user's reminders to their own devices only.
 - Server setup (once): `cd server && npm install`, `npx wrangler login`, create the KV namespace
   (`npx wrangler kv namespace create HUB`, put its id in `wrangler.toml`), then set the secrets
   `VAPID_PRIVATE_JWK` (from `npm run vapid`, kept in the git-ignored `.vapid.json`) and
   `OWNER_SUB_SHA256` (SHA-256 hex of your Dexie Cloud user id), and run `npx wrangler deploy`.
   Put the Worker's address in `.env` as `VITE_PUSH_URL` and publish the app.
-- Tests: `npm test` covers the schedule and the push encryption. To run the app's reminder code against a
-  local server, see `server/test/app.integration.test.ts`.
+- Tests: `npm test` covers the schedule, the push encryption and keeping users apart (`server/src/users.test.ts`).
+  To run the app's reminder code against a local server, see `server/test/app.integration.test.ts`.
 
 ## The Hub server's other jobs
 
@@ -88,7 +98,12 @@ The same Worker also:
   organisation's tenant for a single-tenant app, or `common`). If the organisation needs an admin to approve mail access,
   Hub says so and drafts open in Outlook to send there instead.
 - **AI writing**: `POST /ai/draft` asks Claude (`claude-opus-5-5`, with server-side fallbacks on) to turn notes into an
-  email or change one, returning `{to, subject, body}` as structured output. Needs the secret `ANTHROPIC_API_KEY`.
+  email or change one, returning `{to, subject, body}` as structured output; `POST /ai/run` serves the other AI features.
+  Needs the secret `ANTHROPIC_API_KEY`. Everyone's AI runs on that key, so users other than you get `AI_DAILY_LIMIT`
+  Claude requests a day (UTC; in `wrangler.toml`'s `[vars]`, 40 when unset) and then a polite 429; you're never limited.
+- Friends use the same developer apps: Gmail needs the Google app published (or them added as test users), Outlook
+  only works for accounts `MS_TENANT_ID` allows (one organisation, unless it's `common`), and the bank link (Enable Banking restricted mode) only
+  reaches your own accounts.
 - **Apple Pay auto-log**: an iPhone Shortcuts automation (trigger: Transaction) posts each tap as JSON
   `{merchant, amount, card}` to a secret link `https://<worker>/pay/<token>`, made in Money → Import. The app
   adds waiting payments to Money; a zero or missing amount is kept as "amount missing" to fill in.

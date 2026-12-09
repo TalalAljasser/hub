@@ -103,6 +103,7 @@ interface ClaudeCall {
 /** One Claude request with friendly errors; returns the answer's text. */
 export async function claude(env: Env, call: ClaudeCall): Promise<string> {
   if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'AI features need a Claude API key on the Hub server.')
+  await countAiRequest(env)
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY })
   let res: Anthropic.Beta.BetaMessage
   try {
@@ -139,6 +140,34 @@ export async function claude(env: Env, call: ClaudeCall): Promise<string> {
   if (res.stop_reason === 'refusal') throw new HttpError(422, call.refusal ?? 'Claude wouldn’t do that one.')
   if (res.stop_reason === 'max_tokens') throw new HttpError(502, call.tooLong ?? 'That came out too long. Try asking for less.')
   return res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text ?? ''
+}
+
+/* ---------- Daily limit for users other than the owner ---------- */
+
+const DEFAULT_DAILY_LIMIT = 40
+
+/** Claude requests a day for each user but the owner: AI_DAILY_LIMIT, or 40. */
+export function aiDailyLimit(env: Env): number {
+  // String(): a number in wrangler.toml's [vars] arrives as a number.
+  const raw = String(env.AI_DAILY_LIMIT ?? '').trim()
+  const n = Number(raw)
+  return raw && Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_DAILY_LIMIT
+}
+
+/**
+ * Counts a Claude request against the caller's day (UTC), and refuses once the day's are
+ * used up. The owner isn't counted. Two requests at the very same moment may both get
+ * the last one (the store has no atomic counter), which is fine for a cost guard.
+ */
+export async function countAiRequest(env: Env): Promise<void> {
+  if (!env.user || env.user.owner) return
+  const limit = aiDailyLimit(env)
+  const key = `ai-uses:${new Date().toISOString().slice(0, 10)}`
+  const used = Number(await env.HUB.get(key)) || 0
+  if (used >= limit) {
+    throw new HttpError(429, limit ? `You’ve used today’s ${limit} AI requests. They come back tomorrow.` : 'AI isn’t available on this account.')
+  }
+  await env.HUB.put(key, String(used + 1), { expirationTtl: 2 * 86_400 })
 }
 
 /* ---------- POST /ai/run: every other AI feature ---------- */

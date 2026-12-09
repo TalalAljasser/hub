@@ -4,6 +4,7 @@
  * Needs a Whoop developer app: secrets WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET, with
  * redirect URL https://<this worker>/whoop/callback.
  */
+import { callbackUser, rootEnv, stateUser } from './users'
 import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, type Env } from './util'
 
 const AUTH_URL = 'https://api.prod.whoop.com/oauth/oauth2/auth'
@@ -73,7 +74,8 @@ export async function whoopStart(env: Env, origin: string, body: Record<string, 
     }
   }
   const state = randomToken(16)
-  await putJson(env, `whoop-state:${state}`, { returnTo }, { expirationTtl: 900 })
+  // Kept with the state: Whoop sends you back without a device sign-in, so this says whose Whoop it is.
+  await putJson(rootEnv(env), `whoop-state:${state}`, { returnTo, ...stateUser(env) }, { expirationTtl: 900 })
   const q = new URLSearchParams({
     response_type: 'code',
     client_id: env.WHOOP_CLIENT_ID!,
@@ -88,20 +90,23 @@ export async function whoopStart(env: Env, origin: string, body: Record<string, 
 export async function whoopCallback(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url)
   const state = url.searchParams.get('state') ?? ''
-  const saved = state ? await getJson<{ returnTo: string }>(env, `whoop-state:${state}`) : null
+  const root = rootEnv(env)
+  const saved = state ? await getJson<{ returnTo: string; uid?: string }>(root, `whoop-state:${state}`) : null
   const back = (to: string, result: string) => Response.redirect(`${to}#/health?tab=whoop&whoop=${result}`, 302)
   if (!saved) return back(env.APP_URL, 'expired')
-  await env.HUB.delete(`whoop-state:${state}`)
+  await root.HUB.delete(`whoop-state:${state}`)
+  const user = callbackUser(env, saved)
+  if (!user) return back(saved.returnTo, 'expired')
   const code = url.searchParams.get('code')
   if (!code || url.searchParams.get('error')) return back(saved.returnTo, 'denied')
   try {
-    const tokens = await tokenRequest(env, {
+    const tokens = await tokenRequest(user, {
       grant_type: 'authorization_code',
       code,
       redirect_uri: `${url.origin}/whoop/callback`,
     })
-    await putJson(env, 'whoop', tokens)
-    await env.HUB.delete('whoop-summary')
+    await putJson(user, 'whoop', tokens)
+    await user.HUB.delete('whoop-summary')
     return back(saved.returnTo, 'connected')
   } catch (e) {
     console.warn('whoop connect failed', e instanceof Error ? e.message : e)

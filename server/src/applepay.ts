@@ -3,6 +3,7 @@
  * payment to a secret link. The server keeps them until the app adds them to Money.
  * Separate from the Siri link, so making a new Siri link doesn't break this one.
  */
+import { rememberLink } from './users'
 import { HttpError, getJson, json, putJson, randomToken, readBody, sameHex, sha256hex, type Env } from './util'
 
 export interface Payment {
@@ -22,7 +23,9 @@ const MAX_QUEUE = 300
 
 export async function newPayLink(env: Env, origin: string): Promise<Response> {
   const token = randomToken(24)
-  await putJson(env, LINK, { hash: await sha256hex(token), createdAt: Date.now() })
+  const hash = await sha256hex(token)
+  await rememberLink(env, 'pay', LINK, hash)
+  await putJson(env, LINK, { hash, createdAt: Date.now() })
   return json({ url: `${origin}/pay/${token}` })
 }
 
@@ -32,6 +35,7 @@ export async function payLinkStatus(env: Env): Promise<Response> {
 }
 
 export async function deletePayLink(env: Env): Promise<Response> {
+  await rememberLink(env, 'pay', LINK, null)
   await env.HUB.delete(LINK)
   return json({ ok: true })
 }
