@@ -1,4 +1,5 @@
 import { differenceInCalendarDays, isValid } from 'date-fns'
+import { formatNumber, t, tn } from '../../i18n'
 import { fromKey } from '../../lib/dates'
 import type { Countdown } from '../../types'
 import { hhmmToMin } from './time'
@@ -21,21 +22,24 @@ export function minutesUntil(c: Pick<Countdown, 'date' | 'time'>, now: Date): nu
   return Math.round((d.getTime() - now.getTime()) / 60000)
 }
 
+/** A count as shown, in the app's digits (no thousands separator, so 1200 stays 1200). */
+const num = (n: number) => formatNumber(n, { useGrouping: false })
+
 /** The big number and its word: { value: '12', unit: 'days' }, or { value: 'Today' }. */
 export function countdownParts(c: Pick<Countdown, 'date' | 'time'>, today: string, now: Date): { value: string; unit?: string; past: boolean } {
   const days = daysUntil(c, today)
   if (!Number.isFinite(days)) return { value: '–', past: false }
-  if (days < 0) return { value: String(-days), unit: -days === 1 ? 'day ago' : 'days ago', past: true }
+  if (days < 0) return { value: num(-days), unit: tn(-days, 'day ago', 'days ago'), past: true }
   if (days === 0) {
     const m = minutesUntil(c, now)
     if (m !== null && m > 0) {
-      if (m < 60) return { value: String(m), unit: 'min', past: false }
-      return { value: String(Math.floor(m / 60)), unit: Math.floor(m / 60) === 1 ? 'hour' : 'hours', past: false }
+      if (m < 60) return { value: num(m), unit: tn(m, 'min', 'min'), past: false }
+      const h = Math.floor(m / 60)
+      return { value: num(h), unit: tn(h, 'hour', 'hours'), past: false }
     }
-    return { value: 'Today', past: false }
+    return { value: t('Today'), past: false }
   }
-  if (days === 1) return { value: '1', unit: 'day', past: false }
-  return { value: String(days), unit: 'days', past: false }
+  return { value: num(days), unit: tn(days, 'day', 'days'), past: false }
 }
 
 /** "in 12 days", "tomorrow", "today", "3 days ago". */
@@ -44,12 +48,12 @@ export function countdownWords(c: Pick<Countdown, 'date' | 'time'>, today: strin
   if (!Number.isFinite(days)) return ''
   if (days === 0) {
     const m = minutesUntil(c, now)
-    if (m !== null && m > 0) return m < 60 ? `in ${m} min` : `in ${Math.floor(m / 60)} hr`
-    return 'today'
+    if (m !== null && m > 0) return m < 60 ? tn(m, 'in {n} min', 'in {n} min') : tn(Math.floor(m / 60), 'in {n} hr', 'in {n} hr')
+    return t('today')
   }
-  if (days === 1) return 'tomorrow'
-  if (days === -1) return 'yesterday'
-  return days > 0 ? `in ${days} days` : `${-days} days ago`
+  if (days === 1) return t('tomorrow')
+  if (days === -1) return t('yesterday')
+  return days > 0 ? tn(days, 'in {n} day', 'in {n} days') : tn(-days, '{n} day ago', '{n} days ago')
 }
 
 /** Pinned first, then the soonest; ones that have passed go last (most recent first). */

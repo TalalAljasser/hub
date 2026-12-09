@@ -1,6 +1,7 @@
 import { CalendarClock, ChevronRight, Clock, Coffee, GraduationCap, ListChecks, ListTodo, Moon, MoonStar, Sun, type LucideIcon } from 'lucide-react'
 import { useMemo } from 'react'
 import { Skeleton, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { DOT } from '../../lib/colors'
 import { formatClock, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -66,9 +67,9 @@ export function NowCard({ go, now, className }: { go: Go; now: Date; className?:
 
   const open = () => {
     haptic()
-    const t = view.target
-    if ('sheet' in t) openSheet({ kind: 'routines', runId: t.id })
-    else go(t.route, t.params)
+    const target = view.target
+    if ('sheet' in target) openSheet({ kind: 'routines', runId: target.id })
+    else go(target.route, target.params)
   }
   const late = now.getHours() >= 20 || now.getHours() < 5
   const Icon = view.kind === 'clear' && late ? MoonStar : ICONS[view.kind]
@@ -77,7 +78,7 @@ export function NowCard({ go, now, className }: { go: Go; now: Date; className?:
       type="button"
       onClick={open}
       className={cx(
-        'card group relative flex w-full items-center gap-3 overflow-hidden p-3.5 text-left transition duration-150 outline-none select-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.99] md:p-4 dark:hover:border-slate-700',
+        'card group relative flex w-full items-center gap-3 overflow-hidden p-3.5 text-start transition duration-150 outline-none select-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.99] md:p-4 dark:hover:border-slate-700',
         className,
       )}
       aria-label={[view.headline, view.line1, view.line2].filter(Boolean).join('. ')}
@@ -91,12 +92,12 @@ export function NowCard({ go, now, className }: { go: Go; now: Date; className?:
         <Icon size={20} strokeWidth={2.25} />
       </span>
       <span key={view.headline} className="animate-enter min-w-0 flex-1">
-        <span className="block text-[11px] font-semibold tracking-wide text-accent-600 uppercase tabular-nums dark:text-accent-400">Now · {formatClock(now)}</span>
+        <span className="block text-xs font-semibold tracking-wide text-accent-600 uppercase tabular-nums dark:text-accent-400">{t('Now · {time}', { time: formatClock(now) })}</span>
         <span className="block truncate text-[17px] leading-snug font-semibold">{view.headline}</span>
         {view.line1 && <span className="block truncate text-sm text-slate-500 dark:text-slate-400">{view.line1}</span>}
         {view.line2 && <span className="mt-0.5 block truncate text-xs text-slate-400 dark:text-slate-500">{view.line2}</span>}
       </span>
-      <ChevronRight size={18} className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 dark:text-slate-600" />
+      <ChevronRight size={18} className="shrink-0 text-slate-300 transition group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5 dark:text-slate-600" />
     </button>
   )
 }

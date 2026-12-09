@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react'
+import { isRtl } from '../../i18n'
 import { swipeDir } from './nav'
 
 /** True while a media query matches (e.g. a laptop-wide screen). */
@@ -14,8 +15,9 @@ export function useMedia(query: string): boolean {
 }
 
 /**
- * Touch handlers for swiping between days, weeks or months. `blocked` is checked when the
- * finger lifts (e.g. while an event is being dragged).
+ * Touch handlers for swiping between days, weeks or months (mirrored in right-to-left
+ * layouts: see swipeDir). `blocked` is checked when the finger lifts (e.g. while an
+ * event is being dragged).
  */
 export function useSwipe(onSwipe: (dir: 1 | -1) => void, blocked: () => boolean) {
   const start = useRef<{ x: number; y: number; t: number } | null>(null)
@@ -29,7 +31,7 @@ export function useSwipe(onSwipe: (dir: 1 | -1) => void, blocked: () => boolean)
       start.current = null
       const t = e.changedTouches[0]
       if (!s || !t || blocked()) return
-      const dir = swipeDir(t.clientX - s.x, t.clientY - s.y, Date.now() - s.t, s.x)
+      const dir = swipeDir(t.clientX - s.x, t.clientY - s.y, Date.now() - s.t, s.x, isRtl, window.innerWidth)
       if (dir) onSwipe(dir)
     },
     onTouchCancel: () => {

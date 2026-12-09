@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { CheckCircle, Skeleton, cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { DOT } from '../../lib/colors'
 import { formatClock } from '../../lib/dates'
 import type { Go } from '../../lib/hooks'
@@ -68,7 +69,7 @@ export function DayTimeline({ day, now, go, collapsePast = false }: { day: strin
             >
               <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', a.color ? DOT[a.color] : 'bg-slate-400')} />
               <span className="truncate">{a.title}</span>
-              <span className="shrink-0 text-slate-400">all day</span>
+              <span className="shrink-0 text-slate-400">{t('all day')}</span>
             </button>
           ))}
         </div>
@@ -76,7 +77,9 @@ export function DayTimeline({ day, now, go, collapsePast = false }: { day: strin
 
       {real.length === 0 && timeline.allDay.length === 0 ? (
         <p className="py-2 text-sm text-slate-500 dark:text-slate-400">
-          Nothing planned {timeline.isToday ? 'today' : 'that day'}. Events, classes and tasks with a time show up here.
+          {timeline.isToday
+            ? t('Nothing planned today. Events, classes and tasks with a time show up here.')
+            : t('Nothing planned that day. Events, classes and tasks with a time show up here.')}
         </p>
       ) : (
         <>
@@ -84,13 +87,13 @@ export function DayTimeline({ day, now, go, collapsePast = false }: { day: strin
             <button
               type="button"
               onClick={() => setShowPast(true)}
-              className="mb-1 ml-12 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800"
+              className="mb-1 ms-12 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800"
             >
-              <ChevronDown size={13} /> Earlier today ({folded})
+              <ChevronDown size={13} /> {t('Earlier today ({count})', { count: folded })}
             </button>
           )}
           <ol className="relative">
-            <span aria-hidden className="absolute top-3 bottom-3 left-[calc(3.5rem+4.5px)] w-px bg-slate-200 dark:bg-slate-800" />
+            <span aria-hidden className="absolute top-3 bottom-3 start-[calc(3.5rem+4.5px)] w-px bg-slate-200 dark:bg-slate-800" />
             {items.map((it) => (
               <Row key={it.id} it={it} task={it.refId ? tasks.get(it.refId) : undefined} onOpen={() => open(it)} now={now} />
             ))}
@@ -105,8 +108,8 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
   const time = defaultFmt(minToHhmm(it.start))
   if (it.kind === 'now') {
     return (
-      <li className="relative flex items-center gap-3 py-1" aria-label={`Now, ${formatClock(now)}`}>
-        <span className="w-14 shrink-0 text-right text-[11px] whitespace-nowrap font-semibold text-accent-600 tabular-nums dark:text-accent-400">Now</span>
+      <li className="relative flex items-center gap-3 py-1" aria-label={t('Now, {time}', { time: formatClock(now) })}>
+        <span className="w-14 shrink-0 text-end text-xs whitespace-nowrap font-semibold text-accent-600 tabular-nums dark:text-accent-400">{t('Now')}</span>
         <span className="relative z-10 flex h-2.5 w-2.5 shrink-0 items-center justify-center">
           <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-accent-500/40 motion-reduce:animate-none" />
           <span className="h-2.5 w-2.5 rounded-full bg-accent-500 ring-4 ring-white dark:ring-slate-900" />
@@ -119,11 +122,11 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
     const len = (it.end ?? it.start) - it.start
     return (
       <li className="relative flex items-center gap-3 py-1">
-        <span className="w-14 shrink-0 text-right text-[11px] whitespace-nowrap text-slate-400 tabular-nums dark:text-slate-500">{it.live ? '' : time}</span>
+        <span className="w-14 shrink-0 text-end text-xs whitespace-nowrap text-slate-400 tabular-nums dark:text-slate-500">{it.live ? '' : time}</span>
         <span className="relative z-10 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-dashed border-emerald-400 bg-white dark:bg-slate-900" />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-emerald-700 dark:text-emerald-400">
           {it.title} · {lengthWords(len)}
-          {it.live && it.end !== undefined && <span className="font-normal text-slate-500 dark:text-slate-400"> · until {defaultFmt(minToHhmm(it.end))}</span>}
+          {it.live && it.end !== undefined && <span className="font-normal text-slate-500 dark:text-slate-400"> · {t('until {time}', { time: defaultFmt(minToHhmm(it.end)) })}</span>}
         </span>
       </li>
     )
@@ -131,13 +134,13 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
 
   const sub =
     it.kind === 'event'
-      ? [it.live ? `Now · until ${defaultFmt(minToHhmm(it.end!))}` : it.end !== undefined ? `until ${defaultFmt(minToHhmm(it.end))}` : '', it.place].filter(Boolean).join(' · ')
+      ? [it.live ? t('Now · until {time}', { time: defaultFmt(minToHhmm(it.end!)) }) : it.end !== undefined ? t('until {time}', { time: defaultFmt(minToHhmm(it.end)) }) : '', it.place].filter(Boolean).join(' · ')
       : it.kind === 'exam'
         ? it.place
         : ''
   return (
     <li className={cx('animate-enter relative flex items-start gap-3 py-1.5', it.past && 'opacity-55')}>
-      <span className={cx('w-14 shrink-0 pt-px text-right text-xs whitespace-nowrap tabular-nums', it.live ? 'font-semibold text-accent-600 dark:text-accent-400' : 'text-slate-500 dark:text-slate-400')}>{time}</span>
+      <span className={cx('w-14 shrink-0 pt-px text-end text-xs whitespace-nowrap tabular-nums', it.live ? 'font-semibold text-accent-600 dark:text-accent-400' : 'text-slate-500 dark:text-slate-400')}>{time}</span>
       <span
         className={cx(
           'relative z-10 mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-white dark:ring-slate-900',
@@ -146,13 +149,13 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
       />
       {it.kind === 'task' && task ? (
         <span className="flex min-w-0 flex-1 items-start gap-2">
-          <CheckCircle checked={!!task.done} onToggle={() => void tickTask(task)} priority={task.priority} label={`${task.done ? 'Reopen' : 'Complete'} ${task.title}`} />
-          <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+          <CheckCircle checked={!!task.done} onToggle={() => void tickTask(task)} priority={task.priority} label={task.done ? t('Reopen {title}', { title: task.title }) : t('Complete {title}', { title: task.title })} />
+          <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-start">
             <span className={cx('block truncate text-sm leading-snug', task.done && 'text-slate-400 line-through dark:text-slate-500')}>{it.title}</span>
           </button>
         </span>
       ) : (
-        <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded-md text-left transition active:opacity-70">
+        <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded-md text-start transition active:opacity-70">
           <span className={cx('block truncate text-sm leading-snug', it.kind === 'prayer' ? 'font-medium text-violet-700 dark:text-violet-300' : 'font-medium', it.live && 'font-semibold')}>
             {it.title}
           </span>

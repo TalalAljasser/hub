@@ -19,6 +19,8 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Card, Empty, IconButton, PageHeader, Segmented, Sheet, cx } from '../components/ui'
+import { APP_NAME } from '../config'
+import { msg, t, tn } from '../i18n'
 import type { Go } from '../lib/hooks'
 import { useOnline } from '../lib/hooks'
 import { formatClock, formatDate, weekStart } from '../lib/dates'
@@ -69,21 +71,21 @@ function errText(e: unknown): string {
   return serverErrorMessage(e)
 }
 
-/** What happened when you came back from Google's or Microsoft's sign-in page. */
+/** What happened when you came back from Google's or Microsoft's sign-in page (English, msg: shown with t()). */
 const LINK_RESULT: Record<string, { text: string; ok?: boolean }> = {
-  connected: { text: 'Connected. Loading your inbox…', ok: true },
-  denied: { text: 'Not connected: you cancelled or didn’t allow access.' },
-  admin: { text: 'Your organisation only lets its IT team approve apps that read email, so Outlook can’t connect. Outlook emails you write here open in Outlook to send.' },
-  scopes: { text: 'Not connected: Hub needs the box that lets it read, compose and send email ticked on Google’s screen. Connect again and tick it.' },
-  error: { text: 'Couldn’t finish connecting. Try again.' },
-  expired: { text: 'That took too long. Try connecting again.' },
+  connected: { text: msg('Connected. Loading your inbox…'), ok: true },
+  denied: { text: msg('Not connected: you cancelled or didn’t allow access.') },
+  admin: { text: msg('Your organisation only lets its IT team approve apps that read email, so Outlook can’t connect. Outlook emails you write here open in Outlook to send.') },
+  scopes: { text: msg('Not connected: {app} needs the box that lets it read, compose and send email ticked on Google’s screen. Connect again and tick it.') },
+  error: { text: msg('Couldn’t finish connecting. Try again.') },
+  expired: { text: msg('That took too long. Try connecting again.') },
 }
 
 type Filter = 'all' | Provider
 
 export function MailPage({ go, params }: { go: Go; params: URLSearchParams }) {
   const access = useServerAccess()
-  if (!PUSH_CONFIGURED) return <Empty icon={<Mail size={28} />} title="Email needs the Hub server" />
+  if (!PUSH_CONFIGURED) return <Empty icon={<Mail size={28} />} title={t('Email needs the {app} server', { app: APP_NAME })} />
   // Not open to this account yet: one calm note rather than an error from every call.
   if (access === 'owner-only') return <ServerNote />
   return <Inbox go={go} params={params} />
@@ -152,7 +154,7 @@ function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
           )}
         >
           {linkProvider && `${PROVIDER_NAME[linkProvider]}: `}
-          {banner.text}
+          {t(banner.text, { app: APP_NAME })}
         </p>
       )}
       {note && (
@@ -162,16 +164,16 @@ function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
       )}
 
       <PageHeader
-        subtitle={providers.length ? (unread ? `${unread} unread` : 'All read') : undefined}
+        subtitle={providers.length ? (unread ? tn(unread, '{n} unread', '{n} unread') : t('All read')) : undefined}
         action={
           <div className="flex items-center gap-1">
             {providers.length > 0 && (
-              <IconButton label="Check for new emails" onClick={() => void inbox.refresh()} disabled={inbox.loading || !online}>
+              <IconButton label={t('Check for new emails')} onClick={() => void inbox.refresh()} disabled={inbox.loading || !online}>
                 <RefreshCw size={17} className={cx(inbox.loading && 'animate-spin')} />
               </IconButton>
             )}
             <Button variant="primary" onClick={() => setCompose({ draft: newDraft(defaultProvider) })}>
-              <PenLine size={16} /> Write
+              <PenLine size={16} /> {t('Write')}
             </Button>
           </div>
         }
@@ -180,14 +182,14 @@ function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
       {providers.length === 0 && <ConnectCard status={status} error={statusError} />}
 
       {drafts.length > 0 && (
-        <Card title={`Drafts (${drafts.length})`} icon={<PenLine size={15} className="text-slate-400" />}>
+        <Card title={t('Drafts ({count})', { count: drafts.length })} icon={<PenLine size={15} className="text-slate-400" />}>
           <ul className="-my-1 divide-y divide-slate-100 dark:divide-slate-800">
             {drafts.slice(0, 5).map((d) => (
               <li key={d.id}>
-                <button className="flex w-full items-baseline gap-2 py-2 text-left" onClick={() => setCompose({ draft: d })}>
+                <button className="flex w-full items-baseline gap-2 py-2 text-start" onClick={() => setCompose({ draft: d })}>
                   <span className="min-w-0 flex-1 truncate text-sm">
-                    <span className="font-medium">{d.subject || d.to || 'Untitled'}</span>
-                    <span className="text-slate-500 dark:text-slate-400"> · {d.body.slice(0, 80) || 'Empty'}</span>
+                    <span className="font-medium">{d.subject || d.to || t('Untitled')}</span>
+                    <span className="text-slate-500 dark:text-slate-400"> · {d.body.slice(0, 80) || t('Empty')}</span>
                   </span>
                   <span className="shrink-0 text-xs text-slate-400">{shortDate(new Date(d.updatedAt).toISOString())}</span>
                 </button>
@@ -202,7 +204,7 @@ function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
           value={filter}
           onChange={setFilter}
           options={[
-            { value: 'all', label: 'All' },
+            { value: 'all', label: t('All') },
             { value: 'google', label: 'Gmail' },
             { value: 'microsoft', label: 'Outlook' },
           ]}
@@ -215,17 +217,17 @@ function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
 
       {providers.length > 0 && (
         <section className="card overflow-hidden">
-          {!online && <p className="border-b border-slate-100 px-4 py-2 text-xs text-amber-700 dark:border-slate-800 dark:text-amber-300">Offline: showing saved emails.</p>}
+          {!online && <p className="border-b border-slate-100 px-4 py-2 text-xs text-amber-700 dark:border-slate-800 dark:text-amber-300">{t('Offline: showing saved emails.')}</p>}
           {inbox.error && <p className="border-b border-slate-100 px-4 py-2 text-xs text-rose-600 dark:border-slate-800 dark:text-rose-400">{inbox.error}</p>}
           {listed.length === 0 ? (
             <p className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
               {inbox.loading
-                ? 'Loading your inbox…'
+                ? t('Loading your inbox…')
                 : grouped && inbox.items.length > 0
                   ? triage.busy
-                    ? 'Sorting your emails…'
-                    : 'No emails in this group right now.'
-                  : 'Nothing in your inbox. Nice.'}
+                    ? t('Sorting your emails…')
+                    : t('No emails in this group right now.')
+                  : t('Nothing in your inbox. Nice.')}
             </p>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -243,7 +245,7 @@ function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
           {inbox.more.length > 0 && online && (
             <div className="border-t border-slate-100 p-2 text-center dark:border-slate-800">
               <Button size="sm" variant="ghost" onClick={() => void Promise.all(inbox.more.map(loadMore)).catch((e) => flash(errText(e)))}>
-                Older emails
+                {t('Older emails')}
               </Button>
             </div>
           )}
@@ -313,17 +315,17 @@ function ConnectCard({ status, error }: { status: MailStatus; error: string }) {
     }
   }
   return (
-    <Card title="Connect your email" icon={<Mail size={16} className="text-cyan-600" />}>
+    <Card title={t('Connect your email')} icon={<Mail size={16} className="text-cyan-600" />}>
       <p className="text-sm text-slate-500 dark:text-slate-400">
-        See your inbox here, turn emails into tasks, and write emails by typing or talking. Claude tidies them up and Hub sends them.
+        {t('See your inbox here, turn emails into tasks, and write emails by typing or talking. Claude tidies them up and {app} sends them.', { app: APP_NAME })}
       </p>
-      {!any && status.updatedAt > 0 && <p className="mt-3 text-sm text-amber-800 dark:text-amber-200">Almost ready: the Hub server still needs its email keys.</p>}
+      {!any && status.updatedAt > 0 && <p className="mt-3 text-sm text-amber-800 dark:text-amber-200">{t('Almost ready: the {app} server still needs its email keys.', { app: APP_NAME })}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         {(['google', 'microsoft'] as Provider[]).map(
           (p) =>
             status[p].configured && (
               <Button key={p} variant="primary" disabled={!!busy || !online} onClick={() => void connect(p)}>
-                {busy === p ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />} Connect {PROVIDER_NAME[p]}
+                {busy === p ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />} {t('Connect {provider}', { provider: PROVIDER_NAME[p] })}
               </Button>
             ),
         )}
@@ -345,18 +347,18 @@ function shortDate(iso: string): string {
 function MailRow({ m, tag, triage, onOpen }: { m: MailItem; tag: boolean; triage?: Triage; onOpen: () => void }) {
   return (
     <li>
-      <button onClick={onOpen} className="flex w-full gap-3 px-4 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
-        <span className={cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', m.unread ? 'bg-accent-500' : 'bg-transparent')} aria-label={m.unread ? 'Unread' : undefined} />
+      <button onClick={onOpen} className="flex w-full gap-3 px-4 py-3 text-start transition hover:bg-slate-50 dark:hover:bg-slate-800/50">
+        <span className={cx('mt-1.5 h-2 w-2 shrink-0 rounded-full', m.unread ? 'bg-accent-500' : 'bg-transparent')} aria-label={m.unread ? t('Unread') : undefined} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className={cx('min-w-0 flex-1 truncate text-[15px]', m.unread ? 'font-semibold' : 'font-medium text-slate-700 dark:text-slate-200')}>
               {displayName(m.from)}
             </span>
             <TriageTag c={triage} />
-            {tag &&<span className="shrink-0 text-[10px] font-semibold tracking-wide text-slate-400 uppercase">{m.provider === 'google' ? 'Gmail' : 'Outlook'}</span>}
+            {tag &&<span className="shrink-0 text-xs font-semibold tracking-wide text-slate-400 uppercase">{m.provider === 'google' ? 'Gmail' : 'Outlook'}</span>}
             <span className="shrink-0 text-xs text-slate-400 tabular-nums">{shortDate(m.date)}</span>
           </span>
-          <span className={cx('block truncate text-sm', m.unread ? 'font-medium' : 'text-slate-600 dark:text-slate-300')}>{m.subject || '(no subject)'}</span>
+          <span className={cx('block truncate text-sm', m.unread ? 'font-medium' : 'text-slate-600 dark:text-slate-300')}>{m.subject || t('(no subject)')}</span>
           <span className="block truncate text-sm text-slate-500 dark:text-slate-400">{m.snippet}</span>
         </span>
       </button>
@@ -412,28 +414,30 @@ function MessageSheet({
   async function makeTask() {
     const from = displayName(item.from)
     await addTask({
-      title: (item.subject || `Email from ${from}`).slice(0, 140),
-      notes: [`From ${from} <${item.from.email}>, ${formatDate(new Date(item.date), { day: 'numeric', month: 'short', year: 'numeric' })}`, msg?.webLink].filter(Boolean).join('\n'),
+      title: (item.subject || t('Email from {name}', { name: from })).slice(0, 140),
+      notes: [t('From {name} <{email}>, {date}', { name: from, email: item.from.email, date: formatDate(new Date(item.date), { day: 'numeric', month: 'short', year: 'numeric' }) }), msg?.webLink]
+        .filter(Boolean)
+        .join('\n'),
       priority: 0,
     })
-    onDone('Added to Tasks.')
+    onDone(t('Added to Tasks.'))
   }
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title={item.subject || '(no subject)'}
+      title={item.subject || t('(no subject)')}
       footer={
         <>
           <div className="flex items-center gap-0.5">
-            <IconButton label="Archive" onClick={() => void act('archive', 'Archived.')} disabled={busy}>
+            <IconButton label={t('Archive')} onClick={() => void act('archive', t('Archived.'))} disabled={busy}>
               <Archive size={18} />
             </IconButton>
-            <IconButton label="Delete" onClick={() => void act('trash', 'Moved to the bin.')} disabled={busy}>
+            <IconButton label={t('Delete')} onClick={() => void act('trash', t('Moved to the bin.'))} disabled={busy}>
               <Trash2 size={18} />
             </IconButton>
-            <IconButton label="Mark as unread" onClick={() => void act('unread', 'Marked as unread.')} disabled={busy}>
+            <IconButton label={t('Mark as unread')} onClick={() => void act('unread', t('Marked as unread.'))} disabled={busy}>
               <MailOpen size={18} />
             </IconButton>
             {msg?.webLink && (
@@ -441,20 +445,20 @@ function MessageSheet({
                 href={msg.webLink}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`Open in ${item.provider === 'google' ? 'Gmail' : 'Outlook'}`}
-                title={`Open in ${item.provider === 'google' ? 'Gmail' : 'Outlook'}`}
+                aria-label={t('Open in {provider}', { provider: item.provider === 'google' ? 'Gmail' : 'Outlook' })}
+                title={t('Open in {provider}', { provider: item.provider === 'google' ? 'Gmail' : 'Outlook' })}
                 className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
               >
-                <ArrowUpRight size={18} />
+                <ArrowUpRight size={18} className="rtl:-scale-x-100" />
               </a>
             )}
           </div>
           <div className="flex items-center gap-2">
             <Button onClick={() => void makeTask()} disabled={busy}>
-              <ListPlus size={16} /> Task
+              <ListPlus size={16} /> {t('Task')}
             </Button>
             <Button variant="primary" onClick={() => msg && onReply(msg)} disabled={!msg || busy}>
-              <Reply size={16} /> Reply
+              <Reply size={16} className="rtl:-scale-x-100" /> {t('Reply')}
             </Button>
           </div>
         </>
@@ -466,8 +470,8 @@ function MessageSheet({
         </p>
         {msg && msg.to.length > 0 && (
           <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-            To {msg.to.map(displayName).join(', ')}
-            {msg.cc.length > 0 && ` · Cc ${msg.cc.map(displayName).join(', ')}`}
+            {t('To {names}', { names: msg.to.map(displayName).join(t(', ')) })}
+            {msg.cc.length > 0 && ` · ${t('Cc {names}', { names: msg.cc.map(displayName).join(t(', ')) })}`}
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -479,7 +483,7 @@ function MessageSheet({
       {err && <p className="mb-3 text-sm text-rose-600 dark:text-rose-400">{err}</p>}
       {!msg && !err && (
         <p className="flex items-center gap-2 py-8 text-sm text-slate-500">
-          <Loader2 size={16} className="animate-spin" /> Opening…
+          <Loader2 size={16} className="animate-spin" /> {t('Opening…')}
         </p>
       )}
       {msg && (msg.html ? <HtmlBody html={msg.html} /> : <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">{msg.text}</p>)}
@@ -507,11 +511,11 @@ function HtmlBody({ html }: { html: string }) {
     <div>
       {remote && !images && (
         <button onClick={() => setImages(true)} className="mb-2 text-xs font-medium text-accent-700 dark:text-accent-300">
-          Show pictures (the sender can see you opened it)
+          {t('Show pictures (the sender can see you opened it)')}
         </button>
       )}
       <iframe
-        title="Email"
+        title={t('Email')}
         sandbox="allow-popups allow-popups-to-escape-sandbox"
         referrerPolicy="no-referrer"
         srcDoc={doc}
@@ -523,7 +527,8 @@ function HtmlBody({ html }: { html: string }) {
 
 /* ---------- Writing ---------- */
 
-const CHANGES = ['Shorter', 'More formal', 'Friendlier', 'Fix my grammar only']
+/** Quick changes for Claude: sent in English (as the server expects), shown with t(). */
+const CHANGES = [msg('Shorter'), msg('More formal'), msg('Friendlier'), msg('Fix my grammar only')]
 
 function ComposeSheet({
   initial,
@@ -626,7 +631,7 @@ function ComposeSheet({
     dirty.current = false
     try {
       await sendMail(d)
-      onClose(`Sent to ${toList.join(', ')}.`)
+      onClose(t('Sent to {names}.', { names: toList.join(t(', ')) }))
     } catch (e) {
       dirty.current = true
       setErr(errText(e))
@@ -662,7 +667,7 @@ function ComposeSheet({
     <Sheet
       open
       onClose={close}
-      title={d.replyTo ? 'Reply' : 'New email'}
+      title={d.replyTo ? t('Reply') : t('New email')}
       footer={
         <>
           <Button
@@ -673,12 +678,16 @@ function ComposeSheet({
               onClose()
             }}
           >
-            <Trash2 size={16} /> Discard
+            <Trash2 size={16} /> {t('Discard')}
           </Button>
           {canSendHere ? (
             <Button variant="primary" disabled={!!busy || !online || toList.length === 0 || badTo.length > 0 || !d.body.trim()} onClick={() => void send()}>
-              {busy === 'send' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-              {confirm ? `Send to ${toList.length === 1 ? displayName({ name: '', email: toList[0] }) : `${toList.length} people`}?` : 'Send'}
+              {busy === 'send' ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} className="rtl:-scale-x-100" />}
+              {confirm
+                ? toList.length === 1
+                  ? t('Send to {name}?', { name: displayName({ name: '', email: toList[0] }) })
+                  : tn(toList.length, 'Send to {n} people?', 'Send to {n} people?')
+                : t('Send')}
             </Button>
           ) : (
             <a
@@ -687,7 +696,7 @@ function ComposeSheet({
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg bg-accent-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-accent-700"
             >
-              <ArrowUpRight size={16} /> Open in {d.provider === 'microsoft' ? 'Outlook' : 'Mail'}
+              <ArrowUpRight size={16} className="rtl:-scale-x-100" /> {d.provider === 'microsoft' ? t('Open in {provider}', { provider: 'Outlook' }) : t('Open in Mail')}
             </a>
           )}
         </>
@@ -695,7 +704,7 @@ function ComposeSheet({
     >
       <div className="space-y-3">
         <div className="flex items-center gap-2">
-          <span className="w-12 shrink-0 text-xs font-medium text-slate-500">From</span>
+          <span className="w-12 shrink-0 text-xs font-medium text-slate-500">{t('From')}</span>
           {d.replyTo ? (
             <span className="text-sm">{status[d.provider].email || PROVIDER_NAME[d.provider]}</span>
           ) : (
@@ -708,7 +717,7 @@ function ComposeSheet({
         </div>
         <div>
           <label className="flex items-center gap-2">
-            <span className="w-12 shrink-0 text-xs font-medium text-slate-500">To</span>
+            <span className="w-12 shrink-0 text-xs font-medium text-slate-500">{t('To')}</span>
             <input
               className="field flex-1"
               inputMode="email"
@@ -718,11 +727,11 @@ function ComposeSheet({
               spellCheck={false}
               value={d.to}
               onChange={(e) => update({ to: e.target.value })}
-              placeholder="Name or email (Claude can fill this in)"
+              placeholder={t('Name or email (Claude can fill this in)')}
             />
           </label>
           {suggestions.length > 0 && (
-            <div className="mt-1.5 ml-14 flex flex-wrap gap-1.5">
+            <div className="mt-1.5 ms-14 flex flex-wrap gap-1.5">
               {suggestions.map((c) => (
                 <button key={c.email} onClick={() => pick(c)} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                   {c.name ? `${c.name} · ` : ''}
@@ -732,12 +741,12 @@ function ComposeSheet({
             </div>
           )}
           {badTo.length > 0 && !suggestions.length && d.to.trim().endsWith(',') === false && (
-            <p className="mt-1 ml-14 text-xs text-slate-400">Pick a suggestion or type a full email address.</p>
+            <p className="mt-1 ms-14 text-xs text-slate-400">{t('Pick a suggestion or type a full email address.')}</p>
           )}
         </div>
         <label className="flex items-center gap-2">
-          <span className="w-12 shrink-0 text-xs font-medium text-slate-500">Subject</span>
-          <input className="field flex-1" value={d.subject} onChange={(e) => update({ subject: e.target.value })} placeholder={before ? '' : 'Optional: Claude can write it'} />
+          <span className="w-12 shrink-0 text-xs font-medium text-slate-500">{t('Subject')}</span>
+          <input className="field flex-1" value={d.subject} onChange={(e) => update({ subject: e.target.value })} placeholder={before ? '' : t('Optional: Claude can write it')} />
         </label>
 
         <div className="relative">
@@ -746,23 +755,23 @@ function ComposeSheet({
             value={d.body}
             readOnly={busy === 'polish'}
             onChange={(e) => update({ body: e.target.value })}
-            placeholder={'Type or tap the mic and say what you want, e.g.\n“tell alex I’m running 15 minutes late for tomorrow’s meeting, ask if we can start at 10:15 instead”'}
+            placeholder={`${t('Type or tap the mic and say what you want, e.g.')}\n${t('“tell alex I’m running 15 minutes late for tomorrow’s meeting, ask if we can start at 10:15 instead”')}`}
           />
           {dictation.listening && dictation.interim && (
-            <p className="pointer-events-none absolute right-3 bottom-12 left-3 truncate text-sm text-slate-400 italic">{dictation.interim}</p>
+            <p className="pointer-events-none absolute start-3 bottom-12 end-3 truncate text-sm text-slate-400 italic">{dictation.interim}</p>
           )}
           {dictation.supported && (
             <button
               type="button"
               onClick={() => (dictation.listening ? dictation.stop() : dictation.start())}
-              aria-label={dictation.listening ? 'Stop listening' : 'Talk'}
+              aria-label={dictation.listening ? t('Stop listening') : t('Talk')}
               className={cx(
-                'absolute right-2 bottom-2 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition',
+                'absolute end-2 bottom-2 inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition',
                 dictation.listening ? 'animate-pulse bg-rose-500 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200',
               )}
             >
               {dictation.listening ? <StopIcon size={14} fill="currentColor" /> : <Mic size={16} />}
-              {dictation.listening ? 'Done' : 'Talk'}
+              {dictation.listening ? t('Done') : t('Talk')}
             </button>
           )}
         </div>
@@ -785,15 +794,17 @@ function ComposeSheet({
 
         {!mailPrefs.signName && status[d.provider].name && before && (
           <p className="text-xs text-slate-400">
-            Signed as {name}.{' '}
+            {t('Signed as {name}.', { name })}{' '}
             <button className="underline" onClick={() => void setMailPrefs({ signName: name })}>
-              Keep it
+              {t('Keep it')}
             </button>
           </p>
         )}
         {!canSendHere && (
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {PROVIDER_NAME[d.provider]} isn’t connected, so this opens in {d.provider === 'microsoft' ? 'Outlook' : 'your mail app'} for you to send.
+            {d.provider === 'microsoft'
+              ? t('{provider} isn’t connected, so this opens in Outlook for you to send.', { provider: PROVIDER_NAME[d.provider] })
+              : t('{provider} isn’t connected, so this opens in your mail app for you to send.', { provider: PROVIDER_NAME[d.provider] })}
           </p>
         )}
         {err && <p className="text-sm text-rose-600 dark:text-rose-400">{err}</p>}
@@ -823,11 +834,11 @@ function PolishBar({
   ask: string
   setAsk: (s: string) => void
 }): ReactNode {
-  if (!ready) return <p className="text-xs text-slate-400">AI polish turns on once the Claude key is added to the Hub server.</p>
+  if (!ready) return <p className="text-xs text-slate-400">{t('AI polish turns on once the Claude key is added to the {app} server.', { app: APP_NAME })}</p>
   if (!polished) {
     return (
       <Button variant="subtle" className="w-full" disabled={disabled} onClick={onPolish}>
-        {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} className="text-violet-500" />} {busy ? 'Writing…' : 'Write it properly'}
+        {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} className="text-violet-500" />} {busy ? t('Writing…') : t('Write it properly')}
       </Button>
     )
   }
@@ -841,11 +852,11 @@ function PolishBar({
             onClick={() => onChange(c)}
             className="rounded-full bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700 disabled:opacity-50 dark:bg-violet-500/10 dark:text-violet-300"
           >
-            {c}
+            {t(c)}
           </button>
         ))}
         <button disabled={busy} onClick={onUndo} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-slate-500 disabled:opacity-50">
-          <Undo2 size={12} /> Undo
+          <Undo2 size={12} className="rtl:-scale-x-100" /> {t('Undo')}
         </button>
       </div>
       <form
@@ -855,7 +866,7 @@ function PolishBar({
           if (ask.trim()) onChange(ask.trim())
         }}
       >
-        <input className="field flex-1" value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Ask for a change: “mention the deadline”" />
+        <input className="field flex-1" value={ask} onChange={(e) => setAsk(e.target.value)} placeholder={t('Ask for a change: “mention the deadline”')} />
         <Button type="submit" disabled={disabled || !ask.trim()}>
           {busy ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
         </Button>

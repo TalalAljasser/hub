@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays } from 'date-fns'
+import { t } from '../../i18n'
 import { formatDate, formatTime, fromKey, toKey } from '../../lib/dates'
 import type { CalEvent } from '../../types'
 
@@ -115,10 +116,10 @@ export function shortDay(key: string): string {
 /** "All day", "Sat 20 Dec – Tue 22 Dec", "7:00 pm – 8:00 pm", "7:00 pm – 1:00 am next day". */
 export function timeLabel(ev: Timed): string {
   const span = spanDays(ev)
-  if (!ev.start) return span ? `${shortDay(ev.date)} – ${shortDay(shiftKey(ev.date, span))}` : 'All day'
+  if (!ev.start) return span ? `${shortDay(ev.date)} – ${shortDay(shiftKey(ev.date, span))}` : t('All day')
   if (!ev.end) return formatTime(ev.start)
   const range = `${formatTime(ev.start)} – ${formatTime(ev.end)}`
   if (span === 0) return range
-  if (span === 1) return `${range} next day`
+  if (span === 1) return t('{range} next day', { range })
   return `${formatTime(ev.start)} – ${shortDay(shiftKey(ev.date, span))} ${formatTime(ev.end)}`
 }

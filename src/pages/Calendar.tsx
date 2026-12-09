@@ -6,6 +6,8 @@ import { EventEditor } from '../components/events'
 import { TaskEditor, useLists } from '../components/tasks'
 import { toast } from '../components/Toast'
 import { Button, IconButton, PageHeader, Segmented } from '../components/ui'
+import { APP_NAME } from '../config'
+import { isRtl, LOCALE, msg, t } from '../i18n'
 import { removeFeed } from '../lib/connect'
 import { dayKeyOf, formatTime, fromKey, hijriDate, todayKey, weekStart } from '../lib/dates'
 import { DEFAULT_FEEDS, type FeedPrefs } from '../lib/feeds'
@@ -40,19 +42,27 @@ const NO_EVENTS: CalEvent[] = []
 const NO_TASKS: Task[] = []
 const VIEWS: View[] = ['month', 'week', 'day']
 
-const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
-const longFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
-const mediumFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
-const rangeFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
-const rangeYearFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+const monthFmt = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric' })
+const longFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })
+const mediumFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' })
+const rangeFmt = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' })
+const rangeYearFmt = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })
 
-/** What came back from Google's "Allow calendar access" screen (`#/calendar?gcal=…`). */
+/** What came back from Google's "Allow calendar access" screen (`#/calendar?gcal=…`). In English (msg): shown with t(). */
 const GCAL_RESULT: Record<string, string> = {
-  denied: 'Calendar access wasn’t allowed, so nothing changed.',
-  scopes: 'Hub didn’t get calendar access. Try again and tick the calendar boxes on Google’s screen.',
-  account: 'That’s a different Google account from your Gmail. Use the same account, or disconnect Gmail in Settings first.',
-  expired: 'That took a while, so it timed out. Try Allow calendar access again.',
-  error: 'Google sign-in didn’t work. Try again in a moment.',
+  denied: msg('Calendar access wasn’t allowed, so nothing changed.'),
+  scopes: msg('{app} didn’t get calendar access. Try again and tick the calendar boxes on Google’s screen.'),
+  account: msg('That’s a different Google account from your Gmail. Use the same account, or disconnect Gmail in Settings first.'),
+  expired: msg('That took a while, so it timed out. Try Allow calendar access again.'),
+  error: msg('Google sign-in didn’t work. Try again in a moment.'),
+}
+
+/** Previous and Next, for each view (a phone's week view shows three days). */
+const STEP_LABEL: Record<View | '3 days', [string, string]> = {
+  month: [msg('Previous month'), msg('Next month')],
+  week: [msg('Previous week'), msg('Next week')],
+  '3 days': [msg('Previous 3 days'), msg('Next 3 days')],
+  day: [msg('Previous day'), msg('Next day')],
 }
 let handledResult = false
 
@@ -120,18 +130,19 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
           await fetchGoogleStatus()
           await turnOnGoogle()
           haptic('success')
-          toast(result === 'connected' ? 'Google Calendar is connected' : 'Google Calendar is connected (view only)')
+          toast(result === 'connected' ? t('Google Calendar is connected') : t('Google Calendar is connected (view only)'))
         } catch (e) {
           toast(errorText(e), { tone: 'error' })
         }
       })()
-    } else toast(GCAL_RESULT[result] ?? GCAL_RESULT.error, { tone: 'error', ms: 8000 })
+    } else toast(t(GCAL_RESULT[result] ?? GCAL_RESULT.error, { app: APP_NAME }), { tone: 'error', ms: 8000 })
   }, [])
 
+  // The new days slide in from where the line goes on: the right in English, the left in Arabic.
   const slide = useCallback((dir: number) => {
     const el = bodyRef.current
     if (!el || !el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    el.animate([{ transform: `translateX(${dir * 28}px)`, opacity: 0.35 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' })
+    el.animate([{ transform: `translateX(${dir * (isRtl ? -28 : 28)}px)`, opacity: 0.35 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'ease-out' })
   }, [])
 
   const step = useCallback(
@@ -155,16 +166,16 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
     [setViewSetting],
   )
 
-  // Keyboard: ← → to move, T for today, M / W / D for the view.
+  // Keyboard: ← → to move (mirrored right to left, where the days run that way), T for today, M / W / D for the view.
   const sheetOpen = !!editingEvent || !!editingTask
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (sheetOpen || e.metaKey || e.ctrlKey || e.altKey) return
-      const t = e.target as HTMLElement | null
-      if (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return
       const k = e.key.toLowerCase()
-      if (k === 'arrowleft') step(-1)
-      else if (k === 'arrowright') step(1)
+      if (k === 'arrowleft') step(isRtl ? 1 : -1)
+      else if (k === 'arrowright') step(isRtl ? -1 : 1)
       else if (k === 't') goToday()
       else if (k === 'm') pickView('month')
       else if (k === 'w') pickView('week')
@@ -198,14 +209,16 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
       })
   }
 
-  async function onMoveTask(t: Task, due: string, dueTime: string | undefined) {
-    await moveTask(t, due, dueTime, dueTime ? `${shortDay(due)}, ${formatTime(dueTime)}` : shortDay(due))
+  async function onMoveTask(task: Task, due: string, dueTime: string | undefined) {
+    await moveTask(task, due, dueTime, dueTime ? t('{day}, {time}', { day: shortDay(due), time: formatTime(dueTime) }) : shortDay(due))
   }
 
-  async function completeTask(t: Task) {
-    const next = await toggleTask(t)
+  async function completeTask(task: Task) {
+    const next = await toggleTask(task)
     haptic('success')
-    toast(next ? `Done. Next one ${shortDay(next)}` : `Completed “${t.title}”`, { undo: () => db.tasks.put({ ...t, updatedAt: Date.now() }).then(() => undefined) })
+    toast(next ? t('Done. Next one {day}', { day: shortDay(next) }) : t('Completed “{title}”', { title: task.title }), {
+      undo: () => db.tasks.put({ ...task, updatedAt: Date.now() }).then(() => undefined),
+    })
   }
 
   function openDay(day: string) {
@@ -224,6 +237,7 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
     title = fmt.formatRange(a, b)
   }
   const showsToday = view === 'month' ? anchor === today : days.includes(today)
+  const stepLabel = STEP_LABEL[view === 'week' && !wide ? '3 days' : view]
   const nowInfo = { key: today, time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` }
   const hint = status.configured && status.gmail && status.access === 'none' && !g.hideHint && online
 
@@ -270,19 +284,19 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
         subtitle={islam ? hijriDate(now) : longFmt.format(now)}
         action={
           <Button variant="primary" size="sm" onClick={() => newEvent(anchor, '09:00')}>
-            <CalendarPlus size={15} /> New event
+            <CalendarPlus size={15} /> {t('New event')}
           </Button>
         }
       />
 
       {hint && (
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-blue-50 px-3 py-2 text-sm dark:bg-blue-500/10">
-          <p className="min-w-0 flex-1 text-blue-900 dark:text-blue-100">See your Google Calendar here too? It uses the Google account your Gmail is on.</p>
+          <p className="min-w-0 flex-1 text-blue-900 dark:text-blue-100">{t('See your Google Calendar here too? It uses the Google account your Gmail is on.')}</p>
           <div className="flex gap-1">
             <Button size="sm" variant="primary" onClick={() => allowCalendarAccess().catch((e) => toast(errorText(e), { tone: 'error' }))}>
-              Allow calendar access
+              {t('Allow calendar access')}
             </Button>
-            <IconButton label="Not now" onClick={() => void setPref<GooglePrefs>('gcal', { hideHint: true })}>
+            <IconButton label={t('Not now')} onClick={() => void setPref<GooglePrefs>('gcal', { hideHint: true })}>
               <X size={16} />
             </IconButton>
           </div>
@@ -290,18 +304,20 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
       )}
       {dups.map((f) => (
         <div key={f.id} className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl bg-amber-50 px-3 py-2 text-sm dark:bg-amber-500/10">
-          <p className="min-w-0 flex-1 text-amber-900 dark:text-amber-100">“{f.name}” is also in Google Calendar, so Hub shows it once. You can remove the calendar link.</p>
-          <Button size="sm" variant="ghost" onClick={() => void removeFeed(f.id).then(() => toast('Calendar link removed'))}>
-            Remove link
+          <p className="min-w-0 flex-1 text-amber-900 dark:text-amber-100">
+            {t('“{name}” is also in Google Calendar, so {app} shows it once. You can remove the calendar link.', { name: f.name, app: APP_NAME })}
+          </p>
+          <Button size="sm" variant="ghost" onClick={() => void removeFeed(f.id).then(() => toast(t('Calendar link removed')))}>
+            {t('Remove link')}
           </Button>
         </div>
       ))}
       {g.on && g.lastError && (
         <p className="mb-3 flex items-center gap-2 text-xs text-rose-600 dark:text-rose-400">
-          <span className="min-w-0 flex-1">Google Calendar: {g.lastError}</span>
+          <span className="min-w-0 flex-1">{t('Google Calendar: {error}', { error: g.lastError })}</span>
           {online && (
             <button type="button" className="font-medium underline" onClick={() => syncGoogleIfDue(true).catch(() => {})}>
-              Try again
+              {t('Try again')}
             </button>
           )}
         </p>
@@ -314,13 +330,13 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
         </h2>
         <div className="flex items-center gap-1">
           <Button size="sm" variant={showsToday ? 'ghost' : 'subtle'} onClick={goToday}>
-            Today
+            {t('Today')}
           </Button>
-          <IconButton label={`Previous ${view === 'week' && !wide ? '3 days' : view}`} onClick={() => step(-1)}>
-            <ChevronLeft size={18} />
+          <IconButton label={t(stepLabel[0])} onClick={() => step(-1)}>
+            <ChevronLeft size={18} className="rtl:-scale-x-100" />
           </IconButton>
-          <IconButton label={`Next ${view === 'week' && !wide ? '3 days' : view}`} onClick={() => step(1)}>
-            <ChevronRight size={18} />
+          <IconButton label={t(stepLabel[1])} onClick={() => step(1)}>
+            <ChevronRight size={18} className="rtl:-scale-x-100" />
           </IconButton>
         </div>
         <div className="w-full md:w-auto [&>div]:flex [&>div]:w-full md:[&>div]:inline-flex [&>div>button]:flex-1">
@@ -329,9 +345,9 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
             onChange={pickView}
             // Week shows three days at a time on a phone, but it's still the week view.
             options={[
-              { value: 'month', label: 'Month' },
-              { value: 'week', label: 'Week' },
-              { value: 'day', label: 'Day' },
+              { value: 'month', label: t('Month') },
+              { value: 'week', label: t('Week') },
+              { value: 'day', label: t('Day') },
             ]}
           />
         </div>
@@ -367,9 +383,9 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
         )}
       </div>
       {view !== 'month' && (
-        <p className="mt-2 hidden text-center text-xs text-slate-400 md:block">Drag to move, drag the bottom edge to change the end, click an empty slot to add.</p>
+        <p className="mt-2 hidden text-center text-xs text-slate-400 md:block">{t('Drag to move, drag the bottom edge to change the end, click an empty slot to add.')}</p>
       )}
-      {view !== 'month' && <p className="mt-2 text-center text-xs text-slate-400 md:hidden">Press and hold to move. Tap an empty slot to add. Swipe for more days.</p>}
+      {view !== 'month' && <p className="mt-2 text-center text-xs text-slate-400 md:hidden">{t('Press and hold to move. Tap an empty slot to add. Swipe for more days.')}</p>}
 
       <EventEditor event={editingEvent} onClose={() => setEditingEvent(null)} />
       <TaskEditor task={editingTask} onClose={() => setEditingTask(null)} />
@@ -379,7 +395,10 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
 
 /** "Moved to Tue 3 Mar, 10:00", "Now ends at 11:30", "Moved to Sat 20 Dec". */
 function moveMessage(ev: CalEvent, kind: MoveKind): string {
-  if (!ev.start) return `Moved to ${shortDay(ev.date)}`
-  if (kind === 'resize') return `Now ends at ${formatTime(ev.end ?? ev.start)}${ev.endDate && ev.endDate > ev.date ? ` on ${shortDay(ev.endDate)}` : ''}`
-  return `Moved to ${shortDay(ev.date)}, ${formatTime(ev.start)}`
+  if (!ev.start) return t('Moved to {day}', { day: shortDay(ev.date) })
+  if (kind === 'resize') {
+    const time = formatTime(ev.end ?? ev.start)
+    return ev.endDate && ev.endDate > ev.date ? t('Now ends at {time} on {day}', { time, day: shortDay(ev.endDate) }) : t('Now ends at {time}', { time })
+  }
+  return t('Moved to {day}, {time}', { day: shortDay(ev.date), time: formatTime(ev.start) })
 }

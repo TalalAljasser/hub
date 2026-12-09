@@ -1,5 +1,7 @@
 import { db } from '../../db'
 import { removeWithUndo, toast } from '../../components/Toast'
+import { APP_NAME } from '../../config'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { CalEvent, Task } from '../../types'
 import { OFFLINE_MSG, createGoogleEvent, deleteGoogleEvent, errorText, updateGoogleEvent, type GoogleAccess, type GooglePrefs } from './gcal'
@@ -23,9 +25,9 @@ export function canEdit(ev: CalEvent, g: GoogleContext): boolean {
 
 /** Why it can't be changed, for the event sheet. */
 export function lockedReason(ev: CalEvent, g: GoogleContext): string {
-  if (!isGoogleEvent(ev)) return ev.feedId ? 'From a calendar link: change or delete it in that calendar.' : ''
-  if (g.access !== 'full') return 'Hub can only view your Google Calendar. Allow editing in Settings → Google Calendar to change it here.'
-  if (ev.readOnly) return 'You can’t change this one from Hub (it’s someone else’s invitation, or a calendar you can only view).'
+  if (!isGoogleEvent(ev)) return ev.feedId ? t('From a calendar link: change or delete it in that calendar.') : ''
+  if (g.access !== 'full') return t('{app} can only view your Google Calendar. Allow editing in Settings → Google Calendar to change it here.', { app: APP_NAME })
+  if (ev.readOnly) return t('You can’t change this one from {app} (it’s someone else’s invitation, or a calendar you can only view).', { app: APP_NAME })
   return ''
 }
 
@@ -42,14 +44,13 @@ export async function saveAnyEvent(before: CalEvent | null, after: CalEvent, goo
 export async function moveEvent(before: CalEvent, after: CalEvent, message: string): Promise<boolean> {
   const google = isGoogleEvent(before)
   if (google && !navigator.onLine) {
-    toast(OFFLINE_MSG, { tone: 'error' })
+    toast(t(OFFLINE_MSG), { tone: 'error' })
     return false
   }
   try {
     const saved = (await saveAnyEvent(before, after)) ?? after
     haptic('success')
-    const all = before.repeat ? ' (every repeat)' : ''
-    toast(`${message}${all}`, {
+    toast(before.repeat ? t('{message} (every repeat)', { message }) : message, {
       undo: async () => {
         if (google) await updateGoogleEvent(saved, before)
         else await db.events.put(before)
@@ -66,7 +67,7 @@ export async function moveTask(task: Task, due: string, dueTime: string | undefi
   const prev = { due: task.due, dueTime: task.dueTime, updatedAt: task.updatedAt }
   await db.tasks.update(task.id, { due, dueTime, updatedAt: Date.now() })
   haptic('success')
-  toast(`“${task.title}” moved to ${label}`, { undo: () => db.tasks.update(task.id, prev).then(() => undefined) })
+  toast(t('“{title}” moved to {when}', { title: task.title, when: label }), { undo: () => db.tasks.update(task.id, prev).then(() => undefined) })
 }
 
 /**
@@ -75,17 +76,17 @@ export async function moveTask(task: Task, due: string, dueTime: string | undefi
  */
 export async function deleteAnyEvent(ev: CalEvent): Promise<void> {
   if (!isGoogleEvent(ev)) {
-    await removeWithUndo('events', ev.id, ev.repeat ? `Deleted “${ev.title}” and its repeats` : `Deleted “${ev.title}”`)
+    await removeWithUndo('events', ev.id, ev.repeat ? t('Deleted “{title}” and its repeats', { title: ev.title }) : t('Deleted “{title}”', { title: ev.title }))
     return
   }
   await deleteGoogleEvent(ev)
   haptic('warning')
   const calendarId = ev.feedId!.slice('gcal:'.length)
   if (ev.seriesId) {
-    toast(`Deleted “${ev.title}” on that day from Google Calendar`)
+    toast(t('Deleted “{title}” on that day from Google Calendar', { title: ev.title }))
     return
   }
-  toast(`Deleted “${ev.title}” from Google Calendar`, {
+  toast(t('Deleted “{title}” from Google Calendar', { title: ev.title }), {
     undo: async () => {
       const { externalId: _id, externalUrl: _url, readOnly: _ro, ...copy } = ev
       await createGoogleEvent(calendarId, copy)

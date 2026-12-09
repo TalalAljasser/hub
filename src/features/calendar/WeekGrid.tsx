@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
 import { cx } from '../../components/ui'
+import { isRtl, LOCALE, t } from '../../i18n'
 import { asColor } from '../../lib/colors'
 import { formatTime, fromKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -16,6 +17,8 @@ import { DAY_MIN, daysBetween, durationMin, hhmm, moveOccurrence, shiftAllDay, s
  * The week (or 3-day, or 1-day) grid: hours down the side, a column per day. Drag an
  * event or a timed task to move it (mouse: just drag; touch: press and hold, then drag),
  * drag an event's bottom edge to change when it ends, tap an empty slot to add one.
+ * Columns run along the line: left to right in English, right to left in Arabic (blocks
+ * are placed with inset-inline-start, and drag.ts reads columns the same way).
  */
 
 const HOUR = 48
@@ -24,8 +27,10 @@ const LONG_PRESS = 380
 const TASK_LEN = 30
 const BAR = 22
 
-const weekdayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
-const hourFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric' })
+const weekdayFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' })
+const hourFmt = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric' })
+const dayNumFmt = new Intl.DateTimeFormat(LOCALE, { day: 'numeric' })
+const longFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })
 
 export type MoveKind = 'move' | 'resize'
 
@@ -189,12 +194,12 @@ export function WeekGrid(props: WeekGridProps) {
 
   function geom(): Geom {
     const r = bodyRef.current!.getBoundingClientRect()
-    return { left: r.left, top: r.top, colWidth: r.width / n, cols: n, pxPerMin: PX }
+    return { left: r.left, top: r.top, colWidth: r.width / n, cols: n, pxPerMin: PX, rtl: isRtl }
   }
 
   function allDayGeom(): Geom {
     const r = allDayRef.current!.getBoundingClientRect()
-    return { left: r.left, top: r.top, colWidth: r.width / n, cols: n, pxPerMin: PX }
+    return { left: r.left, top: r.top, colWidth: r.width / n, cols: n, pxPerMin: PX, rtl: isRtl }
   }
 
   function compute(d: Drag, x: number, y: number): Preview {
@@ -339,7 +344,7 @@ export function WeekGrid(props: WeekGridProps) {
                     type="button"
                     onClick={() => props.onPickDay?.(d)}
                     className="flex flex-col items-center py-1.5 text-xs transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                    aria-label={new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(date)}
+                    aria-label={longFmt.format(date)}
                   >
                     <span className={cx('font-medium', isToday ? 'text-accent-600 dark:text-accent-400' : 'text-slate-500 dark:text-slate-400')}>{weekdayFmt.format(date)}</span>
                     <span
@@ -348,7 +353,7 @@ export function WeekGrid(props: WeekGridProps) {
                         isToday ? 'bg-accent-600 text-white' : 'text-slate-800 dark:text-slate-100',
                       )}
                     >
-                      {date.getDate()}
+                      {dayNumFmt.format(date)}
                     </span>
                   </button>
                 )
@@ -356,14 +361,14 @@ export function WeekGrid(props: WeekGridProps) {
             </div>
           </div>
           <div className="flex border-t border-slate-100 dark:border-slate-800">
-            <div className="flex w-11 shrink-0 items-start justify-end pt-1 pr-1.5 text-[10px] text-slate-400">All day</div>
+            <div className="flex w-11 shrink-0 items-start justify-end pt-1 pe-1.5 text-end text-xs leading-tight text-slate-400">{t('All day')}</div>
             <div className="min-w-0 flex-1">
               <div
                 ref={allDayRef}
                 onClick={tapAllDay}
                 className="relative cursor-pointer"
                 style={{ height: Math.max(barRows, 1) * BAR + 4 }}
-                aria-label="All-day events"
+                aria-label={t('All-day events')}
               >
                 {bars.map((b) => {
                   const ev = b.occ.ev
@@ -385,15 +390,15 @@ export function WeekGrid(props: WeekGridProps) {
                       }}
                       onKeyDown={(e) => e.key === 'Enter' && props.onOpenEvent(ev, b.occ.date)}
                       className={cx(
-                        'absolute truncate rounded-md px-1.5 text-[11px] leading-5 font-medium shadow-sm select-none [-webkit-touch-callout:none]',
+                        'absolute truncate rounded-md px-1.5 text-xs leading-5 font-medium shadow-sm select-none [-webkit-touch-callout:none]',
                         SOLID[c],
-                        b.clipLeft && 'rounded-l-none',
-                        b.clipRight && 'rounded-r-none',
+                        b.clipLeft && 'rounded-s-none',
+                        b.clipRight && 'rounded-e-none',
                         pending.has(ev.id) && 'animate-pulse',
                         dragged && 'opacity-40',
                         movable ? 'cursor-grab' : 'cursor-pointer',
                       )}
-                      style={{ left: `calc(${b.from * colPct}% + 2px)`, width: `calc(${(b.to - b.from + 1) * colPct}% - 4px)`, top: b.row * BAR + 2, height: BAR - 2 }}
+                      style={{ insetInlineStart: `calc(${b.from * colPct}% + 2px)`, width: `calc(${(b.to - b.from + 1) * colPct}% - 4px)`, top: b.row * BAR + 2, height: BAR - 2 }}
                     >
                       {ev.title}
                     </div>
@@ -407,8 +412,8 @@ export function WeekGrid(props: WeekGridProps) {
                   if (from > to) return null
                   return (
                     <div
-                      className={cx('pointer-events-none absolute truncate rounded-md px-1.5 text-[11px] leading-5 font-medium shadow-lg ring-2 ring-white dark:ring-slate-900', SOLID[asColor(preview.color)])}
-                      style={{ left: `calc(${from * colPct}% + 2px)`, width: `calc(${(to - from + 1) * colPct}% - 4px)`, top: bar.row * BAR + 2, height: BAR - 2 }}
+                      className={cx('pointer-events-none absolute truncate rounded-md px-1.5 text-xs leading-5 font-medium shadow-lg ring-2 ring-white dark:ring-slate-900', SOLID[asColor(preview.color)])}
+                      style={{ insetInlineStart: `calc(${from * colPct}% + 2px)`, width: `calc(${(to - from + 1) * colPct}% - 4px)`, top: bar.row * BAR + 2, height: BAR - 2 }}
                     >
                       {preview.title}
                     </div>
@@ -417,7 +422,7 @@ export function WeekGrid(props: WeekGridProps) {
                 {preview?.mode === 'shift' && preview.key.endsWith('|chip') && preview.grabCol + preview.shift >= 0 && preview.grabCol + preview.shift < n && (
                   <div
                     className="pointer-events-none absolute inset-y-0 rounded-md bg-accent-500/15 ring-2 ring-accent-500/60"
-                    style={{ left: `${(preview.grabCol + preview.shift) * colPct}%`, width: `${colPct}%` }}
+                    style={{ insetInlineStart: `${(preview.grabCol + preview.shift) * colPct}%`, width: `${colPct}%` }}
                   />
                 )}
               </div>
@@ -438,7 +443,7 @@ export function WeekGrid(props: WeekGridProps) {
                             onClick={() => !justDragged.current && props.onOpenTask(t)}
                             onKeyDown={(e) => e.key === 'Enter' && props.onOpenTask(t)}
                             className={cx(
-                              'flex min-w-0 cursor-grab items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-1 text-[11px] leading-5 select-none [-webkit-touch-callout:none] dark:border-slate-600 dark:bg-slate-900',
+                              'flex min-w-0 cursor-grab items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-1 text-xs leading-5 select-none [-webkit-touch-callout:none] dark:border-slate-600 dark:bg-slate-900',
                               preview?.key === key && 'opacity-40',
                             )}
                           >
@@ -448,8 +453,8 @@ export function WeekGrid(props: WeekGridProps) {
                         )
                       })}
                       {list.length > 2 && (
-                        <button type="button" onClick={() => props.onPickDay?.(days[c])} className="text-left text-[10px] text-slate-500 hover:underline dark:text-slate-400">
-                          +{list.length - 2} more
+                        <button type="button" onClick={() => props.onPickDay?.(days[c])} className="text-start text-xs text-slate-500 hover:underline dark:text-slate-400">
+                          {t('+{count} more', { count: list.length - 2 })}
                         </button>
                       )}
                     </div>
@@ -464,7 +469,7 @@ export function WeekGrid(props: WeekGridProps) {
           {/* Hours */}
           <div className="relative w-11 shrink-0" style={{ height: 24 * HOUR }} aria-hidden="true">
             {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => (
-              <span key={h} className="absolute right-1.5 -translate-y-1/2 text-[10px] text-slate-400 tabular-nums" style={{ top: h * HOUR }}>
+              <span key={h} className="absolute end-1.5 -translate-y-1/2 text-xs text-slate-400 tabular-nums" style={{ top: h * HOUR }}>
                 {hourFmt.format(new Date(2000, 0, 1, h))}
               </span>
             ))}
@@ -478,8 +483,8 @@ export function WeekGrid(props: WeekGridProps) {
             {days.map((d, c) => (
               <div
                 key={d}
-                className={cx('pointer-events-none absolute inset-y-0 border-l border-slate-100 dark:border-slate-800/80', d === today && 'bg-accent-500/[0.04] dark:bg-accent-400/[0.05]')}
-                style={{ left: `${c * colPct}%`, width: `${colPct}%` }}
+                className={cx('pointer-events-none absolute inset-y-0 border-s border-slate-100 dark:border-slate-800/80', d === today && 'bg-accent-500/[0.04] dark:bg-accent-400/[0.05]')}
+                style={{ insetInlineStart: `${c * colPct}%`, width: `${colPct}%` }}
               />
             ))}
 
@@ -489,53 +494,53 @@ export function WeekGrid(props: WeekGridProps) {
                 <div
                   key={`${days[c]}-${p.key}`}
                   className="pointer-events-none absolute z-[5] border-t border-dashed border-emerald-500/70 dark:border-emerald-400/60"
-                  style={{ top: p.min * PX, left: `${c * colPct}%`, width: `${colPct}%` }}
+                  style={{ top: p.min * PX, insetInlineStart: `${c * colPct}%`, width: `${colPct}%` }}
                   title={`${p.name} ${p.label}`}
                 >
-                  <span className="absolute right-1 -top-3 text-[9px] leading-3 font-medium text-emerald-700 dark:text-emerald-300">{p.name}</span>
+                  <span className="absolute end-1 -top-3 text-xs leading-3 font-medium text-emerald-700 dark:text-emerald-300">{p.name}</span>
                 </div>
               )),
             )}
 
             {/* Now */}
             {todayCol >= 0 && (
-              <div className="pointer-events-none absolute z-20 border-t-2 border-rose-500" style={{ top: nowMin * PX, left: `${todayCol * colPct}%`, width: `${colPct}%` }}>
-                <span className="absolute -top-[5px] -left-[5px] h-2 w-2 rounded-full bg-rose-500" />
+              <div className="pointer-events-none absolute z-20 border-t-2 border-rose-500" style={{ top: nowMin * PX, insetInlineStart: `${todayCol * colPct}%`, width: `${colPct}%` }}>
+                <span className="absolute -start-[5px] -top-[5px] h-2 w-2 rounded-full bg-rose-500" />
               </div>
             )}
 
             {/* Events and timed tasks */}
             {timed.map(({ item, col, cols, c }) => {
-              const left = `calc(${(c + col / cols) * colPct}% + 2px)`
+              const start = `calc(${(c + col / cols) * colPct}% + 2px)`
               const width = `calc(${colPct / cols}% - 4px)`
               const top = item.start * PX
               const height = Math.max((item.end - item.start) * PX - 2, 18)
               const dragged = preview?.key === item.key
               if (item.task) {
-                const t = item.task
-                const s = toMin(t.dueTime!)
+                const task = item.task
+                const s = toMin(task.dueTime!)
                 const startAbs = daysBetween(first, item.day) * DAY_MIN + s
                 return (
                   <div
                     key={item.key}
                     role="button"
                     tabIndex={0}
-                    title={t.title}
-                    onPointerDown={(e) => begin(e, { mode: 'move', key: item.key, task: t, color: 'slate', title: t.title, startAbs, endAbs: startAbs + TASK_LEN })}
+                    title={task.title}
+                    onPointerDown={(e) => begin(e, { mode: 'move', key: item.key, task, color: 'slate', title: task.title, startAbs, endAbs: startAbs + TASK_LEN })}
                     {...handlers}
                     onClick={(e) => {
                       e.stopPropagation()
-                      if (!justDragged.current) props.onOpenTask(t)
+                      if (!justDragged.current) props.onOpenTask(task)
                     }}
-                    onKeyDown={(e) => e.key === 'Enter' && props.onOpenTask(t)}
+                    onKeyDown={(e) => e.key === 'Enter' && props.onOpenTask(task)}
                     className={cx(
-                      'absolute z-10 flex cursor-grab items-start gap-1 overflow-hidden rounded-md border border-dashed border-slate-400 bg-white/95 px-1 py-0.5 text-[11px] leading-tight text-slate-700 shadow-sm select-none [-webkit-touch-callout:none] dark:border-slate-500 dark:bg-slate-900/95 dark:text-slate-200',
+                      'absolute z-10 flex cursor-grab items-start gap-1 overflow-hidden rounded-md border border-dashed border-slate-400 bg-white/95 px-1 py-0.5 text-xs leading-tight text-slate-700 shadow-sm select-none [-webkit-touch-callout:none] dark:border-slate-500 dark:bg-slate-900/95 dark:text-slate-200',
                       dragged && 'opacity-40',
                     )}
-                    style={{ left, width, top, height }}
+                    style={{ insetInlineStart: start, width, top, height }}
                   >
-                    <TaskTick task={t} onDone={props.onCompleteTask} />
-                    <span className="min-w-0 truncate font-medium">{t.title}</span>
+                    <TaskTick task={task} onDone={props.onCompleteTask} />
+                    <span className="min-w-0 truncate font-medium">{task.title}</span>
                   </div>
                 )
               }
@@ -561,7 +566,7 @@ export function WeekGrid(props: WeekGridProps) {
                   }}
                   onKeyDown={(e) => e.key === 'Enter' && props.onOpenEvent(ev, seg.occ.date)}
                   className={cx(
-                    'absolute z-10 overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-left text-[11px] leading-tight shadow-sm select-none [-webkit-touch-callout:none]',
+                    'absolute z-10 overflow-hidden rounded-md border-s-[3px] px-1.5 py-0.5 text-start text-xs leading-tight shadow-sm select-none [-webkit-touch-callout:none]',
                     BLOCK[color],
                     seg.fromPrev && 'rounded-t-none',
                     seg.toNext && 'rounded-b-none',
@@ -570,10 +575,10 @@ export function WeekGrid(props: WeekGridProps) {
                     pending.has(ev.id) && 'animate-pulse',
                     movable ? 'cursor-grab' : 'cursor-pointer',
                   )}
-                  style={{ left, width, top, height }}
+                  style={{ insetInlineStart: start, width, top, height }}
                 >
                   <span className="block truncate font-semibold">{ev.title}</span>
-                  {height >= 30 && <span className="block truncate opacity-80">{seg.fromPrev ? `until ${formatTime(hhmm(seg.end))}` : formatTime(ev.start!)}</span>}
+                  {height >= 30 && <span className="block truncate opacity-80">{seg.fromPrev ? t('until {time}', { time: formatTime(hhmm(seg.end)) }) : formatTime(ev.start!)}</span>}
                   {height >= 56 && ev.location && <span className="block truncate opacity-70">{ev.location}</span>}
                   {movable && !seg.toNext && (
                     <span
@@ -591,10 +596,10 @@ export function WeekGrid(props: WeekGridProps) {
               <div
                 key={g.c}
                 className={cx(
-                  'pointer-events-none absolute z-30 overflow-hidden rounded-md border-l-[3px] px-1.5 py-0.5 text-[11px] leading-tight shadow-lg ring-2 ring-accent-500/70',
+                  'pointer-events-none absolute z-30 overflow-hidden rounded-md border-s-[3px] px-1.5 py-0.5 text-xs leading-tight shadow-lg ring-2 ring-accent-500/70',
                   BLOCK[asColor(preview!.color)],
                 )}
-                style={{ left: `calc(${g.c * colPct}% + 2px)`, width: `calc(${colPct}% - 4px)`, top: g.top * PX, height: Math.max((g.bottom - g.top) * PX - 2, 18) }}
+                style={{ insetInlineStart: `calc(${g.c * colPct}% + 2px)`, width: `calc(${colPct}% - 4px)`, top: g.top * PX, height: Math.max((g.bottom - g.top) * PX - 2, 18) }}
               >
                 {g.head && (
                   <>
@@ -630,7 +635,7 @@ function TaskTick({ task, onDone }: { task: Task; onDone: (t: Task) => void }) {
   return (
     <button
       type="button"
-      aria-label={`Complete ${task.title}`}
+      aria-label={t('Complete {title}', { title: task.title })}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         e.stopPropagation()

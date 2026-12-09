@@ -1,6 +1,8 @@
 import { Brain, CalendarPlus, Camera, Hourglass, Keyboard, LayoutGrid, Lightbulb, ListPlus, ListTodo, NotebookPen, Receipt, Sparkles, Timer, type LucideIcon } from 'lucide-react'
 import { db } from '../../db'
 import { toast } from '../../components/Toast'
+import { APP_NAME } from '../../config'
+import { msg, t, tn } from '../../i18n'
 import { formatTime, relativeDay, todayKey } from '../../lib/dates'
 import type { Go } from '../../lib/hooks'
 import { parseEvent, parseTask } from '../../lib/parse'
@@ -23,14 +25,15 @@ export interface CommandRow {
   run: () => Promise<void> | void
 }
 
+/** In English (msg): shown with t(); {app} is the app's name. */
 const SHEET_ROWS: Record<SheetCommand, { title: string; sub: string; icon: LucideIcon }> = {
-  shortcuts: { title: 'Keyboard shortcuts', sub: 'Every key and command', icon: Keyboard },
-  countdowns: { title: 'Countdowns', sub: 'Open your countdowns', icon: Hourglass },
-  routines: { title: 'Routines', sub: 'Morning and evening checklists', icon: ListTodo },
-  'plan-day': { title: 'Plan my day', sub: 'Fit today’s tasks around your day', icon: Sparkles },
-  'brain-dump': { title: 'Brain dump', sub: 'Say everything; Hub sorts it out', icon: Brain },
-  'weekly-review': { title: 'Review your week', sub: 'Look back and plan next week', icon: NotebookPen },
-  snap: { title: 'Snap', sub: 'Turn a photo into events and tasks', icon: Camera },
+  shortcuts: { title: msg('Keyboard shortcuts'), sub: msg('Every key and command'), icon: Keyboard },
+  countdowns: { title: msg('Countdowns'), sub: msg('Open your countdowns'), icon: Hourglass },
+  routines: { title: msg('Routines'), sub: msg('Morning and evening checklists'), icon: ListTodo },
+  'plan-day': { title: msg('Plan my day'), sub: msg('Fit today’s tasks around your day'), icon: Sparkles },
+  'brain-dump': { title: msg('Brain dump'), sub: msg('Say everything; {app} sorts it out'), icon: Brain },
+  'weekly-review': { title: msg('Review your week'), sub: msg('Look back and plan next week'), icon: NotebookPen },
+  snap: { title: msg('Snap'), sub: msg('Turn a photo into events and tasks'), icon: Camera },
 }
 
 const short = (s: string) => (s.length > 44 ? `${s.slice(0, 43)}…` : s)
@@ -45,11 +48,11 @@ export function commandRows(commands: Command[], ctx: { go: Go; money: MoneyPref
         rows.push({
           key: 'cmd-task',
           icon: ListPlus,
-          title: `New task: ${p.title}`,
-          sub: [p.due ? relativeDay(p.due) : 'No date', p.dueTime && formatTime(p.dueTime), p.listName && `#${p.listName}`].filter(Boolean).join(' · '),
+          title: t('New task: {title}', { title: p.title }),
+          sub: [p.due ? relativeDay(p.due) : t('No date'), p.dueTime && formatTime(p.dueTime), p.listName && `#${p.listName}`].filter(Boolean).join(' · '),
           run: async () => {
-            const t = await addTaskFromText(c.text)
-            if (t) toast(`Task added: ${short(t.title)}`, { undo: () => db.tasks.delete(t.id), action: { label: 'Open', run: () => ctx.go('tasks') } })
+            const task = await addTaskFromText(c.text)
+            if (task) toast(t('Task added: {title}', { title: short(task.title) }), { undo: () => db.tasks.delete(task.id), action: { label: t('Open'), run: () => ctx.go('tasks') } })
           },
         })
         break
@@ -60,11 +63,11 @@ export function commandRows(commands: Command[], ctx: { go: Go; money: MoneyPref
         rows.push({
           key: 'cmd-event',
           icon: CalendarPlus,
-          title: `New event: ${p.title}`,
-          sub: [relativeDay(date), p.start ? `${formatTime(p.start)}–${formatTime(p.end ?? p.start)}` : 'all day'].join(' · '),
+          title: t('New event: {title}', { title: p.title }),
+          sub: [relativeDay(date), p.start ? `${formatTime(p.start)}–${formatTime(p.end ?? p.start)}` : t('all day')].join(' · '),
           run: async () => {
             const ev = await addEventFromText(c.text, todayKey())
-            if (ev) toast(`Event added: ${short(ev.title)}`, { undo: () => db.events.delete(ev.id), action: { label: 'Open', run: () => ctx.go('calendar', { d: ev.date }) } })
+            if (ev) toast(t('Event added: {title}', { title: short(ev.title) }), { undo: () => db.events.delete(ev.id), action: { label: t('Open'), run: () => ctx.go('calendar', { d: ev.date }) } })
           },
         })
         break
@@ -73,11 +76,11 @@ export function commandRows(commands: Command[], ctx: { go: Go; money: MoneyPref
         rows.push({
           key: 'cmd-idea',
           icon: Lightbulb,
-          title: `New idea: ${short(c.text)}`,
-          sub: 'Saves it to Ideas',
+          title: t('New idea: {title}', { title: short(c.text) }),
+          sub: t('Saves it to Ideas'),
           run: async () => {
             const idea = await addIdea(c.text)
-            if (idea) toast('Idea saved', { undo: () => db.ideas.delete(idea.id) })
+            if (idea) toast(t('Idea saved'), { undo: () => db.ideas.delete(idea.id) })
           },
         })
         break
@@ -85,11 +88,11 @@ export function commandRows(commands: Command[], ctx: { go: Go; money: MoneyPref
         rows.push({
           key: 'cmd-focus',
           icon: Timer,
-          title: `Start a ${c.minutes}-minute focus`,
-          sub: 'The study timer, with a reminder when it’s done',
+          title: tn(c.minutes, 'Start a {n}-minute focus', 'Start a {n}-minute focus'),
+          sub: t('The study timer, with a reminder when it’s done'),
           run: async () => {
             await startStudy(c.minutes)
-            toast(`Focus started: ${c.minutes} min`, { action: { label: 'Open', run: () => ctx.go('school', { tab: 'study' }) } })
+            toast(tn(c.minutes, 'Focus started: {n} min', 'Focus started: {n} min'), { action: { label: t('Open'), run: () => ctx.go('school', { tab: 'study' }) } })
           },
         })
         break
@@ -100,31 +103,37 @@ export function commandRows(commands: Command[], ctx: { go: Go; money: MoneyPref
         rows.push({
           key: 'cmd-money',
           icon: Receipt,
-          title: `Log ${formatExpense(entry.amount, currency)}${entry.note ? ` · ${entry.note}` : ''}`,
+          title: entry.note ? t('Log {amount} · {note}', { amount: formatExpense(entry.amount, currency), note: entry.note }) : t('Log {amount}', { amount: formatExpense(entry.amount, currency) }),
           sub: `${entry.category} · ${relativeDay(entry.date)}`,
           run: async () => {
             const e = await addExpense({ amount: entry.amount, currency, category: entry.category, note: entry.note, date: entry.date, source: 'manual' })
-            toast(`Added ${formatExpense(e.amount, e.currency)} · ${e.category}`, { undo: () => deleteExpense(e.id), action: { label: 'Open', run: () => ctx.go('money') } })
+            toast(t('Added {amount} · {category}', { amount: formatExpense(e.amount, e.currency), category: e.category }), { undo: () => deleteExpense(e.id), action: { label: t('Open'), run: () => ctx.go('money') } })
           },
         })
         break
       }
       case 'go': {
         const route = c.route
-        const title = route === 'home' ? 'Hub' : SECTION_BY_ROUTE[route].title
-        rows.push({ key: `cmd-go-${route}`, icon: route === 'home' ? LayoutGrid : SECTION_BY_ROUTE[route].icon, title: `Go to ${title}`, sub: 'Open', run: () => ctx.go(route) })
+        const section = route === 'home' ? t('Hub') : t(SECTION_BY_ROUTE[route].title)
+        rows.push({ key: `cmd-go-${route}`, icon: route === 'home' ? LayoutGrid : SECTION_BY_ROUTE[route].icon, title: t('Go to {section}', { section }), sub: t('Open'), run: () => ctx.go(route) })
         break
       }
       case 'ask':
-        rows.push({ key: 'cmd-ask', icon: Sparkles, title: `Ask Hub: “${short(c.question)}”`, sub: 'Answers from your own Hub', run: () => openSheet({ kind: 'ask', initial: c.question }) })
+        rows.push({
+          key: 'cmd-ask',
+          icon: Sparkles,
+          title: t('Ask {app}: “{question}”', { app: APP_NAME, question: short(c.question) }),
+          sub: t('Answers from your own {app}', { app: APP_NAME }),
+          run: () => openSheet({ kind: 'ask', initial: c.question }),
+        })
         break
       case 'sheet': {
         const s = SHEET_ROWS[c.sheet]
         rows.push({
           key: `cmd-sheet-${c.sheet}`,
           icon: s.icon,
-          title: s.title,
-          sub: s.sub,
+          title: t(s.title),
+          sub: t(s.sub, { app: APP_NAME }),
           run: () => openSheet(c.sheet === 'snap' ? { kind: 'snap' } : { kind: c.sheet }),
         })
         break

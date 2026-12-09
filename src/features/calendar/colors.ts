@@ -5,15 +5,15 @@ import { COLORS, type ColorName } from '../../types'
  * still reads at a glance, in light and dark. Full class names so Tailwind sees them.
  */
 
-/** Timed blocks in the week grid and rows in the day list: tinted fill, solid left edge. */
+/** Timed blocks in the week grid and rows in the day list: tinted fill, solid edge at the start of the line. */
 export const BLOCK: Record<ColorName, string> = {
-  teal: 'border-l-teal-500 bg-teal-100 text-teal-950 dark:bg-teal-500/25 dark:text-teal-50',
-  sky: 'border-l-sky-500 bg-sky-100 text-sky-950 dark:bg-sky-500/25 dark:text-sky-50',
-  violet: 'border-l-violet-500 bg-violet-100 text-violet-950 dark:bg-violet-500/25 dark:text-violet-50',
-  rose: 'border-l-rose-500 bg-rose-100 text-rose-950 dark:bg-rose-500/25 dark:text-rose-50',
-  amber: 'border-l-amber-500 bg-amber-100 text-amber-950 dark:bg-amber-500/25 dark:text-amber-50',
-  lime: 'border-l-lime-600 bg-lime-100 text-lime-950 dark:bg-lime-500/25 dark:text-lime-50',
-  slate: 'border-l-slate-400 bg-slate-100 text-slate-800 dark:bg-slate-500/25 dark:text-slate-100',
+  teal: 'border-s-teal-500 bg-teal-100 text-teal-950 dark:bg-teal-500/25 dark:text-teal-50',
+  sky: 'border-s-sky-500 bg-sky-100 text-sky-950 dark:bg-sky-500/25 dark:text-sky-50',
+  violet: 'border-s-violet-500 bg-violet-100 text-violet-950 dark:bg-violet-500/25 dark:text-violet-50',
+  rose: 'border-s-rose-500 bg-rose-100 text-rose-950 dark:bg-rose-500/25 dark:text-rose-50',
+  amber: 'border-s-amber-500 bg-amber-100 text-amber-950 dark:bg-amber-500/25 dark:text-amber-50',
+  lime: 'border-s-lime-600 bg-lime-100 text-lime-950 dark:bg-lime-500/25 dark:text-lime-50',
+  slate: 'border-s-slate-400 bg-slate-100 text-slate-800 dark:bg-slate-500/25 dark:text-slate-100',
 }
 
 /** All-day bars and month-grid chips: solid colour, white text. */

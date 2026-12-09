@@ -1,6 +1,7 @@
 import { Hourglass, ShieldCheck, Target } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { cx } from '../../components/ui'
+import { t } from '../../i18n'
 import { TileBoundary } from '../../hubTiles'
 import type { Go } from '../../lib/hooks'
 import { useGoals } from '../goals/data'
@@ -48,13 +49,13 @@ function GoalsCard({ go }: HubCardProps) {
     <HintCard
       icon={<Target size={16} strokeWidth={2.25} />}
       tone="bg-violet-500"
-      title="Goals"
-      action="Set a goal"
+      title={t('Goals')}
+      action={t('Set a goal')}
       onAction={() => go('tasks', { tab: 'goals' })}
       onClose={() => void closeHint('goals')}
       className="h-full"
     >
-      Set a goal and link it to habits and tasks to see your progress here.
+      {t('Set a goal and link it to habits and tasks to see your progress here.')}
     </HintCard>
   )
 }
@@ -70,13 +71,13 @@ function SafeToSpendCard({ go, now }: HubCardProps) {
     <HintCard
       icon={<ShieldCheck size={16} strokeWidth={2.25} />}
       tone="bg-emerald-500"
-      title="Safe to spend"
-      action="Set a budget"
+      title={t('Safe to spend')}
+      action={t('Set a budget')}
       onAction={() => go('money', { tab: 'budget' })}
       onClose={() => void closeHint('safe-to-spend')}
       className="h-full"
     >
-      Set a monthly budget to see what’s safe to spend today.
+      {t('Set a monthly budget to see what’s safe to spend today.')}
     </HintCard>
   )
 }
@@ -87,7 +88,7 @@ function CountdownsCard({ now }: HubCardProps) {
   if (!help?.shown.includes('countdowns')) return <PinnedCountdowns now={now} />
   return (
     <HintPill icon={<Hourglass size={14} />} onClick={() => openSheet({ kind: 'countdowns', adding: true })} onClose={() => void closeHint('countdowns')}>
-      Pin a countdown to see it here
+      {t('Pin a countdown to see it here')}
     </HintPill>
   )
 }

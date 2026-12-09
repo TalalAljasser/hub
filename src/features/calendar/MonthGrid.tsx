@@ -1,16 +1,21 @@
 import { useMemo } from 'react'
 import { cx } from '../../components/ui'
+import { LOCALE, t, tn } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
 import { formatTime, fromKey } from '../../lib/dates'
 import type { CalEvent, Task } from '../../types'
 import { SOLID } from './colors'
 import { occurrences, segmentsOn } from './expand'
 
-const longFmt = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
-const shortDayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
-const narrowDayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' })
+const longFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })
+const shortDayFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' })
+const narrowDayFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'narrow' })
+const dayNumFmt = new Intl.DateTimeFormat(LOCALE, { day: 'numeric' })
 
-/** The month as a grid of days: dots on a phone, event names on a laptop. Events over several days show on each. */
+/**
+ * The month as a grid of days: dots on a phone, event names on a laptop. Events over several
+ * days show on each. The grid follows the line, so in Arabic the week starts at the right.
+ */
 export function MonthGrid({
   days,
   month,
@@ -41,7 +46,7 @@ export function MonthGrid({
 
   return (
     <div>
-      <div className="grid grid-cols-7 text-center text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+      <div className="grid grid-cols-7 text-center text-xs font-semibold tracking-wide text-slate-400 uppercase">
         {days.slice(0, 7).map((d) => (
           <div key={d} className="pb-2">
             <span className="md:hidden">{narrowDayFmt.format(fromKey(d))}</span>
@@ -59,12 +64,12 @@ export function MonthGrid({
             <button
               key={k}
               type="button"
-              aria-label={`${longFmt.format(fromKey(k))}${n ? `, ${n} event${n > 1 ? 's' : ''}` : ''}${info.tasks ? `, ${info.tasks} task${info.tasks > 1 ? 's' : ''}` : ''}`}
+              aria-label={[longFmt.format(fromKey(k)), n ? tn(n, '{n} event', '{n} events') : '', info.tasks ? tn(info.tasks, '{n} task', '{n} tasks') : ''].filter(Boolean).join(t(', '))}
               aria-pressed={isSel}
               onClick={() => onSelect(k)}
               onDoubleClick={() => onOpenDay(k)}
               className={cx(
-                'flex min-h-14 min-w-0 flex-col items-stretch p-1 text-left transition md:min-h-24',
+                'flex min-h-14 min-w-0 flex-col items-stretch p-1 text-start transition md:min-h-24',
                 inMonth ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 text-slate-400 dark:bg-slate-900/50 dark:text-slate-600',
                 isSel && 'ring-2 ring-accent-500 ring-inset',
               )}
@@ -75,7 +80,7 @@ export function MonthGrid({
                   k === today && 'bg-accent-600 text-white',
                 )}
               >
-                {fromKey(k).getDate()}
+                {dayNumFmt.format(fromKey(k))}
               </span>
               {/* Phone: dots. Laptop: names. */}
               <span className="mt-1 flex justify-center gap-0.5 md:hidden">
@@ -91,7 +96,7 @@ export function MonthGrid({
                   return s.allDay ? (
                     <span
                       key={s.occ.key}
-                      className={cx('truncate rounded px-1 text-[11px] leading-4 font-medium', SOLID[c], s.fromPrev && 'rounded-l-none', s.toNext && 'rounded-r-none')}
+                      className={cx('truncate rounded px-1 text-xs leading-4 font-medium', SOLID[c], s.fromPrev && 'rounded-s-none', s.toNext && 'rounded-e-none')}
                     >
                       {ev.title}
                     </span>
@@ -99,7 +104,7 @@ export function MonthGrid({
                     <span
                       key={s.occ.key}
                       title={!s.fromPrev && ev.start ? `${formatTime(ev.start)} ${ev.title}` : ev.title}
-                      className="flex min-w-0 items-center gap-1 text-[11px] leading-tight text-slate-700 dark:text-slate-200"
+                      className="flex min-w-0 items-center gap-1 text-xs leading-tight text-slate-700 dark:text-slate-200"
                     >
                       <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', DOT[c])} />
                       <span className="truncate">{ev.title}</span>
@@ -107,12 +112,8 @@ export function MonthGrid({
                     </span>
                   )
                 })}
-                {n > 3 && <span className="text-[10px] text-slate-400">+{n - 3} more</span>}
-                {info.tasks > 0 && (
-                  <span className="text-[10px] text-slate-400">
-                    {info.tasks} task{info.tasks > 1 ? 's' : ''}
-                  </span>
-                )}
+                {n > 3 && <span className="text-xs text-slate-400">{t('+{count} more', { count: n - 3 })}</span>}
+                {info.tasks > 0 && <span className="text-xs text-slate-400">{tn(info.tasks, '{n} task', '{n} tasks')}</span>}
               </span>
             </button>
           )

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Flame } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { db } from '../../db'
+import { t, tn } from '../../i18n'
 import { todayKey } from '../../lib/dates'
 import { usePref, setPref } from '../../lib/prefs'
 import { isMet } from '../health/habits'
@@ -33,7 +34,7 @@ export function useHubWatchers(now: Date): number {
     if (mark === undefined) return
     const prev = lastMark.current
     lastMark.current = { day: today, mark }
-    if (prev && prev.day === today && prev.mark === null && mark === 'cleared') celebrate({ message: 'All done for today' })
+    if (prev && prev.day === today && prev.mark === null && mark === 'cleared') celebrate({ message: t('All done for today') })
   }, [mark, today])
 
   // Habits: celebrate the last ring closing.
@@ -49,7 +50,7 @@ export function useHubWatchers(now: Date): number {
     if (ringsClosed === undefined) return
     const prev = lastRings.current
     lastRings.current = { day: today, closed: ringsClosed }
-    if (prev && prev.day === today && prev.closed === false && ringsClosed === true) celebrate({ message: 'Every habit ring closed' })
+    if (prev && prev.day === today && prev.closed === false && ringsClosed === true) celebrate({ message: t('Every habit ring closed') })
   }, [ringsClosed, today])
 
   return mark === undefined ? taskStreak(prefs.days, today) : taskStreak(withMark(prefs.days, today, mark), today)
@@ -61,9 +62,9 @@ export function StreakChip({ streak }: { streak: number }) {
   return (
     <span
       className="animate-enter inline-flex shrink-0 items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700 tabular-nums dark:bg-orange-500/15 dark:text-orange-300"
-      title={`You’ve cleared your tasks ${streak} days in a row`}
+      title={tn(streak, 'You’ve cleared your tasks {n} day in a row', 'You’ve cleared your tasks {n} days in a row')}
     >
-      <Flame size={12} fill="currentColor" /> {streak}-day streak
+      <Flame size={12} fill="currentColor" /> {tn(streak, '{n}-day streak', '{n}-day streak')}
     </span>
   )
 }

@@ -1,6 +1,8 @@
 import { addDays, startOfDay } from 'date-fns'
 import { useCallback, useEffect, useState } from 'react'
+import { APP_NAME } from '../../config'
 import { db, putOwn } from '../../db'
+import { msg, t } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import { useSetting } from '../../lib/hooks'
 import { getPref, setPref, usePref } from '../../lib/prefs'
@@ -52,7 +54,8 @@ export interface GooglePrefs {
 export const DEFAULT_GOOGLE: GooglePrefs = { on: false, calendars: [], saveTo: '' }
 export const NO_GOOGLE: GoogleStatus = { configured: false, access: 'none', email: '', gmail: false, updatedAt: 0 }
 
-export const OFFLINE_MSG = 'You’re offline. Google Calendar events can be changed once you’re back online.'
+/** In English (msg): show it with t(OFFLINE_MSG). */
+export const OFFLINE_MSG = msg('You’re offline. Google Calendar events can be changed once you’re back online.')
 
 const STATUS_KEY = 'gcal-status'
 const STALE = 5 * 60_000
@@ -235,13 +238,13 @@ export function timeZone(): string {
 }
 
 function requireOnline() {
-  if (!navigator.onLine) throw new Error(OFFLINE_MSG)
+  if (!navigator.onLine) throw new Error(t(OFFLINE_MSG))
 }
 
 async function calendarFor(id: string): Promise<GCalendar> {
   const prefs = await getPref<GooglePrefs>('gcal', DEFAULT_GOOGLE)
   const cal = prefs.calendars.find((c) => c.id === id)
-  if (!cal) throw new Error('That Google calendar isn’t shown in Hub any more.')
+  if (!cal) throw new Error(t('That Google calendar isn’t shown in {app} any more.', { app: APP_NAME }))
   return cal
 }
 
@@ -273,13 +276,13 @@ export async function createGoogleEvent(calendarId: string, ev: CalEvent): Promi
 export async function updateGoogleEvent(before: CalEvent, after: CalEvent): Promise<CalEvent> {
   requireOnline()
   const calendarId = calendarIdOf(before)
-  if (!calendarId || !before.externalId) throw new Error('That isn’t a Google Calendar event.')
+  if (!calendarId || !before.externalId) throw new Error(t('That isn’t a Google Calendar event.'))
   const patch = googlePatch(before, after, timeZone())
   if (!patch) return before
   const cal = await calendarFor(calendarId)
   const { event } = await writeCall(() => serverApi<{ event: GEvent }>('/gcal/events', 'PUT', { calendar: calendarId, id: before.externalId, event: patch }))
   const saved = toCalEvent(event, cal, Date.now())
-  if (!saved) throw new Error('Google Calendar sent back something Hub didn’t understand.')
+  if (!saved) throw new Error(t('Google Calendar sent back something {app} didn’t understand.', { app: APP_NAME }))
   // putOwn: an event still under its old id (see lib/privateId.ts) doesn't stay behind as a copy.
   await putOwn(db.events, { ...saved, createdAt: before.createdAt })
   return saved
@@ -288,11 +291,11 @@ export async function updateGoogleEvent(before: CalEvent, after: CalEvent): Prom
 export async function deleteGoogleEvent(ev: CalEvent): Promise<void> {
   requireOnline()
   const calendarId = calendarIdOf(ev)
-  if (!calendarId || !ev.externalId) throw new Error('That isn’t a Google Calendar event.')
+  if (!calendarId || !ev.externalId) throw new Error(t('That isn’t a Google Calendar event.'))
   await writeCall(() => serverApi(`/gcal/events?calendar=${encodeURIComponent(calendarId)}&id=${encodeURIComponent(ev.externalId!)}`, 'DELETE'))
   await db.events.delete(ev.id)
 }
 
 export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : 'Something went wrong.'
+  return e instanceof Error ? e.message : t('Something went wrong.')
 }
