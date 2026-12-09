@@ -66,5 +66,6 @@ export default defineConfig({
   ],
   server: { host: true },
   build: { chunkSizeWarningLimit: 800 },
-  test: { environment: 'node' },
+  // Vitest's own default excludes, plus .claude/ (other worktrees of this repo: their tests aren't this copy's).
+  test: { environment: 'node', exclude: ['**/node_modules/**', '**/.git/**', '.claude/**'] },
 })
