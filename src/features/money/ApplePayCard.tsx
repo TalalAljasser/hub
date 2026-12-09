@@ -111,7 +111,13 @@ export function ApplePayCard({ onSeeSpending }: { onSeeSpending: () => void }) {
                   <li>
                     <b>card</b> → Shortcut Input → <b>Card</b>
                   </li>
+                  <li className="text-slate-500 dark:text-slate-400">
+                    Optional fourth: <b>type</b> → Shortcut Input → <b>Type</b> (if your Shortcuts offers it), so refunds are spotted
+                  </li>
                 </ul>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  An amount with a minus sign (or a refund) is logged as money in, not spending.
+                </p>
               </li>
               <li>
                 Tap <b>Done</b>. Pay with Apple Pay and it lands in Spending.

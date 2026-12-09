@@ -1,4 +1,4 @@
-import { Pencil, PiggyBank, Settings2 } from 'lucide-react'
+import { Pencil, PiggyBank, Settings2, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Button, Card, Field, Sheet, cx } from '../../components/ui'
 import type { MoneyPrefs } from '../../lib/prefs'
@@ -6,7 +6,9 @@ import type { Expense } from '../../types'
 import { budgetStatus, monthOf, summarize, type BudgetStatus } from './calc'
 import { parseAmount } from './csv'
 import { formatMoney, round } from './format'
-import { useMonthExpenses } from './hooks'
+import { useMonthExpenses, useSafeToSpend } from './hooks'
+import { forecastLine } from './safe'
+import { Approx } from './second'
 import { TONE_TEXT } from './tones'
 import { Bar, CategoryIcon, MonthSwitcher } from './ui'
 
@@ -56,7 +58,12 @@ export function BudgetTab({
       <MonthSwitcher month={month} current={monthOf(now)} onChange={setMonth} />
 
       {overall > 0 ? (
-        <OverallCard status={budgetStatus(summary.spent, overall, month, now)} cur={cur} onEdit={() => setEditing(true)} />
+        <OverallCard
+          status={budgetStatus(summary.spent, overall, month, now)}
+          cur={cur}
+          onEdit={() => setEditing(true)}
+          now={month === monthOf(now) ? now : undefined}
+        />
       ) : (
         <SetOverall cur={cur} onSet={(v) => update({ budgets: { ...prefs.budgets, '': v } })} />
       )}
@@ -116,7 +123,26 @@ export function BudgetTab({
   )
 }
 
-function OverallCard({ status: s, cur, onEdit }: { status: BudgetStatus; cur: string; onEdit: () => void }) {
+/** This month only: today's safe-to-spend and where the month is heading, in one line each. */
+function SafeLine({ now, cur }: { now: Date; cur: string }) {
+  const data = useSafeToSpend(now)
+  if (!data || data.safe.budget <= 0) return null
+  const s = data.safe
+  const f = forecastLine(s, cur, now)
+  return (
+    <div className="mt-3 space-y-0.5 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
+      <p className="flex items-center gap-1.5">
+        <ShieldCheck size={14} className="shrink-0 text-emerald-600 dark:text-emerald-400" />
+        <span className="text-slate-600 dark:text-slate-300">Safe to spend today</span>
+        <span className={cx('font-semibold tabular-nums', s.today < 0 && TONE_TEXT.over)}>{formatMoney(Math.max(0, s.today), cur)}</span>
+        {s.upcomingTotal > 0 && <span className="truncate text-xs text-slate-400 dark:text-slate-500">· after {formatMoney(s.upcomingTotal, cur, { whole: true })} of bills to come</span>}
+      </p>
+      <p className={cx('text-xs', f.tone === 'plain' || f.tone === 'good' ? 'text-slate-500 dark:text-slate-400' : TONE_TEXT[f.tone])}>{f.text}</p>
+    </div>
+  )
+}
+
+function OverallCard({ status: s, cur, onEdit, now }: { status: BudgetStatus; cur: string; onEdit: () => void; now?: Date }) {
   const pct = Math.round(s.ratio * 100)
   return (
     <section className="card p-4" aria-label="Monthly budget">
@@ -127,6 +153,7 @@ function OverallCard({ status: s, cur, onEdit }: { status: BudgetStatus; cur: st
             {formatMoney(s.spent, cur)}{' '}
             <span className="text-base font-medium text-slate-400 dark:text-slate-500">of {formatMoney(s.budget, cur)}</span>
           </p>
+          <Approx amount={s.spent} currency={cur} />
         </div>
         <Button size="sm" variant="ghost" onClick={onEdit} aria-label="Edit budgets">
           <Pencil size={13} /> Edit
@@ -137,6 +164,7 @@ function OverallCard({ status: s, cur, onEdit }: { status: BudgetStatus; cur: st
         <p className={cx(s.tone === 'good' ? 'text-slate-600 dark:text-slate-300' : TONE_TEXT[s.tone], 'font-medium')}>{statusLine(s, cur)}</p>
         <span className={cx('shrink-0 text-xs font-semibold tabular-nums', TONE_TEXT[s.tone])}>{pct}%</span>
       </div>
+      {now && <SafeLine now={now} cur={cur} />}
     </section>
   )
 }

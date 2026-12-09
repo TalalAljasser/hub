@@ -1,218 +1,195 @@
 import { format } from 'date-fns'
-import { BookOpen, Flame, Minus, Pencil } from 'lucide-react'
-import { useState } from 'react'
-import { Button, Card, Field, IconButton, Sheet, cx } from '../../components/ui'
-import { fromKey, todayKey } from '../../lib/dates'
+import { BookOpen, Bookmark, CheckCircle2, Play, Search, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { SwipeRow } from '../../components/SwipeRow'
+import { toast } from '../../components/Toast'
+import { Card, Segmented, cx } from '../../components/ui'
+import { todayKey } from '../../lib/dates'
+import { haptic } from '../../lib/haptics'
 import { useNow } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
-import { DEFAULT_QURAN, MUSHAF_PAGES, khatmaPercent, lastDays, lastKnownPage, quranStreak, type QuranPrefs } from './quran'
-import { logQuran, useQuranLogs } from './store'
+import { ARABIC_FONT } from './arabic'
+import { BOOKMARKS_KEY, DEFAULT_BOOKMARKS, DEFAULT_QURAN, continueSpot, type BookmarkPrefs, type QuranPrefs } from './quran'
+import { SURAHS, bareArabic, pageOf, pageStart, savedSurahs, surahMeta } from './quranApi'
+import { QuranProgress } from './QuranProgress'
+import { QuranReader } from './QuranReader'
+import { useQuranLogs } from './store'
 
-const nf = new Intl.NumberFormat()
-const pctFmt = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 })
+type View = 'read' | 'progress'
 
+/** Quran: read (surahs, continue, bookmarks) and the reading tracker. */
 export function QuranTab() {
-  const now = useNow(60_000)
-  const today = todayKey(now)
-  const logs = useQuranLogs()
-  const [prefs, setPrefs] = usePref<QuranPrefs>('quran', DEFAULT_QURAN)
-  const [goalSheet, setGoalSheet] = useState(false)
-  const [reached, setReached] = useState('')
+  const [view, setView] = useState<View>('read')
+  const [open, setOpen] = useState<{ surah: number; ayah?: number } | null>(null)
+  const [saved, setSaved] = useState<Set<number>>(new Set())
+  const closedAt = open ? 0 : 1
 
-  const todayLog = logs.find((l) => l.date === today)
-  const pages = todayLog?.pages ?? 0
-  const goal = Math.max(1, prefs.dailyPages)
-  const page = lastKnownPage(logs)
-  const pct = khatmaPercent(page)
-  const streak = quranStreak(logs, today)
-  const week = lastDays(logs, today, 7)
-  const top = Math.max(goal, ...week.map((d) => d.pages))
-  const reachedNum = Number(reached)
-  const reachedValid = reached !== '' && Number.isInteger(reachedNum) && reachedNum >= 1 && reachedNum <= MUSHAF_PAGES
-
-  async function saveReached() {
-    if (!reachedValid) return
-    await logQuran(today, { reached: reachedNum })
-    setReached('')
-  }
+  // Which surahs read offline; checked again after reading one.
+  useEffect(() => {
+    let live = true
+    void savedSurahs().then((s) => live && setSaved(s))
+    return () => {
+      live = false
+    }
+  }, [closedAt])
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      <Card
-        title="Today"
-        icon={<BookOpen size={16} className="text-emerald-600 dark:text-emerald-400" />}
-        action={
-          <Button size="sm" variant="ghost" className="-mr-2" onClick={() => setGoalSheet(true)}>
-            <Pencil size={13} /> Goal
-          </Button>
-        }
-        className="md:col-span-2"
-      >
-        <div className="flex items-end justify-between gap-3">
-          <p className="text-4xl font-bold tabular-nums">
-            {nf.format(pages)}
-            <span className="text-xl font-semibold text-slate-400 dark:text-slate-500"> / {nf.format(goal)} pages</span>
-          </p>
-          {pages >= goal && <p className="pb-1 text-sm font-semibold text-emerald-600 dark:text-emerald-400">Goal reached</p>}
-        </div>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-          <div
-            className={cx('h-full rounded-full transition-all', pages >= goal ? 'bg-emerald-500' : 'bg-accent-500')}
-            style={{ width: `${Math.min(100, (pages / goal) * 100)}%` }}
-          />
-        </div>
-
-        <div className="mt-4 flex items-center gap-2">
-          <IconButton
-            label="Take away a page"
-            disabled={pages === 0}
-            onClick={() => void logQuran(today, { add: -1 })}
-            className="border border-slate-200 disabled:opacity-40 dark:border-slate-700"
-          >
-            <Minus size={16} />
-          </IconButton>
-          <Button variant="primary" className="flex-1" onClick={() => void logQuran(today, { add: 1 })}>
-            +1 page
-          </Button>
-          <Button variant="primary" className="flex-1" onClick={() => void logQuran(today, { add: 5 })}>
-            +5 pages
-          </Button>
-        </div>
-
-        <form
-          className="mt-4 flex items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void saveReached()
-          }}
-        >
-          <div className="flex-1">
-            <Field label="Or set the page you reached">
-              <input
-                className="field"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={MUSHAF_PAGES}
-                placeholder={page ? `Now on page ${page}` : `1–${MUSHAF_PAGES}`}
-                value={reached}
-                onChange={(e) => setReached(e.target.value)}
-              />
-            </Field>
-          </div>
-          <Button type="submit" variant="subtle" disabled={!reachedValid}>
-            Save
-          </Button>
-        </form>
-      </Card>
-
-      <Card title="Khatma">
-        <p className="text-3xl font-bold tabular-nums">{pctFmt.format(pct / 100)}</p>
-        <p className="text-sm text-slate-500 dark:text-slate-400">
-          {page ? `Page ${nf.format(page)} of ${nf.format(MUSHAF_PAGES)}` : 'Log a page to start tracking'}
-        </p>
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
-        </div>
-      </Card>
-
-      <Card title="Last 7 days" action={<StreakBadge days={streak} />}>
-        <div className="flex h-28 items-end gap-2" role="list" aria-label="Pages read in the last 7 days">
-          {week.map((d) => {
-            const isToday = d.date === today
-            const h = d.pages > 0 ? Math.max(6, (d.pages / top) * 100) : 0
-            const date = fromKey(d.date)
-            return (
-              <div key={d.date} role="listitem" className="flex h-full flex-1 flex-col items-center gap-1" aria-label={`${format(date, 'EEEE')}: ${d.pages} pages`}>
-                <span className="text-[11px] text-slate-500 tabular-nums dark:text-slate-400">{d.pages > 0 ? d.pages : ''}</span>
-                <div className="relative flex w-full flex-1 items-end rounded-md bg-slate-100 dark:bg-slate-800">
-                  <div
-                    className={cx('w-full rounded-md transition-all', d.pages >= goal ? 'bg-emerald-500' : 'bg-accent-400 dark:bg-accent-500')}
-                    style={{ height: `${h}%` }}
-                  />
-                </div>
-                <span
-                  className={cx(
-                    'text-[11px] font-semibold uppercase',
-                    isToday ? 'text-accent-600 dark:text-accent-400' : 'text-slate-400 dark:text-slate-500',
-                  )}
-                >
-                  {format(date, 'EEEEE')}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      </Card>
-
-      {goalSheet && (
-        <GoalSheet goal={goal} onClose={() => setGoalSheet(false)} onSave={(dailyPages) => void setPrefs({ dailyPages })} />
-      )}
+    <div>
+      <div className="mb-4">
+        <Segmented
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'read', label: 'Read' },
+            { value: 'progress', label: 'Progress' },
+          ]}
+        />
+      </div>
+      {view === 'read' ? <ReadView saved={saved} onOpen={(surah, ayah) => setOpen({ surah, ayah })} /> : <QuranProgress />}
+      {open && <QuranReader key={open.surah} surah={open.surah} ayah={open.ayah} onClose={() => setOpen(null)} onOpen={(surah, ayah) => setOpen({ surah, ayah })} />}
     </div>
   )
 }
 
-function StreakBadge({ days }: { days: number }) {
-  return (
-    <span
-      className={cx(
-        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
-        days > 0
-          ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
-          : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
-      )}
-    >
-      <Flame size={12} /> {days} day{days === 1 ? '' : 's'}
-    </span>
-  )
-}
+function ReadView({ saved, onOpen }: { saved: Set<number>; onOpen: (surah: number, ayah?: number) => void }) {
+  const now = useNow(60_000)
+  const today = todayKey(now)
+  const logs = useQuranLogs()
+  const [prefs] = usePref<QuranPrefs>('quran', DEFAULT_QURAN)
+  const [marks, setMarks] = usePref<BookmarkPrefs>(BOOKMARKS_KEY, DEFAULT_BOOKMARKS)
+  const [query, setQuery] = useState('')
 
-function GoalSheet({ goal, onClose, onSave }: { goal: number; onClose: () => void; onSave: (n: number) => void }) {
-  const [value, setValue] = useState(String(goal))
-  const n = Number(value)
-  const valid = Number.isInteger(n) && n >= 1 && n <= MUSHAF_PAGES
+  const tracker = useMemo(() => {
+    const withPage = logs.filter((l) => l.lastPage !== undefined)
+    const last = withPage.reduce<(typeof withPage)[number] | undefined>((best, l) => (!best || l.date > best.date ? l : best), undefined)
+    return last ? { page: last.lastPage!, at: last.updatedAt } : undefined
+  }, [logs])
+  const spot = continueSpot(prefs.last, tracker, pageOf, pageStart)
+  const pagesToday = logs.find((l) => l.date === today)?.pages ?? 0
+  const goal = Math.max(1, prefs.dailyPages)
 
-  function save() {
-    if (!valid) return
-    onSave(n)
-    onClose()
+  const list = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return SURAHS
+    const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+    const pq = plain(q)
+    const aq = bareArabic(q)
+    return SURAHS.filter((s) => String(s.number) === q || (pq && (plain(s.name).includes(pq) || plain(s.meaning).includes(pq))) || bareArabic(s.arabic).includes(aq))
+  }, [query])
+
+  function removeMark(surah: number, ayah: number) {
+    const before = marks.items
+    void setMarks({ items: before.filter((b) => !(b.surah === surah && b.ayah === ayah)) })
+    haptic('warning')
+    toast('Bookmark removed', { undo: () => setMarks({ items: before }) })
   }
 
   return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Daily reading goal"
-      footer={
-        <>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {valid ? `A khatma in about ${nf.format(Math.ceil(MUSHAF_PAGES / n))} days` : ''}
-          </span>
-          <Button variant="primary" onClick={save} disabled={!valid}>
-            Save
-          </Button>
-        </>
-      }
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          save()
-        }}
-      >
-        <Field label="Pages a day" hint="20 pages a day finishes the Quran in a month.">
-          <input
-            className="field"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={MUSHAF_PAGES}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            autoFocus
-          />
-        </Field>
-      </form>
-    </Sheet>
+    <div className="grid gap-4 md:grid-cols-[1fr_18rem] md:items-start">
+      <div className="grid gap-4 md:col-start-2 md:row-start-1">
+        <section className="card overflow-hidden">
+          <div className="bg-gradient-to-br from-emerald-600 to-emerald-800 px-5 py-5 text-white">
+            <p className="text-xs font-semibold tracking-wide text-white/75 uppercase">{spot ? 'Continue reading' : 'Start reading'}</p>
+            {spot ? (
+              <>
+                <p className="mt-1 text-xl font-bold">{surahMeta(spot.surah)?.name}</p>
+                <p className="text-sm text-white/80">
+                  Ayah {spot.ayah} · page {spot.page}
+                </p>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-white/85">Open any surah below. Hub remembers where you stop.</p>
+            )}
+            <div className="mt-3 flex items-center gap-3">
+              <button
+                type="button"
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-white px-4 text-sm font-semibold text-emerald-800 transition hover:bg-emerald-50 active:scale-[0.98]"
+                onClick={() => {
+                  haptic()
+                  onOpen(spot?.surah ?? 1, spot?.ayah)
+                }}
+              >
+                <Play size={15} /> {spot ? 'Continue' : 'Al-Fatiha'}
+              </button>
+              <span className="text-xs text-white/80 tabular-nums">
+                Today {pagesToday}/{goal} pages
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <Card title="Bookmarks" icon={<Bookmark size={16} className="text-amber-500" />}>
+          {marks.items.length === 0 ? (
+            <p className="text-sm text-slate-500 dark:text-slate-400">Tap the bookmark under any ayah to keep it here.</p>
+          ) : (
+            <ul className="-mx-4 divide-y divide-slate-100 dark:divide-slate-800">
+              {marks.items.map((b) => {
+                const m = surahMeta(b.surah)
+                return (
+                  <li key={`${b.surah}:${b.ayah}`}>
+                    <SwipeRow left={{ label: 'Remove', icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: () => removeMark(b.surah, b.ayah) }} className="bg-white dark:bg-slate-900">
+                      <button type="button" onClick={() => onOpen(b.surah, b.ayah)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">
+                            {m?.name} {b.surah}:{b.ayah}
+                          </span>
+                          <span className="block text-xs text-slate-500 dark:text-slate-400">Saved {format(b.at, 'd MMM yyyy')}</span>
+                        </span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500">Page {pageOf(b.surah, b.ayah)}</span>
+                      </button>
+                    </SwipeRow>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {marks.items.length > 0 && <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">Swipe left to remove one.</p>}
+        </Card>
+      </div>
+
+      <Card title="Surahs" icon={<BookOpen size={16} className="text-emerald-600 dark:text-emerald-400" />} className="md:col-start-1 md:row-start-1">
+        <div className="relative mb-2">
+          <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+          <input className="field pl-9" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or number" aria-label="Search surahs" />
+        </div>
+        {list.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">No surah matches “{query}”.</p>
+        ) : (
+          <ul className="-mx-2">
+            {list.map((s) => (
+              <li key={s.number}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic()
+                    onOpen(s.number)
+                  }}
+                  className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-sm font-semibold text-emerald-800 tabular-nums dark:bg-emerald-500/15 dark:text-emerald-300">
+                    {s.number}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-1.5 truncate font-medium">
+                      {s.name}
+                      {saved.has(s.number) && <CheckCircle2 size={13} className="shrink-0 text-emerald-500" aria-label="Saved for offline" />}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
+                      {s.meaning} · {s.ayahs} ayahs
+                    </span>
+                  </span>
+                  <span dir="rtl" lang="ar" className={cx('shrink-0 text-lg text-slate-700 dark:text-slate-200')} style={{ fontFamily: ARABIC_FONT }}>
+                    {s.arabic.replace(/^سُورَةُ\s+/, '')}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+          <CheckCircle2 size={11} className="inline text-emerald-500" /> Saved on this device: reads offline.
+        </p>
+      </Card>
+    </div>
   )
 }

@@ -5,6 +5,7 @@ import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup }
 import { Button, Card, Field, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
+import { FaithRemindersCard } from '../features/faith/settings'
 import { EmailCard } from '../features/mail/settings'
 import { AiCard } from '../features/ai/settings'
 import { GoogleCalendarCard } from '../features/calendar/settings'
@@ -131,6 +132,7 @@ export function SettingsPage({
         <Group title="More" id="more">
           <SchoolHealthSettings />
           <LifeAlertsCard />
+          {PUSH_CONFIGURED && <FaithRemindersCard go={go} />}
           {/* Feature settings: add one line per feature here, e.g. <BriefSettingsCard />. */}
         </Group>
 

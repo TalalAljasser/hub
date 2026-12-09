@@ -3,13 +3,17 @@ import { Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db } from '../../db'
 import { Button, Field, Segmented, Sheet, Toggle } from '../../components/ui'
+import { haptic } from '../../lib/haptics'
 import type { MoneyPrefs } from '../../lib/prefs'
+import { useProfile } from '../../lib/profile'
 import type { Expense } from '../../types'
+import { learnCategory } from './aiCategories'
 import { AMOUNT_MISSING } from './applepay'
 import { INCOME, OTHER, findCategory } from './categories'
 import { parseAmount } from './csv'
-import { currencyOptions, round } from './format'
-import { deleteExpense, saveExpense } from './store'
+import { currencyOptions, formatExpense, formatMoney, round } from './format'
+import { convert, useRates } from './fx'
+import { removeExpenses, saveExpense } from './store'
 
 /** Edit (or add, when createdAt is 0) one expense. */
 export function ExpenseEditor({ expense, prefs, onClose }: { expense: Expense | null; prefs: MoneyPrefs; onClose: () => void }) {
@@ -32,6 +36,11 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
   const [currency, setCurrency] = useState(expense.currency)
   const [applyAll, setApplyAll] = useState(true)
   const [counted, setCounted] = useState(!expense.excluded)
+  // New ones are converted by default; older ones stay as they are unless you tick it.
+  const [convertIt, setConvertIt] = useState(isNew)
+  const rates = useRates(prefs.currency)
+  const [profile] = useProfile()
+  const second = profile.secondCurrency?.toUpperCase() || ''
 
   const value = Math.abs(parseAmount(amountText))
   const valid = Number.isFinite(value) && value > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
@@ -53,32 +62,40 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
       [isNew, expense.id, expense.note, expense.category, category],
     ) ?? []
 
+  // In another currency with a known rate: it can be saved converted, so it counts in totals.
+  const converted = currency !== prefs.currency && valid ? convert(value, currency, prefs.currency, rates) : null
+  const amountChanged = currency !== expense.currency || round(value) !== round(Math.abs(expense.amount))
+
   async function save() {
     if (!valid) return
     // An Apple Pay tap that came without an amount: once it's filled in, drop the "amount missing" label.
     const text = expense.amount === 0 ? note.trim().replace(` · ${AMOUNT_MISSING}`, '') : note.trim()
-    await saveExpense({
-      ...expense,
-      amount: kind === 'in' ? -value : value,
-      note: text || undefined,
-      category,
-      date,
-      currency,
-      excluded: counted ? 0 : 1,
-    })
+    const sign = kind === 'in' ? -1 : 1
+    const row: Expense = { ...expense, amount: sign * value, note: text || undefined, category, date, currency, excluded: counted ? 0 : 1 }
+    if (convertIt && converted !== null) {
+      row.amount = sign * converted
+      row.currency = prefs.currency
+      row.originalAmount = sign * round(value)
+      row.originalCurrency = currency
+    } else if (amountChanged) {
+      // Typed again by hand: what was converted before no longer applies.
+      delete row.originalAmount
+      delete row.originalCurrency
+    }
+    await saveExpense(row)
     if (applyAll && similar.length) {
       const now = Date.now()
       await db.expenses.bulkUpdate(similar.map((e) => ({ key: e.id, changes: { category, updatedAt: now } })))
     }
+    // You filed this shop somewhere else: remember it for next time (Claude never overrides you).
+    if (!isNew && category !== expense.category && category !== INCOME && row.amount > 0) await learnCategory([expense.note], category)
+    haptic('success')
     onClose()
   }
 
   async function remove() {
-    const again = expense.source === 'import' ? ' It won’t come back if you import or sync again.' : ''
-    if (confirm(`Delete ${expense.note ? `“${expense.note}”` : 'this expense'}?${again}`)) {
-      await deleteExpense(expense.id)
-      onClose()
-    }
+    onClose()
+    await removeExpenses(expense.id, expense.note ? `Deleted “${expense.note}”` : 'Expense deleted')
   }
 
   return (
@@ -138,7 +155,7 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
           </Field>
           <Field label="Currency">
             <select className="field" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-              {currencyOptions(currency).map((c) => (
+              {currencyOptions(currency).concat(second && !currencyOptions(currency).includes(second) ? [second] : []).map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -146,6 +163,20 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
             </select>
           </Field>
         </div>
+        {converted !== null && (
+          <label className="-mt-1 flex items-start gap-2.5 text-sm">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-accent-600" checked={convertIt} onChange={(e) => setConvertIt(e.target.checked)} />
+            <span>
+              Save as {formatMoney(converted, prefs.currency)} so it counts in your totals
+              <span className="block text-xs text-slate-500 dark:text-slate-400">At the {rates?.date ?? 'latest'} rate. Off: kept in {currency}, shown separately.</span>
+            </span>
+          </label>
+        )}
+        {expense.originalCurrency && expense.originalAmount !== undefined && !amountChanged && (
+          <p className="-mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Typed as {formatExpense(expense.originalAmount, expense.originalCurrency)}, saved in {expense.currency}.
+          </p>
+        )}
         <Field label="Note">
           <input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Coffee with Sara" />
         </Field>

@@ -1,13 +1,17 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { BookOpen } from 'lucide-react'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
+import { db } from '../../db'
 import { formatClock, todayKey } from '../../lib/dates'
 import { useSetting } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
 import { DEFAULT_PRAYER, countdown, hasLocation, nextPrayer, prayerTimesFor, type PrayerSettings } from '../../lib/prayer'
+import type { PrayerMark } from '../../types'
 import type { SquareProps } from '../types'
 import { isRamadan } from './fasting'
 import { useFastingTimes } from './hooks'
+import { PRAYERS, prayerLogId } from './prayerLog'
 import { DEFAULT_QURAN, type QuranPrefs } from './quran'
 import { useQuranLogs } from './store'
 
@@ -32,6 +36,7 @@ export function FaithSquare({ go, now, size = 'small' }: SquareProps) {
       <p className="text-sm text-slate-500 tabular-nums dark:text-slate-400">
         {formatClock(next.time)} · <span className="font-semibold text-violet-600 dark:text-violet-400">in {countdown(next.time, now)}</span>
       </p>
+      <PrayedDots today={todayKey(now)} />
       {size !== 'small' && (
         <ul className={cx('mt-2 grid gap-1 text-xs tabular-nums', size === 'wide' ? 'grid-cols-5' : 'grid-cols-1')}>
           {(prayerTimesFor(prayer, now) ?? [])
@@ -53,6 +58,27 @@ export function FaithSquare({ go, now, size = 'small' }: SquareProps) {
       )}
       <div className="mt-auto">{ramadan ? <Iftar now={now} /> : <Quran now={now} />}</div>
     </Square>
+  )
+}
+
+const DOT: Record<PrayerMark, string> = {
+  ontime: 'bg-emerald-500',
+  late: 'bg-amber-400',
+  missed: 'bg-rose-500',
+  qada: 'bg-sky-500',
+}
+
+/** Today's five prayers as dots, coloured once marked in the prayer log. */
+function PrayedDots({ today }: { today: string }) {
+  const marks = useLiveQuery(() => db.prayerLogs.get(prayerLogId(today)).then((l) => l?.marks ?? {}), [today])
+  if (!marks) return null
+  const done = PRAYERS.filter((p) => marks[p]).length
+  return (
+    <p className="mt-1.5 flex items-center gap-1" aria-label={`${done} of 5 prayers marked today`}>
+      {PRAYERS.map((p) => (
+        <span key={p} className={cx('h-1.5 w-1.5 rounded-full', marks[p] ? DOT[marks[p]!] : 'bg-slate-200 dark:bg-slate-700')} />
+      ))}
+    </p>
   )
 }
 

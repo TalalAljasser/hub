@@ -1,11 +1,15 @@
 import { CalendarDays, ChevronDown, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Chip } from '../../components/ui'
+import { toast } from '../../components/Toast'
+import { Button, Chip, cx } from '../../components/ui'
 import { relativeDay } from '../../lib/dates'
+import { haptic } from '../../lib/haptics'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { Expense } from '../../types'
 import { INCOME } from './categories'
 import { formatExpense } from './format'
+import { convert, loadRates } from './fx'
+import { useSecondCurrency } from './hooks'
 import { parseQuickAdd } from './parse'
 import { addExpense, deleteExpense } from './store'
 import { CategoryIcon } from './ui'
@@ -15,6 +19,9 @@ export function QuickAdd({ prefs, onAdded }: { prefs: MoneyPrefs; onAdded?: (e: 
   const [text, setText] = useState('')
   const [category, setCategory] = useState<string | null>(null)
   const [last, setLast] = useState<Expense | null>(null)
+  // Typing in the second currency (e.g. SAR): it's converted to the main one when saved.
+  const second = useSecondCurrency(prefs.currency)
+  const [inSecond, setInSecond] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   const preview = useMemo(() => (text.trim() ? parseQuickAdd(text, prefs.categories) : null), [text, prefs.categories])
 
@@ -27,20 +34,31 @@ export function QuickAdd({ prefs, onAdded }: { prefs: MoneyPrefs; onAdded?: (e: 
     if (chosen && !list.includes(chosen)) list.push(chosen)
     return list
   }, [prefs.categories, preview, chosen])
+  const currencyOf = (typed?: string) => typed ?? (second && inSecond ? second.code : prefs.currency)
+  const previewCur = preview ? currencyOf(preview.currency) : prefs.currency
+  const previewMain = preview && second && previewCur === second.code ? convert(preview.amount, previewCur, prefs.currency, second.rates) : null
 
   async function submit() {
     const entry = parseQuickAdd(text, prefs.categories)
     if (!entry) return
     setText('')
     setCategory(null)
+    const typed = currencyOf(entry.currency)
+    // The second currency is saved converted (keeping what was typed), so it counts in totals.
+    const isSecond = !!second && typed === second.code
+    const rates = isSecond ? (second.rates ?? (await loadRates(prefs.currency).catch(() => null))) : null
+    const main = isSecond ? convert(entry.amount, typed, prefs.currency, rates) : null
+    if (isSecond && main === null) toast(`No exchange rate yet, so it’s kept in ${typed} and shown separately.`)
     const e = await addExpense({
-      amount: entry.amount,
-      currency: entry.currency ?? prefs.currency,
+      amount: main ?? entry.amount,
+      currency: main !== null ? prefs.currency : typed,
+      ...(main !== null ? { originalAmount: entry.amount, originalCurrency: typed } : {}),
       category: category ?? entry.category,
       note: entry.note,
       date: entry.date,
       source: 'manual',
     })
+    haptic('success')
     setLast(e)
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setLast(null), 6000)
@@ -78,6 +96,23 @@ export function QuickAdd({ prefs, onAdded }: { prefs: MoneyPrefs; onAdded?: (e: 
             autoComplete="off"
           />
         </div>
+        {second && (
+          <button
+            type="button"
+            onClick={() => {
+              haptic()
+              setInSecond((v) => !v)
+            }}
+            aria-pressed={inSecond}
+            aria-label={`Amounts in ${inSecond ? second.code : prefs.currency}. Switch to ${inSecond ? prefs.currency : second.code}`}
+            className={cx(
+              'shrink-0 rounded-lg px-2.5 text-xs font-semibold transition',
+              inSecond ? 'bg-accent-50 text-accent-700 dark:bg-accent-500/15 dark:text-accent-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+            )}
+          >
+            {inSecond ? second.code : prefs.currency}
+          </button>
+        )}
         <Button type="submit" variant="primary" disabled={!preview}>
           Add
         </Button>
@@ -93,8 +128,9 @@ export function QuickAdd({ prefs, onAdded }: { prefs: MoneyPrefs; onAdded?: (e: 
                   : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-100'
               }
             >
-              {formatExpense(preview.amount, preview.currency ?? prefs.currency)}
+              {formatExpense(preview.amount, previewCur)}
               {preview.amount < 0 && ' in'}
+              {previewMain !== null && <span className="font-normal opacity-70"> ≈ {formatExpense(previewMain, prefs.currency)}</span>}
             </Chip>
             {/* The select sits invisibly over the chip so it opens the native picker without iOS zooming in. */}
             <label className="relative inline-flex items-center gap-1 rounded-md bg-slate-100 py-0.5 pr-1.5 pl-0.5 font-medium text-slate-700 focus-within:ring-2 focus-within:ring-accent-500/40 dark:bg-slate-800 dark:text-slate-200">

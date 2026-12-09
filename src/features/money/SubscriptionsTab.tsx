@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import { Bell, Plus, Repeat, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { removeWithUndo } from '../../components/Toast'
 import { newId } from '../../db'
 import { Button, Card, Chip, Empty, Field, Segmented, Sheet, Toggle, cx } from '../../components/ui'
 import { fromKey, todayKey } from '../../lib/dates'
@@ -23,7 +24,8 @@ import {
 import { parseAmount } from './csv'
 import { currencyOptions, formatMoney, round } from './format'
 import { useSubscriptions } from './hooks'
-import { deleteSubscription, saveSubscription } from './store'
+import { Approx } from './second'
+import { saveSubscription } from './store'
 
 const SUGGESTIONS = [
   'Netflix', 'Spotify', 'Apple Music', 'iCloud+', 'YouTube Premium', 'Shahid VIP', 'OSN+', 'Disney+', 'Amazon Prime',
@@ -68,6 +70,7 @@ export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: D
           <div className="min-w-0">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Every month</p>
             <p className="text-3xl leading-tight font-bold tracking-tight tabular-nums">{formatMoney(totals.monthly, cur)}</p>
+            <Approx amount={totals.monthly} currency={cur} />
             <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
               <span className="font-medium text-slate-700 tabular-nums dark:text-slate-200">{formatMoney(totals.yearly, cur, { whole: true })}</span> a
               year · {totals.count} active
@@ -176,10 +179,8 @@ function Editor({ sub, today, onClose }: { sub: SubscriptionRow; today: string; 
   }
 
   async function remove() {
-    if (confirm(`Delete “${sub.name}”?`)) {
-      await deleteSubscription(sub.id)
-      onClose()
-    }
+    onClose()
+    await removeWithUndo('subscriptions', sub.id, `Deleted “${sub.name}”`)
   }
 
   const remindOptions = REMIND.some((r) => r.value === draft.remindDays)
