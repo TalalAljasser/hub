@@ -16,11 +16,11 @@ export function AiCard() {
         <Row title="Morning brief" hint="A few lines about your day on the hub each morning, written once a day.">
           <Toggle label="Morning brief" checked={prefs.brief} onChange={(brief) => void setPrefs({ brief })} />
         </Row>
-        <Row title="Sort my inbox" hint="Sorts new emails into Needs reply, FYI and Newsletters using only the sender, subject and preview.">
+        <Row title="Sort my inbox" hint="Sorts new emails into Needs reply, FYI and Newsletters from the sender, subject and preview, and sums up a long email (or finds its deadline) when you open it, which sends its text.">
           <Toggle label="Sort my inbox" checked={prefs.mail} onChange={(mail) => void setPrefs({ mail })} />
         </Row>
       </div>
-      <p className="mt-3 text-xs text-slate-400">Only what each feature needs is sent to Claude, through your own Hub server. Nothing is added or changed until you say so.</p>
+      <p className="mt-3 text-xs text-slate-400">Only what each feature needs is sent to Claude, through your own Hub server. Shop names from imported payments are sent too, so they’re filed under a category. Nothing else is added or changed until you say so.</p>
     </Card>
   )
 }
