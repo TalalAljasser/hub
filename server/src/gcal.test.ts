@@ -36,6 +36,12 @@ describe('checking what the app sends', () => {
     expect(validEventId('abc123def_20261210T100000Z')).toBe('abc123def_20261210T100000Z')
     expect(status400(() => validEventId('a/b'))).toBe(400)
     expect(status400(() => validEventId('x'.repeat(1025)))).toBe(400)
+    // "." and ".." would be read as path steps in Google's URL (…/events/.. is the calendar itself).
+    for (const dots of ['.', '..', '...']) {
+      expect(status400(() => validEventId(dots))).toBe(400)
+      expect(status400(() => validCalendarId(dots))).toBe(400)
+    }
+    expect(validEventId('a.b')).toBe('a.b')
   })
 
   it('checks dates, ranges and time zones', () => {
