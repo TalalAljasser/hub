@@ -72,7 +72,7 @@ export const SERVER_AR: Catalogue = {
   Cancel: 'إلغاء',
   'You’re offline. Deleting your account needs the internet.': 'أنت غير متصل بالإنترنت. يتطلب حذف حسابك اتصالًا بالإنترنت.',
   'Sign in to sync first, then try again.': 'سجّل الدخول إلى المزامنة أولًا، ثم حاول مرة أخرى.',
-  'Couldn’t confirm your sign-in. Check your connection and try again.': 'تعذّر التحقق من تسجيل دخولك. تحقق من اتصالك وحاول مرة أخرى.',
+  'Couldn’t confirm your sign-in. Check your connection and try again.': 'تعذّر تأكيد تسجيل دخولك. تحقق من اتصالك وحاول مرة أخرى.',
   'Couldn’t reach the Hub server. Check your connection and try again.': 'تعذّر الوصول إلى خادم Hub. تحقق من اتصالك وحاول مرة أخرى.',
   'The Hub server couldn’t delete your account just now. Nothing was deleted on this device. Try again later.':
     'تعذّر على خادم Hub حذف حسابك الآن. لم يُحذف شيء على هذا الجهاز. حاول مرة أخرى لاحقًا.',
