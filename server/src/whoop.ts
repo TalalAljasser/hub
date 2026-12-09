@@ -4,8 +4,8 @@
  * Needs a Whoop developer app: secrets WHOOP_CLIENT_ID and WHOOP_CLIENT_SECRET, with
  * redirect URL https://<this worker>/whoop/callback.
  */
-import { callbackUser, rootEnv, stateUser } from './users'
-import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, type Env } from './util'
+import { parkSignIn, rootEnv, signInReturn, stateUser, type Claimed } from './users'
+import { HttpError, MINUTE, getJson, json, putJson, randomToken, type Env } from './util'
 
 const AUTH_URL = 'https://api.prod.whoop.com/oauth/oauth2/auth'
 const TOKEN_URL = 'https://api.prod.whoop.com/oauth/oauth2/token'
@@ -64,15 +64,7 @@ function notConfigured(): never {
 /** Starts connecting: returns Whoop's sign-in page for the app to open. */
 export async function whoopStart(env: Env, origin: string, body: Record<string, unknown>): Promise<Response> {
   if (!whoopConfigured(env)) notConfigured()
-  let returnTo = env.APP_URL
-  if (typeof body.returnTo === 'string') {
-    try {
-      const u = new URL(body.returnTo)
-      if (allowedOrigins(env).includes(u.origin)) returnTo = u.origin + u.pathname
-    } catch {
-      /* keep the default */
-    }
-  }
+  const returnTo = signInReturn(env, body.returnTo)
   const state = randomToken(16)
   // Kept with the state: Whoop sends you back without a device sign-in, so this says whose Whoop it is.
   await putJson(rootEnv(env), `whoop-state:${state}`, { returnTo, ...stateUser(env) }, { expirationTtl: 900 })
@@ -86,31 +78,37 @@ export async function whoopStart(env: Env, origin: string, body: Record<string, 
   return json({ url: `${AUTH_URL}?${q}` })
 }
 
-/** Whoop sends you here after you allow (or deny) access; then back to the app. */
+/** What Whoop sent back, kept until the app claims it. */
+export interface WhoopSignIn {
+  code: string
+  redirect: string
+}
+
+const page = (result: string) => `#/health?tab=whoop&whoop=${result}`
+
+/** Whoop sends you here after you allow (or deny) access; then back to the app, which claims it. */
 export async function whoopCallback(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url)
   const state = url.searchParams.get('state') ?? ''
   const root = rootEnv(env)
   const saved = state ? await getJson<{ returnTo: string; uid?: string }>(root, `whoop-state:${state}`) : null
-  const back = (to: string, result: string) => Response.redirect(`${to}#/health?tab=whoop&whoop=${result}`, 302)
-  if (!saved) return back(env.APP_URL, 'expired')
+  if (!saved) return Response.redirect(`${env.APP_URL}${page('expired')}`, 302)
   await root.HUB.delete(`whoop-state:${state}`)
-  const user = callbackUser(env, saved)
-  if (!user) return back(saved.returnTo, 'expired')
   const code = url.searchParams.get('code')
-  if (!code || url.searchParams.get('error')) return back(saved.returnTo, 'denied')
+  if (!code || url.searchParams.get('error')) return Response.redirect(`${saved.returnTo}${page('denied')}`, 302)
+  return parkSignIn(env, saved, 'whoop', '#/health?tab=whoop', { code, redirect: `${url.origin}/whoop/callback` } satisfies WhoopSignIn)
+}
+
+/** Finishes a Whoop sign-in the app claimed (users.ts): `env` is the user who started it. */
+export async function whoopClaim(env: Env, s: WhoopSignIn): Promise<Claimed> {
   try {
-    const tokens = await tokenRequest(user, {
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: `${url.origin}/whoop/callback`,
-    })
-    await putJson(user, 'whoop', tokens)
-    await user.HUB.delete('whoop-summary')
-    return back(saved.returnTo, 'connected')
+    const tokens = await tokenRequest(env, { grant_type: 'authorization_code', code: s.code, redirect_uri: s.redirect })
+    await putJson(env, 'whoop', tokens)
+    await env.HUB.delete('whoop-summary')
+    return { result: 'connected', hash: page('connected') }
   } catch (e) {
     console.warn('whoop connect failed', e instanceof Error ? e.message : e)
-    return back(saved.returnTo, 'error')
+    return { result: 'error', hash: page('error') }
   }
 }
 

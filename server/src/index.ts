@@ -11,16 +11,16 @@
  * key for later requests. Everything a device does is kept in its user's part of the store.
  */
 import { ackPayments, deletePayLink, getPayments, newPayLink, pay, payLinkStatus } from './applepay'
-import { bankCallback, bankDisconnect, bankStart, bankStatus, bankTransactions } from './bank'
+import { bankCallback, bankClaim, bankDisconnect, bankStart, bankStatus, bankTransactions, type BankSignIn } from './bank'
 import { ackHealthDays, deleteHealthLink, getHealthDays, healthLinkStatus, healthPost, newHealthLink } from './health'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
 import { AI_RUN_MAX_BODY, aiDraft, aiRun } from './ai'
 import { gcalRoute } from './gcal'
-import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction } from './mail'
-import { cronUsers, forUser, isAllowed, isOwner, linkUser, listUser, ownerId, rootEnv, tokenUser } from './users'
+import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailClaim, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction, type MailSignIn } from './mail'
+import { cronUsers, dropSignIn, forUser, isAllowed, isOwner, linkUser, listUser, ownerId, rootEnv, takeSignIn, tokenUser } from './users'
 import { HttpError, MINUTE, allowedOrigins, getJson, json, parseJson, putJson, readBody, sameHex, sha256hex, type Env } from './util'
 import { b64uDecode, b64uEncode, sendPush, type PushSubscriptionJSON, type Vapid } from './webpush'
-import { whoopCallback, whoopDisconnect, whoopKeepAlive, whoopStart, whoopSummary } from './whoop'
+import { whoopCallback, whoopClaim, whoopDisconnect, whoopKeepAlive, whoopStart, whoopSummary, type WhoopSignIn } from './whoop'
 
 export type { Env }
 
@@ -115,12 +115,18 @@ async function route(req: Request, env: Env): Promise<Response> {
   // Apple Health: an iPhone Shortcut posts the day's numbers to the secret health link (key in the query).
   if ((m === 'POST' || m === 'GET') && pathname === '/apple-health') return healthPost(req, await linkUser(env, 'health', new URL(req.url).searchParams.get('key') ?? ''))
 
-  // Whoop sends the browser back here after you connect (the sign-in's saved state says whose it is).
+  // Whoop sends the browser back here after you connect; the callback keeps what came back
+  // for the app to claim (users.ts), since whoever approved may not be whoever started.
   if (m === 'GET' && pathname === '/whoop/callback') return whoopCallback(req, env)
   // …Google or Microsoft, after you connect your email.
   if (m === 'GET' && parts[0] === 'mail' && parts[2] === 'callback' && parts.length === 3 && isProvider(parts[1])) return mailCallback(req, env, parts[1])
   // …and the bank, after you approve the link.
   if (m === 'GET' && pathname === '/bank/callback') return bankCallback(req, env)
+  // A sign-in that came back to a Hub that isn't signed in, so can't claim it: dropped.
+  if (m === 'POST' && pathname === '/oauth/drop') {
+    await dropSignIn(env, parseJson(await readBody(req)).code)
+    return json({ ok: true })
+  }
 
   // The app reports why turning reminders on failed (no personal data), to the Worker logs.
   if (m === 'POST' && pathname === '/report') {
@@ -177,6 +183,7 @@ async function userRoute(req: Request, env: Env, device: Device): Promise<Respon
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new HttpError(404, 'Location unknown')
     return json({ lat, lng, city: typeof cf.city === 'string' ? cf.city : '', country: typeof cf.country === 'string' ? cf.country : '', timezone: typeof cf.timezone === 'string' ? cf.timezone : '' })
   }
+  if (m === 'POST' && pathname === '/oauth/claim') return claimSignIn(env, parseJson(await readBody(req)))
   if (m === 'POST' && pathname === '/whoop/start') return whoopStart(env, origin, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/whoop/summary') return whoopSummary(env)
   if (m === 'DELETE' && pathname === '/whoop') return whoopDisconnect(env)
@@ -258,6 +265,18 @@ async function userRoute(req: Request, env: Env, device: Device): Promise<Respon
   }
 
   throw new HttpError(404, 'Not found')
+}
+
+/**
+ * The app came back from a sign-in page with a claim code: the sign-in is finished (tokens
+ * fetched and saved) only when this device's user started it (users.ts).
+ */
+async function claimSignIn(env: Env, body: Record<string, unknown>): Promise<Response> {
+  const taken = await takeSignIn(env, body.code)
+  if (taken === 'expired' || taken === 'other') return json({ result: taken })
+  if (taken.kind === 'whoop') return json(await whoopClaim(env, taken.data as WhoopSignIn))
+  if (taken.kind === 'mail') return json(await mailClaim(env, taken.data as MailSignIn))
+  return json(await bankClaim(env, taken.data as BankSignIn))
 }
 
 /* ---------- Registering a device ---------- */
