@@ -182,7 +182,7 @@ export function PinnedCountdowns({ now, className }: { now: Date; className?: st
   const pinned = pinnedOnHub(list, today)
   if (pinned.length === 0) return null
   return (
-    <div className={cx('-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 md:mx-0 md:flex-wrap md:px-0', className)} aria-label="Countdowns">
+    <div className={cx('-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:px-0', className)} aria-label="Countdowns">
       {pinned.map((c) => (
         <button
           key={c.id}

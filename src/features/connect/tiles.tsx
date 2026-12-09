@@ -78,7 +78,7 @@ export function MusicStrip() {
   const [profile] = useProfile()
   if (music.playlists.length === 0 || profile.music === 'none') return null
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0" aria-label="Music">
+    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:px-0" aria-label="Music">
       {music.playlists.map((p) => {
         const service = detectMusicService(p.url) ?? (profile.music === 'none' ? 'youtube' : profile.music)
         return (

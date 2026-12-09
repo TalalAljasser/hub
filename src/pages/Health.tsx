@@ -35,7 +35,7 @@ export function HealthPage({ go, params }: PageProps) {
 
   return (
     <div>
-      <div className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none]">
+      <div className="-mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <Segmented value={tab} onChange={(t) => go('health', t === 'today' ? undefined : { tab: t })} options={tabs} />
       </div>
       {tab === 'today' && <TodayView go={go} />}

@@ -96,7 +96,7 @@ export function TodayPrayers({ times, logs, today, now, next }: { times: PrayerT
               )}
             >
               <span className={cx('min-w-0 flex-1 truncate', isNext && 'font-semibold text-accent-700 dark:text-accent-300')}>{p.name}</span>
-              {time && <span className={cx('w-16 text-right tabular-nums', time < now && p.isPrayer && !isNext && 'text-slate-400 dark:text-slate-500')}>{formatClock(time)}</span>}
+              {time && <span className={cx('w-[4.5rem] shrink-0 text-right whitespace-nowrap tabular-nums', time < now && p.isPrayer && !isNext && 'text-slate-400 dark:text-slate-500')}>{formatClock(time)}</span>}
               {prayer ? <MarkButtons prayer={prayer} date={today} value={marks[prayer]} disabled={!!time && time > now} /> : <span className="w-[140px]" aria-hidden />}
             </li>
           )

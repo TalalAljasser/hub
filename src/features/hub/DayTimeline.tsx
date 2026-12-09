@@ -106,7 +106,7 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
   if (it.kind === 'now') {
     return (
       <li className="relative flex items-center gap-3 py-1" aria-label={`Now, ${formatClock(now)}`}>
-        <span className="w-11 shrink-0 text-right text-[11px] font-semibold text-accent-600 tabular-nums dark:text-accent-400">Now</span>
+        <span className="w-14 shrink-0 text-right text-[11px] whitespace-nowrap font-semibold text-accent-600 tabular-nums dark:text-accent-400">Now</span>
         <span className="relative z-10 flex h-2.5 w-2.5 shrink-0 items-center justify-center">
           <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-accent-500/40 motion-reduce:animate-none" />
           <span className="h-2.5 w-2.5 rounded-full bg-accent-500 ring-4 ring-white dark:ring-slate-900" />
@@ -119,7 +119,7 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
     const len = (it.end ?? it.start) - it.start
     return (
       <li className="relative flex items-center gap-3 py-1">
-        <span className="w-11 shrink-0 text-right text-[11px] text-slate-400 tabular-nums dark:text-slate-500">{it.live ? '' : time}</span>
+        <span className="w-14 shrink-0 text-right text-[11px] whitespace-nowrap text-slate-400 tabular-nums dark:text-slate-500">{it.live ? '' : time}</span>
         <span className="relative z-10 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-dashed border-emerald-400 bg-white dark:bg-slate-900" />
         <span className="min-w-0 flex-1 truncate text-xs font-medium text-emerald-700 dark:text-emerald-400">
           {it.title} · {lengthWords(len)}
@@ -137,7 +137,7 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
         : ''
   return (
     <li className={cx('animate-enter relative flex items-start gap-3 py-1.5', it.past && 'opacity-55')}>
-      <span className={cx('w-11 shrink-0 pt-px text-right text-xs tabular-nums', it.live ? 'font-semibold text-accent-600 dark:text-accent-400' : 'text-slate-500 dark:text-slate-400')}>{time}</span>
+      <span className={cx('w-14 shrink-0 pt-px text-right text-xs whitespace-nowrap tabular-nums', it.live ? 'font-semibold text-accent-600 dark:text-accent-400' : 'text-slate-500 dark:text-slate-400')}>{time}</span>
       <span
         className={cx(
           'relative z-10 mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-white dark:ring-slate-900',

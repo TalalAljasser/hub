@@ -30,7 +30,7 @@ function FaithTabs({ faith, go, params }: PageProps & { faith: FaithId }) {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <div ref={bar} className="relative -mx-4 mb-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+      <div ref={bar} className="relative -mx-4 mb-4 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:px-0">
         <Segmented
           value={tab.value}
           onChange={(t) => {

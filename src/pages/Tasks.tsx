@@ -248,7 +248,7 @@ export function TasksPage({ params }: Partial<PageProps> = {}) {
     <div>
       {header}
 
-      <div className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+      <div className="-mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:px-0">
         {TABS.map((t) => (
           <Tab key={t} active={tab === t} onClick={() => setView(t)} count={t === 'today' || t === 'upcoming' || t === 'all' ? tally[t] : undefined}>
             {TAB_LABELS[t]}

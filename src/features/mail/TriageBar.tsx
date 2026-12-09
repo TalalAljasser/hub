@@ -45,7 +45,7 @@ export function TriageBar({
   )
   return (
     <div className="space-y-1.5">
-      <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 md:mx-0 md:px-0" role="toolbar" aria-label="Show emails">
+      <div className="-mx-4 flex items-center gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:px-0" role="toolbar" aria-label="Show emails">
         {chip('all', 'All')}
         {TRIAGES.map((t) => chip(t, SHORT[t], counts[t]))}
         {busy && (

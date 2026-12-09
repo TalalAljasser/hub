@@ -119,7 +119,7 @@ export function IdeasPage() {
           <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
           <input className="field py-1.5 pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search ideas" aria-label="Search ideas" />
         </div>
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:px-0">
           <FilterChip active={filter.kind === 'all'} onClick={() => setFilter({ kind: 'all' })}>
             All
           </FilterChip>
