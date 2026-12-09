@@ -17,6 +17,18 @@ export interface Release {
 /** Newest first. */
 export const CHANGELOG: Release[] = [
   {
+    version: '0.10.0',
+    highlights: [
+      'Every tab now fits on your phone. Pages with lots of tabs get a More button instead of hiding them off the edge.',
+      'Tiles open the most useful tab: Health opens Today, and School opens your timetable or upcoming exams.',
+      'Ask, Brain dump and Snap sit together under a labelled AI button.',
+      'New in School: an Applications tracker for universities, jobs and scholarships, with deadline reminders.',
+      'Helpful tips show where a section is still empty, and an Explore checklist helps new people find their way.',
+      'Undo now works when you delete a habit or discard a workout.',
+      'Settings are sorted into short pages, with every reminder under Notifications.',
+    ],
+  },
+  {
     version: '0.9.1',
     highlights: [
       'Settings are sorted into short pages: You, Appearance, Notifications, Sync & account, Connections, Privacy & data and About.',
