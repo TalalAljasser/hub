@@ -6,6 +6,7 @@ import {
   format,
   getDate,
   getDay,
+  getDaysInMonth,
   getMonth,
   isValid,
   parse,
@@ -86,8 +87,20 @@ export function isWeekday(d: Date): boolean {
   return day !== 0 && day !== 6
 }
 
-/** The next date after `key` on which something repeating `repeat` happens. */
-export function nextOccurrence(key: string, repeat: Repeat): string {
+/** `d` moved to day `day` (1-31) of its month, or the month's last day if it's shorter. */
+function onDay(d: Date, day?: number): Date {
+  if (!day) return d
+  const n = new Date(d)
+  n.setDate(Math.min(day, getDaysInMonth(n)))
+  return n
+}
+
+/**
+ * The next date after `key` on which something repeating `repeat` happens. `day` (the
+ * day of the month it repeats on) keeps a monthly or yearly repeat on, say, the 31st:
+ * 31 Jan, 28 Feb, 31 Mar… instead of drifting to the 28th and staying there.
+ */
+export function nextOccurrence(key: string, repeat: Repeat, day?: number): string {
   const d = fromKey(key)
   switch (repeat) {
     case 'daily':
@@ -100,20 +113,33 @@ export function nextOccurrence(key: string, repeat: Repeat): string {
     case 'weekly':
       return toKey(addDays(d, 7))
     case 'monthly':
-      return toKey(addMonths(d, 1))
+      return toKey(onDay(addMonths(d, 1), day))
     case 'yearly':
-      return toKey(addYears(d, 1))
+      return toKey(onDay(addYears(d, 1), day))
   }
+}
+
+/**
+ * The day of the month a monthly or yearly repeat falls on: as saved, else its date's
+ * day (older tasks saved before repeatDay existed keep the day they're on now).
+ */
+export function repeatDayOf(t: { due?: string; repeat?: Repeat; repeatDay?: number }): number | undefined {
+  if (t.repeat !== 'monthly' && t.repeat !== 'yearly') return undefined
+  if (t.repeatDay && t.repeatDay >= 1 && t.repeatDay <= 31) return t.repeatDay
+  if (!t.due) return undefined
+  const d = fromKey(t.due)
+  return isValid(d) ? getDate(d) : undefined
 }
 
 /**
  * When a repeating task is ticked off, move it to its next date. If it was
  * overdue, skip ahead past today so it doesn't land in the past again.
+ * `day`: see nextOccurrence.
  */
-export function rollForward(due: string | undefined, repeat: Repeat, now: Date = new Date()): string {
+export function rollForward(due: string | undefined, repeat: Repeat, now: Date = new Date(), day?: number): string {
   const today = todayKey(now)
-  let next = nextOccurrence(due ?? today, repeat)
-  while (next <= today) next = nextOccurrence(next, repeat)
+  let next = nextOccurrence(due ?? today, repeat, day)
+  while (next <= today) next = nextOccurrence(next, repeat, day)
   return next
 }
 
@@ -123,7 +149,10 @@ export function firstOccurrenceFrom(now: Date, repeat: Repeat): string {
   return toKey(now)
 }
 
-/** Does this (possibly repeating) event happen on the given day? */
+/**
+ * Does this (possibly repeating) event start on the given day? (An all-day event over
+ * several days covers more days: see coversDay.)
+ */
 export function occursOn(ev: Pick<CalEvent, 'date' | 'repeat' | 'repeatUntil'>, key: string): boolean {
   if (!ev.repeat) return ev.date === key
   if (key < ev.date) return false
@@ -144,10 +173,29 @@ export function occursOn(ev: Pick<CalEvent, 'date' | 'repeat' | 'repeatUntil'>, 
   }
 }
 
+/** Longest all-day span looked at (a year), so a typo can't make a long loop. */
+const MAX_SPAN_DAYS = 366
+
+/**
+ * Is the event on this day? Like occursOn, plus every later day an all-day event with an
+ * `endDate` covers (a trip, a conference). Timed events count on the day they start only,
+ * so their reminders and "happening now" never fire twice.
+ */
+export function coversDay(ev: Pick<CalEvent, 'date' | 'endDate' | 'start' | 'repeat' | 'repeatUntil'>, key: string): boolean {
+  if (occursOn(ev, key)) return true
+  if (ev.start || !ev.endDate || ev.endDate <= ev.date || key <= ev.date) return false
+  const span = Math.min(differenceInCalendarDays(fromKey(ev.endDate), fromKey(ev.date)), MAX_SPAN_DAYS)
+  if (!ev.repeat) return key <= ev.endDate
+  // A repeating one: did an occurrence start within `span` days before this day?
+  const day = fromKey(key)
+  for (let i = 1; i <= span; i++) if (occursOn(ev, toKey(addDays(day, -i)))) return true
+  return false
+}
+
 /** Events on a day, all-day first, then by start time. */
 export function eventsOn(events: CalEvent[], key: string): CalEvent[] {
   return events
-    .filter((e) => occursOn(e, key))
+    .filter((e) => coversDay(e, key))
     .sort((a, b) => {
       if (!a.start && b.start) return -1
       if (a.start && !b.start) return 1

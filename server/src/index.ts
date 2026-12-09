@@ -6,15 +6,19 @@
  * minute a cron trigger sends whatever falls due to every device that turned
  * reminders on.
  *
- * Only the Hub owner can register a device: the app proves it with its Dexie Cloud
- * sign-in token, and each device then gets its own key for later requests.
+ * Only the Hub owner, and the users they allow (users.ts), can register a device: the app
+ * proves who it is with its Dexie Cloud sign-in token, and each device then gets its own
+ * key for later requests. Everything a device does is kept in its user's part of the store.
  */
 import { ackPayments, deletePayLink, getPayments, newPayLink, pay, payLinkStatus } from './applepay'
 import { bankCallback, bankDisconnect, bankStart, bankStatus, bankTransactions } from './bank'
+import { ackHealthDays, deleteHealthLink, getHealthDays, healthLinkStatus, healthPost, newHealthLink } from './health'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
-import { aiDraft } from './ai'
+import { AI_RUN_MAX_BODY, aiDraft, aiRun } from './ai'
+import { gcalRoute } from './gcal'
 import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction } from './mail'
-import { HttpError, MINUTE, allowedOrigins, json, parseJson, readBody, sha256hex, type Env } from './util'
+import { cronUsers, forUser, isAllowed, isOwner, linkUser, listUser, ownerId, rootEnv, tokenUser } from './users'
+import { HttpError, MINUTE, allowedOrigins, getJson, json, parseJson, putJson, readBody, sameHex, sha256hex, type Env } from './util'
 import { b64uDecode, b64uEncode, sendPush, type PushSubscriptionJSON, type Vapid } from './webpush'
 import { whoopCallback, whoopDisconnect, whoopKeepAlive, whoopStart, whoopSummary } from './whoop'
 
@@ -35,6 +39,8 @@ interface Device {
   keyHash: string
   name: string
   createdAt: number
+  /** Whose device it is (users.ts). Missing on the owner's devices from before Hub had more users. */
+  uid?: string
   sub?: PushSubscriptionJSON | null
   /** Prayer-time reminders, worked out on (and only sent to) this device. */
   prayers?: Reminder[]
@@ -75,12 +81,15 @@ export default {
 
   async scheduled(controller: { scheduledTime: number }, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
     ctx.waitUntil(sendDue(env, controller.scheduledTime))
-    // Every half hour: keep the Whoop sign-in fresh.
-    if (Math.floor(controller.scheduledTime / MINUTE) % 30 === 0) {
-      ctx.waitUntil(whoopKeepAlive(env))
-      ctx.waitUntil(mailKeepAlive(env))
-    }
+    // Every half hour: keep everyone's Whoop and Outlook sign-ins fresh.
+    if (Math.floor(controller.scheduledTime / MINUTE) % 30 === 0) ctx.waitUntil(keepAlive(env))
   },
+}
+
+async function keepAlive(env: Env): Promise<void> {
+  const users = await cronUsers(env)
+  const quietly = (p: Promise<void>) => p.catch((e) => console.warn('keep-alive failed', e))
+  await Promise.all(users.flatMap((user) => [quietly(whoopKeepAlive(user)), quietly(mailKeepAlive(user))]))
 }
 
 async function route(req: Request, env: Env): Promise<Response> {
@@ -90,20 +99,23 @@ async function route(req: Request, env: Env): Promise<Response> {
 
   if (m === 'GET' && parts.length === 0) return new Response('Hub reminders are running.\n')
 
-  // Lets a signed-in device know whether it should upload the schedule.
+  // Lets a signed-in device know whether it should upload the schedule (answers for the owner, as before).
   if (m === 'GET' && pathname === '/status') {
-    const devices = await getDevices(env)
-    return json({ active: Object.values(devices).some((d) => d.sub) })
+    const devices = await userDevices(env)
+    return json({ active: devices.some((d) => d.sub), ai: !!env.ANTHROPIC_API_KEY })
   }
 
   if (m === 'POST' && pathname === '/devices') return register(req, env)
 
+  // Secret links post into the Hub of whoever made them (users.ts finds whose link it is).
   // "Hey Siri, add to Hub": an Apple Shortcut posts to the secret capture link.
-  if ((m === 'POST' || m === 'GET') && parts[0] === 'capture' && parts.length === 2) return capture(req, env, parts[1])
+  if ((m === 'POST' || m === 'GET') && parts[0] === 'capture' && parts.length === 2) return capture(req, await linkUser(env, 'capture', parts[1]), parts[1])
   // Apple Pay auto-log: an iPhone automation posts each card tap to the secret pay link.
-  if ((m === 'POST' || m === 'GET') && parts[0] === 'pay' && parts.length === 2) return pay(req, env, parts[1])
+  if ((m === 'POST' || m === 'GET') && parts[0] === 'pay' && parts.length === 2) return pay(req, await linkUser(env, 'pay', parts[1]), parts[1])
+  // Apple Health: an iPhone Shortcut posts the day's numbers to the secret health link (key in the query).
+  if ((m === 'POST' || m === 'GET') && pathname === '/apple-health') return healthPost(req, await linkUser(env, 'health', new URL(req.url).searchParams.get('key') ?? ''))
 
-  // Whoop sends the browser back here after you connect.
+  // Whoop sends the browser back here after you connect (the sign-in's saved state says whose it is).
   if (m === 'GET' && pathname === '/whoop/callback') return whoopCallback(req, env)
   // …Google or Microsoft, after you connect your email.
   if (m === 'GET' && parts[0] === 'mail' && parts[2] === 'callback' && parts.length === 3 && isProvider(parts[1])) return mailCallback(req, env, parts[1])
@@ -117,12 +129,24 @@ async function route(req: Request, env: Env): Promise<Response> {
     return new Response(null, { status: 204 })
   }
 
-  const { device, devices } = await authDevice(req, env)
+  const { device, user } = await authDevice(req, env)
+  return userRoute(req, user, device)
+}
+
+/** The routes behind device sign-in. `env` is the device's user's: all of it stays in their part of the store. */
+async function userRoute(req: Request, env: Env, device: Device): Promise<Response> {
+  const { pathname } = new URL(req.url)
+  const parts = pathname.split('/').filter(Boolean)
+  const m = req.method
 
   if (m === 'GET' && pathname === '/devices') {
-    return json(
-      Object.values(devices).map((d) => ({ id: d.id, name: d.name, subscribed: !!d.sub, prayers: (d.prayers?.length ?? 0) > 0, me: d.id === device.id })),
-    )
+    const devices = await userDevices(env)
+    if (!devices.some((d) => d.id === device.id)) {
+      // It dropped off its user's list (two devices registering at once): put it back.
+      await listDevice(env, device.id)
+      devices.push(device)
+    }
+    return json(devices.map((d) => ({ id: d.id, name: d.name, subscribed: !!d.sub, prayers: (d.prayers?.length ?? 0) > 0, me: d.id === device.id })))
   }
 
   if (m === 'PUT' && pathname === '/schedule') {
@@ -163,7 +187,16 @@ async function route(req: Request, env: Env): Promise<Response> {
   }
   if (m === 'GET' && pathname === '/payments') return getPayments(env)
   if (m === 'POST' && pathname === '/payments/ack') return ackPayments(env, parseJson(await readBody(req)))
+  if (pathname === '/health-link') {
+    if (m === 'GET') return healthLinkStatus(env)
+    if (m === 'POST') return newHealthLink(env, origin)
+    if (m === 'DELETE') return deleteHealthLink(env)
+  }
+  if (m === 'GET' && pathname === '/health-days') return getHealthDays(env)
+  if (m === 'POST' && pathname === '/health-days/ack') return ackHealthDays(env, parseJson(await readBody(req)))
+  // Users other than the owner have a daily limit (ai.ts).
   if (m === 'POST' && pathname === '/ai/draft') return aiDraft(env, parseJson(await readBody(req)))
+  if (m === 'POST' && pathname === '/ai/run') return aiRun(env, parseJson(await readBody(req, AI_RUN_MAX_BODY)))
   if (parts[0] === 'mail') {
     if (m === 'GET' && parts.length === 2 && parts[1] === 'status') return mailStatus(env)
     const p = parts[1]
@@ -179,6 +212,11 @@ async function route(req: Request, env: Env): Promise<Response> {
       }
     }
   }
+  // Google Calendar: calendars, events, and allowing calendar access (gcal.ts).
+  if (parts[0] === 'gcal') {
+    const res = await gcalRoute(req, env, origin)
+    if (res) return res
+  }
   if (m === 'GET' && pathname === '/bank/status') return bankStatus(env)
   if (m === 'POST' && pathname === '/bank/start') return bankStart(env, origin, parseJson(await readBody(req)))
   if (m === 'GET' && pathname === '/bank/transactions') return bankTransactions(req, env)
@@ -191,12 +229,15 @@ async function route(req: Request, env: Env): Promise<Response> {
       if ('prayers' in body) device.prayers = body.prayers === null ? [] : validReminders(body.prayers)
       if ('once' in body) device.once = body.once === null ? [] : validReminders(body.once).slice(0, 50)
       if (typeof body.name === 'string') device.name = body.name.slice(0, 40)
-      await putDevices(env, devices)
+      await putDevice(env, device)
+      // Back on the lists the cron goes by, if it dropped off them (two devices registering at once).
+      await listDevice(env, device.id)
+      await listUser(env)
       return json({ ok: true })
     }
     if (m === 'DELETE' && parts.length === 2) {
-      delete devices[device.id]
-      await putDevices(env, devices)
+      await rootEnv(env).HUB.delete(deviceKey(device.id))
+      await unlistDevice(env, device.id)
       return json({ ok: true })
     }
     if (m === 'POST' && parts[2] === 'test') {
@@ -210,7 +251,7 @@ async function route(req: Request, env: Env): Promise<Response> {
       console.log('test push', new URL(device.sub.endpoint).host, res.status, res.text ?? '')
       if (res.gone) {
         device.sub = null
-        await putDevices(env, devices)
+        await putDevice(env, device)
       }
       return json({ ok: res.status < 300, status: res.status, error: res.text })
     }
@@ -223,7 +264,9 @@ async function route(req: Request, env: Env): Promise<Response> {
 
 async function register(req: Request, env: Env): Promise<Response> {
   const token = /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1]
-  if (!token || !(await isOwnerToken(token, env))) throw new HttpError(401, 'Sign in to sync on this device first.')
+  // Anyone who isn't the owner or on the allowed list gets the same answer as before Hub had more users.
+  const uid = token ? await tokenUser(token, env) : null
+  if (!uid) throw new HttpError(401, 'Sign in to sync on this device first.')
   const body = parseJson(await readBody(req)) as { name?: unknown }
   const key = b64uEncode(crypto.getRandomValues(new Uint8Array(32)))
   const device: Device = {
@@ -231,61 +274,61 @@ async function register(req: Request, env: Env): Promise<Response> {
     keyHash: await sha256hex(key),
     name: typeof body.name === 'string' ? body.name.slice(0, 40) : 'Device',
     createdAt: Date.now(),
+    uid,
   }
-  const devices = await getDevices(env)
-  devices[device.id] = device
-  await putDevices(env, devices)
+  const user = forUser(env, uid)
+  // Its own key first: if two devices register at once and one drops off its user's list, it
+  // still signs in, and is put back on the list the next time it saves its settings.
+  await putDevice(env, device)
+  await listDevice(user, device.id)
+  await listUser(user)
   return json({ id: device.id, key })
 }
 
-/**
- * Is this a genuine Dexie Cloud token for the Hub owner? The claims are checked here,
- * then Dexie Cloud itself confirms the signature: a valid token gets "not found" for a
- * made-up object, a forged or expired one gets 401.
- */
-async function isOwnerToken(token: string, env: Env): Promise<boolean> {
-  const parts = token.split('.')
-  if (parts.length !== 3) return false
-  let claims: { sub?: unknown; aud?: unknown; exp?: unknown }
-  try {
-    claims = JSON.parse(new TextDecoder().decode(b64uDecode(parts[1])))
-  } catch {
-    return false
-  }
-  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud]
-  if (!aud.includes(env.DEXIE_URL)) return false
-  if (typeof claims.exp !== 'number' || claims.exp * 1000 < Date.now()) return false
-  if (typeof claims.sub !== 'string' || (await sha256hex(claims.sub)) !== env.OWNER_SUB_SHA256.trim().toLowerCase()) return false
-  const res = await fetch(`${env.DEXIE_URL}/my/lists/hub-push-check`, { headers: { Authorization: `Bearer ${token}` } })
-  return res.status === 404 || res.status === 200
-}
-
-async function authDevice(req: Request, env: Env): Promise<{ device: Device; devices: Devices }> {
+/** The device a request comes from, and its user's view of the store. */
+async function authDevice(req: Request, env: Env): Promise<{ device: Device; user: Env }> {
   const m = /^Device ([\w-]+)\.([\w-]+)$/.exec(req.headers.get('Authorization') ?? '')
   if (!m) throw new HttpError(401, 'Not signed in')
-  const devices = await getDevices(env)
-  const device = devices[m[1]]
-  if (!device || device.keyHash !== (await sha256hex(m[2]))) throw new HttpError(401, 'Unknown device')
-  return { device, devices }
+  const device = await findDevice(env, m[1])
+  if (!device || !sameHex(device.keyHash, await sha256hex(m[2]))) throw new HttpError(401, 'Unknown device')
+  // Someone taken off the allowed list is signed out on all their devices (the app then finds it can't register).
+  if (device.uid !== undefined && !isAllowed(env, device.uid)) throw new HttpError(401, 'Unknown device')
+  return { device, user: forUser(env, deviceUser(env, device)) }
 }
 
 /* ---------- Sending what's due ---------- */
 
-/** Sends everything due in the minute up to `now` (cron runs once a minute). */
+/** Sends everything due in the minute up to `now` (cron runs once a minute): each user's reminders to their own devices. */
 export async function sendDue(env: Env, now: number): Promise<{ sent: number; failed: number }> {
+  // One user's trouble (a broken record, a KV hiccup) mustn't stop everyone else's reminders.
+  const settled = await Promise.allSettled((await cronUsers(env)).map((user) => sendDueFor(user, now)))
+  const results = settled.flatMap((r) => {
+    if (r.status === 'fulfilled') return [r.value]
+    console.warn('cron: a user’s reminders failed', r.reason)
+    return []
+  })
+  const sent = results.reduce((n, r) => n + r.sent, 0)
+  const failed = results.reduce((n, r) => n + r.failed, 0)
+  if (sent || failed) console.log('cron', { sent, failed })
+  return { sent, failed }
+}
+
+async function sendDueFor(user: Env, now: number): Promise<{ sent: number; failed: number }> {
   // Runs can start a few seconds into the minute; reminders are on whole minutes, so
   // each run covers exactly the minute that just started and none is sent twice.
   const minute = Math.floor(now / MINUTE) * MINUTE
   const isDue = (r: Reminder) => r.at > minute - MINUTE && r.at <= minute
-  const [schedule, devices] = await Promise.all([getSchedule(env), getDevices(env)])
-  const shared = (schedule?.items ?? []).filter(isDue)
-  const keys = vapid(env)
+  const devices = (await userDevices(user)).filter((d) => d.sub)
+  if (!devices.length) return { sent: 0, failed: 0 }
+  const shared = ((await getSchedule(user))?.items ?? []).filter(isDue)
+  const keys = vapid(user)
   let sent = 0
   let failed = 0
-  const gone = new Set<string>()
+  /** Device id → its subscription that's gone. */
+  const gone = new Map<string, string>()
 
   await Promise.all(
-    Object.values(devices).map(async (d) => {
+    devices.map(async (d) => {
       const sub = d.sub
       if (!sub) return
       const due = [...shared, ...(d.prayers ?? []).filter(isDue), ...(d.once ?? []).filter(isDue)]
@@ -295,7 +338,7 @@ export async function sendDue(env: Env, now: number): Promise<{ sent: number; fa
         try {
           const res = await sendPush(sub, { title: r.title, body: r.body, url: r.url, tag: r.tag, badge: r.badge }, keys, { ttl: 1800 })
           if (res.gone) {
-            gone.add(sub.endpoint)
+            gone.set(d.id, sub.endpoint)
             return
           }
           if (res.status < 300) sent++
@@ -310,26 +353,92 @@ export async function sendDue(env: Env, now: number): Promise<{ sent: number; fa
       }
     }),
   )
-  if (gone.size) {
-    // Read again: a device may have registered or changed its settings while the pushes went
-    // out, and writing back the copy from the start would undo that (or drop the new device).
-    const fresh = await getDevices(env)
-    for (const d of Object.values(fresh)) if (d.sub && gone.has(d.sub.endpoint)) d.sub = null
-    await putDevices(env, fresh)
+  for (const [id, endpoint] of gone) {
+    // Read again: the device may have changed its settings while the pushes went out, and
+    // writing back the copy from the start would undo that.
+    const fresh = await getDevice(user, id)
+    if (fresh?.sub?.endpoint === endpoint) await putDevice(user, { ...fresh, sub: null })
   }
-  if (sent || failed) console.log('cron', { sent, failed })
   return { sent, failed }
 }
 
 /* ---------- Storage ---------- */
 
-async function getDevices(env: Env): Promise<Devices> {
-  const raw = await env.HUB.get('devices')
-  return raw ? (JSON.parse(raw) as Devices) : {}
+// Each device is kept at device:<id> in the shared part of the store: a request names its
+// device before anyone knows whose it is (the id is random and its key is checked), and the
+// record says whose it is. Each user has the list of their devices' ids, 'device-ids', in
+// their own part. Before, the owner's devices were all in one 'devices' map, so two devices
+// registering at once could lose one; that map is copied over the first time it's needed.
+
+const deviceKey = (id: string) => `device:${id}`
+
+function getDevice(env: Env, id: string): Promise<Device | null> {
+  return getJson<Device>(rootEnv(env), deviceKey(id))
 }
 
-function putDevices(env: Env, devices: Devices) {
-  return env.HUB.put('devices', JSON.stringify(devices))
+function putDevice(env: Env, device: Device): Promise<void> {
+  return putJson(rootEnv(env), deviceKey(device.id), device)
+}
+
+/** Whose device it is: the owner's devices from the old map don't say. */
+function deviceUser(env: Env, device: Device): string {
+  return device.uid ?? ownerId(env)
+}
+
+/** The device a request names (copying the owner's old map over first, if that hasn't happened yet). */
+async function findDevice(env: Env, id: string): Promise<Device | null> {
+  const device = await getDevice(env, id)
+  if (device) return device
+  if (await getJson<string[]>(rootEnv(env), 'device-ids')) return null
+  return (await moveOwnerDevices(env)).old[id] ?? null
+}
+
+/**
+ * Copies the owner's devices from the old 'devices' map to a key each, then writes their
+ * list. Runs while the owner has no list yet. Running it twice is harmless: a device already
+ * copied isn't overwritten, and none is left out. The map itself stays (it only loses devices
+ * removed later), so the older server could still be put back.
+ */
+async function moveOwnerDevices(env: Env): Promise<{ ids: string[]; old: Devices }> {
+  const root = rootEnv(env)
+  const old = (await getJson<Devices>(root, 'devices')) ?? {}
+  const list = Object.values(old).filter((d) => d && typeof d.id === 'string')
+  for (const d of list) if ((await root.HUB.get(deviceKey(d.id))) === null) await putDevice(root, d)
+  const ids = list.map((d) => d.id)
+  await putJson(root, 'device-ids', ids)
+  return { ids, old }
+}
+
+async function deviceIds(user: Env): Promise<string[]> {
+  const ids = await getJson<string[]>(user, 'device-ids')
+  if (ids || !isOwner(user)) return ids ?? []
+  return (await moveOwnerDevices(user)).ids
+}
+
+/** A user's devices, oldest first (the owner's, for an env that isn't anyone's in particular). */
+async function userDevices(user: Env): Promise<Device[]> {
+  const uid = user.user?.id ?? ownerId(user)
+  const found = await Promise.all((await deviceIds(user)).map((id) => getDevice(user, id)))
+  return found.filter((d): d is Device => !!d && deviceUser(user, d) === uid)
+}
+
+/** Puts a device on its user's list, if it isn't on it. */
+async function listDevice(user: Env, id: string): Promise<void> {
+  const ids = await deviceIds(user)
+  if (!ids.includes(id)) await putJson(user, 'device-ids', [...ids, id])
+}
+
+async function unlistDevice(user: Env, id: string): Promise<void> {
+  const ids = await deviceIds(user)
+  if (ids.includes(id)) await putJson(user, 'device-ids', ids.filter((x) => x !== id))
+  if (!isOwner(user)) return
+  // Out of the old map too, so that putting the older server back couldn't revive it.
+  const root = rootEnv(user)
+  const old = await getJson<Devices>(root, 'devices')
+  if (old?.[id]) {
+    delete old[id]
+    await putJson(root, 'devices', old)
+  }
 }
 
 async function getSchedule(env: Env): Promise<Schedule | null> {

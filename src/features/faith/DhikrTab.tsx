@@ -1,5 +1,6 @@
 import { Check, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { removeWithUndo } from '../../components/Toast'
 import { Button, Card, Chip, Field, IconButton, Segmented, Sheet, cx } from '../../components/ui'
 import { setSetting } from '../../db'
 import { todayKey } from '../../lib/dates'
@@ -24,7 +25,7 @@ import {
   type TasbihMode,
   type TasbihState,
 } from './adhkar'
-import { bumpAdhkar, deleteDhikr, resetAdhkar, saveDhikr, useOwnAdhkar } from './store'
+import { bumpAdhkar, resetAdhkar, saveDhikr, useOwnAdhkar } from './store'
 
 type View = Period | 'tasbih'
 
@@ -230,11 +231,9 @@ function DhikrSheet({ dhikr, period, onClose }: { dhikr: Dhikr | null; period: P
           {dhikr ? (
             <Button
               variant="danger"
-              onClick={async () => {
-                if (confirm('Delete this dhikr?')) {
-                  await deleteDhikr(dhikr.id)
-                  onClose()
-                }
+              onClick={() => {
+                onClose()
+                void removeWithUndo('adhkar', dhikr.id, 'Dhikr deleted')
               }}
             >
               <Trash2 size={16} /> Delete

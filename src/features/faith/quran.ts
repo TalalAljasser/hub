@@ -5,15 +5,73 @@ import type { QuranLog } from '../../types'
 /** Pages in the standard Madinah mushaf. */
 export const MUSHAF_PAGES = 604
 
-export interface QuranPrefs {
-  dailyPages: number
+export type TextSize = 's' | 'm' | 'l' | 'xl'
+
+/** Where you were reading in Hub's reader. */
+export interface ReadingSpot {
+  surah: number
+  ayah: number
+  /** When (ms) */
+  at: number
 }
 
-export const DEFAULT_QURAN: QuranPrefs = { dailyPages: 4 }
+export interface QuranPrefs {
+  dailyPages: number
+  /** Translation shown under the Arabic ('' = Arabic only) */
+  translation: string
+  reciter: string
+  size: TextSize
+  last?: ReadingSpot
+}
+
+export const DEFAULT_QURAN: QuranPrefs = { dailyPages: 4, translation: 'en.sahih', reciter: 'ar.alafasy', size: 'm' }
+
+export interface Bookmark {
+  surah: number
+  ayah: number
+  at: number
+}
+
+export const BOOKMARKS_KEY = 'quran-bookmarks'
+export interface BookmarkPrefs {
+  items: Bookmark[]
+}
+export const DEFAULT_BOOKMARKS: BookmarkPrefs = { items: [] }
+
+/** Bookmarks after adding or removing one, newest first. */
+export function toggleBookmark(items: Bookmark[], surah: number, ayah: number, now = Date.now()): Bookmark[] {
+  const has = items.some((b) => b.surah === surah && b.ayah === ayah)
+  if (has) return items.filter((b) => !(b.surah === surah && b.ayah === ayah))
+  return [{ surah, ayah, at: now }, ...items].slice(0, 200)
+}
+
+/**
+ * Where "Continue" opens: the reader's last spot, unless the page tracker moved on
+ * since (e.g. reading from a printed mushaf), then the start of that page.
+ */
+export function continueSpot(
+  last: ReadingSpot | undefined,
+  tracker: { page: number; at: number } | undefined,
+  pageOf: (surah: number, ayah: number) => number,
+  pageStart: (page: number) => { surah: number; ayah: number },
+): { surah: number; ayah: number; page: number } | null {
+  const fromReader = last ? { surah: last.surah, ayah: last.ayah, page: pageOf(last.surah, last.ayah) } : null
+  if (tracker && (!last || tracker.at > last.at) && (!fromReader || tracker.page !== fromReader.page)) {
+    return { ...pageStart(tracker.page), page: tracker.page }
+  }
+  return fromReader
+}
 
 export const quranLogId = (date: string) => `q-${date}`
 
 type Reading = Pick<QuranLog, 'pages' | 'lastPage'>
+
+export type ReadingChange = { add: number } | { reached: number } | { move: number }
+
+/** Pages that marking `reached` would count today (0 when it goes backwards). */
+export function pagesIfReached(today: Reading | undefined, before: number | undefined, reached: number): number {
+  return Math.max(0, applyReading(today, before, { reached }).pages - (today?.pages ?? 0))
+}
 
 /** Keep a page number inside the mushaf, wrapping into the next khatma after page 604. */
 function wrapPage(p: number): number {
@@ -37,13 +95,15 @@ export function lastKnownPage(logs: QuranLog[], date?: string, before = false): 
  * - `add`: read (or un-read, if negative) some pages; the page reached moves along.
  * - `reached`: set the page reached; today's pages become the difference from
  *   where today started, when that is known.
+ * - `move`: just move your place (e.g. starting somewhere new); pages read stay as they are.
  */
 export function applyReading(
   today: Reading | undefined,
   before: number | undefined,
-  change: { add: number } | { reached: number },
+  change: ReadingChange,
 ): { pages: number; lastPage?: number } {
   const pages = today?.pages ?? 0
+  if ('move' in change) return { pages, lastPage: Math.min(MUSHAF_PAGES, Math.max(1, Math.round(change.move) || 1)) }
   if ('add' in change) {
     // Never below zero pages for the day.
     const n = Math.max(-pages, Math.round(change.add))

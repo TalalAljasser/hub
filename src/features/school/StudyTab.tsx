@@ -1,16 +1,21 @@
-import { startOfWeek } from 'date-fns'
-import { BellOff, Pause, Play, Square, Trash2 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { format } from 'date-fns'
+import { BellOff, Flame, Pause, Play, Square, Trash2 } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { SwipeRow } from '../../components/SwipeRow'
+import { removeWithUndo } from '../../components/Toast'
 import { Button, Card, Field, IconButton, Segmented, cx } from '../../components/ui'
 import { DOT, asColor } from '../../lib/colors'
-import { formatClock, relativeDay, toKey } from '../../lib/dates'
+import { formatClock, fromKey, relativeDay, toKey } from '../../lib/dates'
+import { haptic } from '../../lib/haptics'
 import { useOnline, type Go } from '../../lib/hooks'
 import type { Course } from '../../types'
 import { useRecentSessions, useStudySessions, useStudyTimer } from './data'
 import { STROKE, courseLabel } from './format'
-import { WEEK_STARTS_ON } from './schedule'
-import { deleteStudySession, finishStudy, pauseStudy, resumeStudy, startStudy } from './store'
-import { formatCountdown, formatMinutes, studyStats } from './study'
+import { ChartLegend, StudyChart } from './StudyChart'
+import { finishStudy, pauseStudy, resumeStudy, startStudy } from './store'
+import { formatCountdown, formatMinutes, studyStats, studyStreak, weeklyTotals } from './study'
+
+const WEEKS = 8
 
 type Length = '25' | '50' | 'custom'
 
@@ -29,11 +34,16 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
   const valid = Number.isFinite(minutes) && minutes >= 1 && minutes <= 600
   const busy = status === 'running' || status === 'paused'
 
-  const weekStart = startOfWeek(now, { weekStartsOn: WEEK_STARTS_ON }).getTime()
-  const sessions = useStudySessions(weekStart)
+  const sessions = useStudySessions(0)
   const stats = studyStats(sessions, now)
+  const streak = studyStreak(sessions, now)
+  const weeks = useMemo(() => weeklyTotals(sessions, now, WEEKS), [sessions, now])
+  const [picked, setPicked] = useState<number | null>(null)
+  const selected = picked ?? weeks.length - 1
+  const week = weeks[selected]
+  const inChart = [...new Set(weeks.flatMap((w) => w.byCourse.map((b) => b.courseId)))]
   const recent = useRecentSessions(6)
-  const maxMinutes = Math.max(1, ...stats.byCourse.map((b) => b.minutes))
+  const maxMinutes = Math.max(1, ...week.byCourse.map((b) => b.minutes))
 
   const shownCourse = busy ? (timer.courseId ? byId.get(timer.courseId) : undefined) : byId.get(courseId)
   const ring = shownCourse ? STROKE[asColor(shownCourse.color)] : 'text-accent-500'
@@ -154,7 +164,15 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                 )}
               </div>
             </div>
-            <Button variant="primary" className="w-full" disabled={!valid} onClick={() => void startStudy(minutes, byId.get(courseId))}>
+            <Button
+              variant="primary"
+              className="w-full"
+              disabled={!valid}
+              onClick={() => {
+                haptic()
+                void startStudy(minutes, byId.get(courseId))
+              }}
+            >
               <Play size={16} /> Start
             </Button>
           </div>
@@ -163,32 +181,62 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
 
       <div className="space-y-4">
         <Card title="Focus time">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2">
             <Stat label="Today" value={formatMinutes(stats.today)} />
             <Stat label="This week" value={formatMinutes(stats.week)} />
+            <Stat
+              label="Streak"
+              value={
+                <span className="flex items-center gap-1">
+                  {streak.current}
+                  <Flame size={18} className={streak.current ? 'text-amber-500' : 'text-slate-300 dark:text-slate-600'} />
+                </span>
+              }
+            />
           </div>
-          {stats.byCourse.length > 0 ? (
-            <ul className="mt-4 space-y-2.5">
-              {stats.byCourse.map((b) => {
-                const c = b.courseId ? byId.get(b.courseId) : undefined
-                return (
-                  <li key={b.courseId ?? 'none'}>
-                    <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
-                      <span className="truncate">{courseLabel(c)}</span>
-                      <span className="shrink-0 text-xs text-slate-500 tabular-nums dark:text-slate-400">{formatMinutes(b.minutes)}</span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      <div
-                        className={cx('h-full rounded-full', c ? DOT[asColor(c.color)] : 'bg-slate-400')}
-                        style={{ width: `${Math.max(3, (b.minutes / maxMinutes) * 100)}%` }}
-                      />
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            {streak.current === 0
+              ? 'Focus today to start a streak.'
+              : streak.studiedToday
+                ? `${streak.current} ${streak.current === 1 ? 'day' : 'days'} in a row${streak.best > streak.current ? ` · best ${streak.best}` : ''}.`
+                : `${streak.current} ${streak.current === 1 ? 'day' : 'days'} in a row: focus today to keep it going.`}
+          </p>
+
+          {weeks.some((w) => w.minutes > 0) ? (
+            <>
+              <div className="mt-4">
+                <StudyChart weeks={weeks} courses={byId} selected={selected} onSelect={setPicked} />
+                <ChartLegend ids={inChart} courses={byId} />
+              </div>
+              <h3 className="mt-4 mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">
+                {selected === weeks.length - 1 ? 'This week' : `Week of ${format(fromKey(week.start), 'd MMM')}`} · {formatMinutes(week.minutes)}
+              </h3>
+              {week.byCourse.length > 0 ? (
+                <ul className="space-y-2.5">
+                  {week.byCourse.map((b) => {
+                    const c = b.courseId ? byId.get(b.courseId) : undefined
+                    return (
+                      <li key={b.courseId ?? 'none'}>
+                        <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
+                          <span className="truncate">{courseLabel(c)}</span>
+                          <span className="shrink-0 text-xs text-slate-500 tabular-nums dark:text-slate-400">{formatMinutes(b.minutes)}</span>
+                        </div>
+                        <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div
+                            className={cx('h-full rounded-full', c ? DOT[asColor(c.color)] : 'bg-slate-400')}
+                            style={{ width: `${Math.max(3, (b.minutes / maxMinutes) * 100)}%` }}
+                          />
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              ) : (
+                <p className="text-sm text-slate-500 dark:text-slate-400">No focus time that week.</p>
+              )}
+            </>
           ) : (
-            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No focus sessions this week yet. Start one to see your time add up.</p>
+            <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">No focus sessions yet. Start one to see your time add up, week by week.</p>
           )}
         </Card>
 
@@ -198,8 +246,11 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
               {recent.map((s) => {
                 const c = s.courseId ? byId.get(s.courseId) : undefined
                 const d = new Date(s.start)
+                const remove = () => void removeWithUndo('studySessions', s.id, `${formatMinutes(s.minutes)} session deleted`)
                 return (
-                  <li key={s.id} className="flex items-center gap-3 px-1 py-1.5">
+                  <li key={s.id}>
+                    <SwipeRow left={{ label: 'Delete', icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: remove }} className="bg-white dark:bg-slate-900">
+                    <div className="flex items-center gap-3 px-1 py-1.5">
                     <span className={cx('h-2 w-2 shrink-0 rounded-full', c ? DOT[asColor(c.color)] : 'bg-slate-300 dark:bg-slate-600')} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm">{courseLabel(c)}</span>
@@ -208,13 +259,11 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                       </span>
                     </span>
                     <span className="text-sm font-medium tabular-nums">{formatMinutes(s.minutes)}</span>
-                    <IconButton
-                      label="Delete session"
-                      className="h-8 w-8"
-                      onClick={() => confirm(`Delete this ${formatMinutes(s.minutes)} session?`) && void deleteStudySession(s.id)}
-                    >
+                    <IconButton label="Delete session" className="h-8 w-8" onClick={remove}>
                       <Trash2 size={15} />
                     </IconButton>
+                    </div>
+                    </SwipeRow>
                   </li>
                 )
               })}
@@ -226,11 +275,11 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="rounded-xl bg-slate-50 px-3 py-2.5 dark:bg-slate-800/50">
       <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
-      <p className="text-2xl font-bold tracking-tight tabular-nums">{value}</p>
+      <p className="text-xl font-bold tracking-tight tabular-nums sm:text-2xl">{value}</p>
     </div>
   )
 }

@@ -2,6 +2,21 @@ import Dexie, { type EntityTable } from 'dexie'
 import dexieCloud from 'dexie-cloud-addon'
 import type {
   Assessment,
+  Countdown,
+  Goal,
+  HealthDay,
+  IOU,
+  Meal,
+  MediaItem,
+  Parcel,
+  PrayerLog,
+  Review,
+  Routine,
+  RoutineLog,
+  SavingsGoal,
+  Trip,
+  VaultItem,
+  WaterLog,
   CalEvent,
   Checklist,
   ChecklistItem,
@@ -60,6 +75,21 @@ export const db = new Dexie('hub', { addons: SYNC_URL ? [dexieCloud] : [] }) as 
   quranLogs: EntityTable<QuranLog, 'id'>
   fasts: EntityTable<Fast, 'id'>
   adhkar: EntityTable<Dhikr, 'id'>
+  goals: EntityTable<Goal, 'id'>
+  prayerLogs: EntityTable<PrayerLog, 'id'>
+  savingsGoals: EntityTable<SavingsGoal, 'id'>
+  ious: EntityTable<IOU, 'id'>
+  trips: EntityTable<Trip, 'id'>
+  parcels: EntityTable<Parcel, 'id'>
+  media: EntityTable<MediaItem, 'id'>
+  vault: EntityTable<VaultItem, 'id'>
+  meals: EntityTable<Meal, 'id'>
+  water: EntityTable<WaterLog, 'id'>
+  healthDays: EntityTable<HealthDay, 'id'>
+  countdowns: EntityTable<Countdown, 'id'>
+  routines: EntityTable<Routine, 'id'>
+  routineLogs: EntityTable<RoutineLog, 'id'>
+  reviews: EntityTable<Review, 'id'>
 }
 
 db.version(2).stores({
@@ -95,6 +125,27 @@ db.version(3).stores({
   adhkar: 'id, order',
 })
 
+// v0.9: sub-tasks, goals, prayer log, savings, IOUs, trips, parcels, watch/read,
+// the vault, meals, water, Apple Health days, countdowns, routines and weekly reviews.
+db.version(4).stores({
+  tasks: 'id, done, due, listId, createdAt, feedId, parentId',
+  goals: 'id, order',
+  prayerLogs: 'id, date',
+  savingsGoals: 'id',
+  ious: 'id, settled, date',
+  trips: 'id, start',
+  parcels: 'id, status',
+  media: 'id, kind, status',
+  vault: 'id',
+  meals: 'id, date',
+  water: 'id, date',
+  healthDays: 'id, date',
+  countdowns: 'id, date',
+  routines: 'id, order',
+  routineLogs: 'id, routineId, date',
+  reviews: 'id, week',
+})
+
 /** Every table that syncs between devices and goes into backups (kv stays per device). */
 export const DATA_TABLES = [
   'tasks',
@@ -120,6 +171,21 @@ export const DATA_TABLES = [
   'quranLogs',
   'fasts',
   'adhkar',
+  'goals',
+  'prayerLogs',
+  'savingsGoals',
+  'ious',
+  'trips',
+  'parcels',
+  'media',
+  'vault',
+  'meals',
+  'water',
+  'healthDays',
+  'countdowns',
+  'routines',
+  'routineLogs',
+  'reviews',
 ] as const
 
 if (SYNC_URL) {
@@ -182,9 +248,43 @@ export interface Backup {
   tables?: Record<string, unknown[]>
 }
 
-// Secrets (lock, reminder device key, Siri link) never leave the device in a backup,
-// and things that only make sense right now (timers, caches) aren't restored.
-const PRIVATE_KEYS = new Set(['lock', 'push', 'push-once', 'capture-link', 'pay-link', 'auto-located', 'study-timer', 'workout-draft', 'whoop-cache', 'weather'])
+// Secrets (lock, reminder device key, Siri and Apple Pay links) never leave the device in
+// a backup, and things that only make sense here and now (timers, caches of what a server
+// said, hints already seen) aren't restored.
+const PRIVATE_KEYS = new Set([
+  // Secrets
+  'lock',
+  'push',
+  'push-once',
+  'capture-link',
+  'pay-link',
+  // Timers and drafts
+  'study-timer',
+  'workout-draft',
+  'rest-timer',
+  // This device's own state
+  'auto-located',
+  'plates',
+  'apple-health-hint',
+  // Caches, fetched again when needed
+  'weather',
+  'rain-forecast',
+  'whoop-cache',
+  'whoop-history',
+  'ai-brief',
+  'mail-status',
+  'mail-triage',
+  'mail-insight',
+  'gcal-status',
+  'fx-rates',
+  'mosques',
+])
+/** Per-item caches: an inbox per email account, a GitHub repo per project. */
+const PRIVATE_PREFIXES = ['mail-inbox:', 'gh:']
+
+function isPrivateKey(key: string): boolean {
+  return PRIVATE_KEYS.has(key) || PRIVATE_PREFIXES.some((p) => key.startsWith(p))
+}
 
 export async function exportBackup(): Promise<Backup> {
   const all = await Promise.all(DATA_TABLES.map((t) => db.table(t).toArray()))
@@ -198,23 +298,48 @@ export async function exportBackup(): Promise<Backup> {
     lists: tables.lists as TaskList[],
     events: tables.events as CalEvent[],
     ideas: tables.ideas as Idea[],
-    settings: kv.filter((r) => !PRIVATE_KEYS.has(r.key)),
+    settings: kv.filter((r) => !isPrivateKey(r.key)),
     tables,
   }
 }
 
-export async function importBackup(data: unknown): Promise<void> {
+/** The vault's header (salt and check value) in the prefs table; see features/life/vault.ts. */
+const VAULT_HEADER_ID = 'vault'
+
+/**
+ * Vault items only open with the vault they were sealed in. If this device's vault isn't
+ * the backup's (a new passphrase, or a fresh vault, since the backup), restoring the
+ * backup's header and items would leave everything sealed since unopenable for good.
+ */
+export function vaultClash(current: unknown, backup: unknown): boolean {
+  const salt = (h: unknown) => (h && typeof h === 'object' ? (h as { salt?: unknown }).salt : undefined)
+  const a = salt(current)
+  const b = salt(backup)
+  return typeof a === 'string' && typeof b === 'string' && a !== b
+}
+
+/**
+ * Puts a backup's rows back (adding to what's here; nothing is cleared). Returns how many
+ * vault items were left out because they belong to a different vault (see vaultClash).
+ */
+export async function importBackup(data: unknown): Promise<{ vaultSkipped: number }> {
   const b = data as Partial<Backup>
   if (!b || b.app !== 'hub' || !Array.isArray(b.tasks)) {
     throw new Error('This file is not a Hub backup.')
   }
   const tables: Record<string, unknown[]> = { tasks: b.tasks, lists: b.lists ?? [], events: b.events ?? [], ideas: b.ideas ?? [], ...b.tables }
-  await db.transaction('rw', [...DATA_TABLES.map((t) => db.table(t)), db.kv], async () => {
+  const isHeader = (r: unknown) => !!r && typeof r === 'object' && (r as { id?: unknown }).id === VAULT_HEADER_ID
+  return db.transaction('rw', [...DATA_TABLES.map((t) => db.table(t)), db.kv], async () => {
+    const backupHeader = Array.isArray(tables.prefs) ? (tables.prefs.find(isHeader) as { value?: unknown } | undefined)?.value : undefined
+    const skip = vaultClash((await db.prefs.get(VAULT_HEADER_ID))?.value, backupHeader)
     for (const t of DATA_TABLES) {
-      const rows = tables[t]
-      if (Array.isArray(rows)) await db.table(t).bulkPut(stripSync(rows as object[]))
+      let rows = tables[t]
+      if (!Array.isArray(rows) || (skip && t === 'vault')) continue
+      if (skip && t === 'prefs') rows = rows.filter((r) => !isHeader(r))
+      await db.table(t).bulkPut(stripSync(rows as object[]))
     }
-    await db.kv.bulkPut((b.settings ?? []).filter((r) => !PRIVATE_KEYS.has(r.key)))
+    await db.kv.bulkPut((b.settings ?? []).filter((r) => !isPrivateKey(r.key)))
+    return { vaultSkipped: skip && Array.isArray(tables.vault) ? tables.vault.length : 0 }
   })
 }
 

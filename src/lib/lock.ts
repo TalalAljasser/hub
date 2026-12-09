@@ -97,8 +97,15 @@ export async function registerBiometric(): Promise<string> {
   return toB64url(cred.rawId)
 }
 
-/** Shows the Face ID / Touch ID prompt; resolves true when the user passes. */
-export async function verifyBiometric(credentialId: string): Promise<boolean> {
+/**
+ * How a Face ID / Touch ID attempt went. 'cancelled': closed, or the device wanted a
+ * tap first (browsers only show the prompt straight after one). 'failed': it didn't
+ * recognise you, or the passkey is gone.
+ */
+export type BiometricResult = 'ok' | 'cancelled' | 'failed'
+
+/** Shows the Face ID / Touch ID prompt. */
+export async function checkBiometric(credentialId: string): Promise<BiometricResult> {
   try {
     const res = await navigator.credentials.get({
       publicKey: {
@@ -108,8 +115,47 @@ export async function verifyBiometric(credentialId: string): Promise<boolean> {
         timeout: 60_000,
       },
     })
-    return !!res
-  } catch {
-    return false
+    return res ? 'ok' : 'cancelled'
+  } catch (e) {
+    return e instanceof DOMException && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? 'cancelled' : 'failed'
   }
+}
+
+/** Shows the Face ID / Touch ID prompt; resolves true when the user passes. */
+export async function verifyBiometric(credentialId: string): Promise<boolean> {
+  return (await checkBiometric(credentialId)) === 'ok'
+}
+
+/* ---------- Wrong PINs ---------- */
+
+export const MAX_TRIES = 5
+export const COOLDOWN_MS = 30_000
+
+export interface LockWait {
+  /** Wrong PINs in a row */
+  tries: number
+  /** ms since epoch; no PINs until then */
+  until: number
+}
+
+/** After a wrong PIN: count it, and after MAX_TRIES start a wait. */
+export function afterWrongPin(w: LockWait, now: number): LockWait {
+  const tries = w.tries + 1
+  return tries >= MAX_TRIES ? { tries: 0, until: now + COOLDOWN_MS } : { tries, until: 0 }
+}
+
+/** What to say after a wrong PIN, or while waiting. */
+export function lockMessage(w: LockWait, now: number): string {
+  if (w.until > now) return `Too many tries. Try again in ${Math.ceil((w.until - now) / 1000)}s.`
+  if (w.tries === 0) return ''
+  const left = MAX_TRIES - w.tries
+  return left === 1 ? 'Wrong PIN. One more try before a short wait.' : `Wrong PIN. ${left} tries left.`
+}
+
+/** A saved wait, made safe: never longer than one cooldown (so a wrong clock can't lock you out). */
+export function readLockWait(raw: unknown, now: number): LockWait {
+  const v = (raw ?? {}) as Partial<LockWait>
+  const tries = Math.max(0, Math.min(MAX_TRIES - 1, Number(v.tries) || 0))
+  const until = Math.min(Number(v.until) || 0, now + COOLDOWN_MS)
+  return { tries, until: until > now ? until : 0 }
 }

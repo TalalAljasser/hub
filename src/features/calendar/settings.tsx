@@ -1,0 +1,190 @@
+import { CalendarDays, Loader2, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from '../../components/Toast'
+import { Button, Card, IconButton, Toggle, cx } from '../../components/ui'
+import { removeFeed } from '../../lib/connect'
+import { formatClock, toKey } from '../../lib/dates'
+import { DEFAULT_FEEDS, type FeedPrefs } from '../../lib/feeds'
+import { useOnline } from '../../lib/hooks'
+import { setPref, usePref } from '../../lib/prefs'
+import { DOT } from '../../lib/colors'
+import {
+  allowCalendarAccess,
+  errorText,
+  hideGoogle,
+  refreshCalendars,
+  setCalendarShown,
+  syncGoogle,
+  turnOffGoogle,
+  turnOnGoogle,
+  useGooglePrefs,
+  useGoogleStatus,
+  type GooglePrefs,
+} from './gcal'
+import { duplicateFeeds } from './gcalMap'
+import { shortDay } from './time'
+
+/** Settings: allow calendar access, pick which Google calendars show, where new events go. */
+export function GoogleCalendarCard() {
+  const { status, refresh, error } = useGoogleStatus()
+  const [prefs] = useGooglePrefs()
+  const [feeds] = usePref<FeedPrefs>('feeds', DEFAULT_FEEDS)
+  const online = useOnline()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+
+  async function run(key: string, fn: () => Promise<unknown>) {
+    setBusy(key)
+    setErr('')
+    try {
+      await fn()
+    } catch (e) {
+      setErr(errorText(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const checked = status.updatedAt > 0
+  const access = status.access
+  const dups = prefs.on ? duplicateFeeds(feeds.list, prefs.calendars) : []
+  const writable = prefs.calendars.filter((c) => c.on && c.canEdit)
+
+  let line: string
+  if (!checked) line = error || (online ? 'Checking…' : 'You’re offline.')
+  else if (!status.configured) line = 'Not set up on the Hub server yet'
+  else if (access === 'none') line = status.gmail ? `Gmail is connected (${status.email}). Allow calendar access to see your events here too.` : 'See and change your Google Calendar events in Hub.'
+  else line = `${status.email || 'Connected'}${access === 'read' ? ' · view only' : ''}`
+
+  async function stop() {
+    const msg = status.gmail
+      ? 'Stop using Google Calendar? Its events leave Hub (they stay in Google). Gmail stays connected.'
+      : 'Stop using Google Calendar? Its events leave Hub (they stay in Google) and Hub’s access to your Google account is removed.'
+    if (!confirm(msg)) return
+    await run('off', async () => {
+      await turnOffGoogle()
+      toast('Google Calendar is off')
+    })
+  }
+
+  return (
+    <Card title="Google Calendar" icon={<CalendarDays size={16} className="text-blue-500" />}>
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <p className={cx('min-w-0 flex-1 text-sm', !checked && error ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400')}>{line}</p>
+          {checked && status.configured && access === 'none' && (
+            <Button size="sm" variant="primary" disabled={!!busy || !online} onClick={() => void run('allow', allowCalendarAccess)}>
+              {busy === 'allow' && <Loader2 size={14} className="animate-spin" />} Allow calendar access
+            </Button>
+          )}
+          {!checked && error && online && (
+            <Button size="sm" variant="ghost" onClick={() => void refresh()}>
+              Try again
+            </Button>
+          )}
+        </div>
+
+        {access !== 'none' && (
+          <>
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Show in Hub</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">Events from the calendars you pick, a month back to six months ahead.</p>
+              </div>
+              <Toggle
+                label="Show Google Calendar in Hub"
+                checked={prefs.on}
+                onChange={(v) => void run('show', () => (v ? turnOnGoogle() : hideGoogle()))}
+              />
+            </div>
+
+            {access === 'read' && (
+              <div className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+                <p className="min-w-0 flex-1 text-xs text-slate-600 dark:text-slate-300">Hub can show your events but not change them.</p>
+                <Button size="sm" variant="ghost" disabled={!!busy || !online} onClick={() => void run('allow', allowCalendarAccess)}>
+                  Allow editing
+                </Button>
+              </div>
+            )}
+
+            {prefs.on && (
+              <>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">Calendars</p>
+                    <IconButton label="Update calendars now" disabled={!!busy || !online} onClick={() => void run('sync', () => refreshCalendars().then(() => syncGoogle()))}>
+                      <RefreshCw size={16} className={cx(busy === 'sync' && 'animate-spin')} />
+                    </IconButton>
+                  </div>
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {prefs.calendars.map((c) => (
+                      <li key={c.id} className="flex items-center gap-3 py-2">
+                        <span className={cx('h-2.5 w-2.5 shrink-0 rounded-full', DOT[c.color])} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm">{c.name}</p>
+                          {!c.canEdit && <p className="text-xs text-slate-500 dark:text-slate-400">View only</p>}
+                        </div>
+                        <Toggle label={`Show ${c.name}`} checked={c.on} onChange={(v) => void run(c.id, () => setCalendarShown(c.id, v))} />
+                      </li>
+                    ))}
+                  </ul>
+                  {prefs.calendars.length === 0 && <p className="py-2 text-sm text-slate-400">No calendars yet. Tap update to look again.</p>}
+                  <p className={cx('mt-1 text-xs', prefs.lastError ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400')}>
+                    {prefs.lastError ? prefs.lastError : prefs.lastSync ? `Updated ${lastSynced(prefs.lastSync)}` : 'Not synced yet'}
+                  </p>
+                </div>
+
+                {access === 'full' && writable.length > 0 && (
+                  <label className="flex items-center justify-between gap-4">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">New events go to</span>
+                      <span className="block text-xs text-slate-500 dark:text-slate-400">You can still pick when you add one.</span>
+                    </span>
+                    <select
+                      className="field w-auto max-w-[11rem]"
+                      value={writable.some((c) => c.id === prefs.saveTo) ? prefs.saveTo : ''}
+                      onChange={(e) => void setPref<GooglePrefs>('gcal', { saveTo: e.target.value })}
+                    >
+                      <option value="">Hub</option>
+                      {writable.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
+                {dups.map((f) => (
+                  <div key={f.id} className="flex items-center gap-3 rounded-lg bg-amber-50 px-3 py-2 dark:bg-amber-500/10">
+                    <p className="min-w-0 flex-1 text-xs text-amber-900 dark:text-amber-100">
+                      Your calendar link “{f.name}” is the same calendar, so Hub hides its events. You can remove the link.
+                    </p>
+                    <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void run(f.id, () => removeFeed(f.id))}>
+                      Remove link
+                    </Button>
+                  </div>
+                ))}
+              </>
+            )}
+
+            <div className="flex justify-end">
+              <Button size="sm" variant="ghost" disabled={!!busy || !online} onClick={() => void stop()}>
+                {busy === 'off' && <Loader2 size={14} className="animate-spin" />} Stop using Google Calendar
+              </Button>
+            </div>
+          </>
+        )}
+
+        {err && <p className="text-sm text-rose-600 dark:text-rose-400">{err}</p>}
+        {!online && access !== 'none' && <p className="text-xs text-slate-500 dark:text-slate-400">You’re offline. Changes to Google Calendar wait until you’re back online.</p>}
+      </div>
+    </Card>
+  )
+}
+
+function lastSynced(ms: number): string {
+  const d = new Date(ms)
+  const key = toKey(d)
+  return key === toKey(new Date()) ? `at ${formatClock(d)}` : `${shortDay(key)} at ${formatClock(d)}`
+}

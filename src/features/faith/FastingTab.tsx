@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import { Check, MapPin, Moon, Pencil, Sunrise, Sunset, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { removeWithUndo } from '../../components/Toast'
 import { Button, Card, Chip, Empty, Field, IconButton, Segmented, Sheet, cx } from '../../components/ui'
 import { formatClock, fromKey, hijriDate, relativeDay, todayKey } from '../../lib/dates'
 import { useNow, type Go } from '../../lib/hooks'
@@ -10,6 +11,7 @@ import type { Fast } from '../../types'
 import {
   DEFAULT_FASTING,
   FAST_LABELS,
+  fastId,
   hijriDay,
   isRamadan,
   makeupRemaining,
@@ -17,7 +19,7 @@ import {
   type FastingPrefs,
 } from './fasting'
 import { useFastingTimes } from './hooks'
-import { removeFast, setFast, toggleRamadanFast, useFasts } from './store'
+import { setFast, toggleRamadanFast, useFasts } from './store'
 
 const nf = new Intl.NumberFormat()
 
@@ -246,7 +248,7 @@ function FastRow({ fast, now }: { fast: Fast; now: Date }) {
       <Chip className={KIND_STYLE[fast.kind]}>{FAST_LABELS[fast.kind]}</Chip>
       <IconButton
         label={`Remove the fast on ${label}`}
-        onClick={() => confirm(`Remove the ${FAST_LABELS[fast.kind].toLowerCase()} fast on ${format(date, 'd MMM yyyy')}?`) && void removeFast(fast.date)}
+        onClick={() => void removeWithUndo('fasts', fastId(fast.date), `Removed the fast on ${format(date, 'd MMM')}`)}
       >
         <Trash2 size={15} />
       </IconButton>

@@ -12,8 +12,12 @@ import {
   Sun,
   type LucideIcon,
 } from 'lucide-react'
+import { cx } from '../../components/ui'
 import { usePref } from '../../lib/prefs'
+import { useProfile } from '../../lib/profile'
 import { describe, kindOf, useWeather, type WeatherKind } from '../../lib/weather'
+import { externalLink } from '../../platform'
+import { SERVICE_NAME, detectMusicService, type MusicService } from './music'
 
 const ICONS: Record<WeatherKind, [LucideIcon, LucideIcon]> = {
   clear: [Sun, Moon],
@@ -57,24 +61,39 @@ export interface MusicPrefs {
 
 export const DEFAULT_MUSIC: MusicPrefs = { playlists: [] }
 
-/** Playlist buttons under the hub grid (YouTube Music has no API, so each opens the playlist in the app). Hidden until you add some. */
+/** Button colours per app: YouTube red, Spotify green, Apple Music pink. */
+const SERVICE_TONE: Record<MusicService, string> = {
+  youtube: 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20',
+  spotify: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20',
+  apple: 'bg-pink-50 text-pink-700 hover:bg-pink-100 dark:bg-pink-500/10 dark:text-pink-300 dark:hover:bg-pink-500/20',
+}
+
+/**
+ * Playlist buttons under the hub grid. No music app lets a web app play, so each opens
+ * its playlist in the app it belongs to. Hidden until you add some, or when the
+ * music app is set to none.
+ */
 export function MusicStrip() {
   const [music] = usePref<MusicPrefs>('music', DEFAULT_MUSIC)
-  if (music.playlists.length === 0) return null
+  const [profile] = useProfile()
+  if (music.playlists.length === 0 || profile.music === 'none') return null
   return (
-    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:px-0" aria-label="Music">
-      {music.playlists.map((p) => (
-        <a
-          key={p.id}
-          href={p.url}
-          target="_blank"
-          rel="noreferrer"
-          className="flex shrink-0 items-center gap-2 rounded-full bg-red-50 px-3.5 py-2 text-sm font-medium text-red-700 transition hover:bg-red-100 active:scale-[0.98] dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20"
-        >
-          <Play size={13} className="shrink-0" fill="currentColor" />
-          {p.name}
-        </a>
-      ))}
+    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:px-0" aria-label="Music">
+      {music.playlists.map((p) => {
+        const service = detectMusicService(p.url) ?? (profile.music === 'none' ? 'youtube' : profile.music)
+        return (
+          <a
+            key={p.id}
+            {...externalLink(p.url)}
+            title={`Open in ${SERVICE_NAME[service]}`}
+            aria-label={`${p.name}, opens in ${SERVICE_NAME[service]}`}
+            className={cx('flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium transition active:scale-[0.98]', SERVICE_TONE[service])}
+          >
+            <Play size={13} className="shrink-0" fill="currentColor" />
+            {p.name}
+          </a>
+        )
+      })}
     </div>
   )
 }

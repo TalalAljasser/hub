@@ -3,6 +3,7 @@ import { todayKey } from '../../lib/dates'
 import { scheduleOnce } from '../../lib/push'
 import type { Assessment, Course, Exam } from '../../types'
 import { planClassEvents, type SessionDraft } from './schedule'
+import { removeGroupWithUndo } from './undo'
 import { IDLE_TIMER, TIMER_KEY, endsAt, minutesToSave, pauseTimer, resumeTimer, startTimer, type StudyTimer } from './study'
 
 /* ---------- Courses (and their class times, kept as calendar events) ---------- */
@@ -14,7 +15,7 @@ import { IDLE_TIMER, TIMER_KEY, endsAt, minutesToSave, pauseTimer, resumeTimer, 
 export async function saveCourse(course: Course, sessions: SessionDraft[], until?: string): Promise<void> {
   const now = Date.now()
   const saved: Course = { ...course, createdAt: course.createdAt || now, updatedAt: now }
-  for (const k of ['code', 'room', 'teacher', 'credits', 'gradePoints'] as const) {
+  for (const k of ['code', 'room', 'teacher', 'credits', 'gradePoints', 'travelMinutes'] as const) {
     if (saved[k] === undefined || saved[k] === '') delete saved[k]
   }
   await db.transaction('rw', db.courses, db.events, async () => {
@@ -41,6 +42,19 @@ export async function deleteCourse(id: string): Promise<void> {
     await db.assessments.where('courseId').equals(id).delete()
     await db.courses.delete(id)
   })
+}
+
+/** Deletes a course with its classes and grades, with Undo. Exams and study time are kept. */
+export async function removeCourse(id: string, name: string): Promise<void> {
+  const [events, assessments] = await Promise.all([db.events.where('courseId').equals(id).primaryKeys(), db.assessments.where('courseId').equals(id).primaryKeys()])
+  await removeGroupWithUndo(
+    [
+      { table: 'courses', ids: [id] },
+      { table: 'events', ids: events },
+      { table: 'assessments', ids: assessments },
+    ],
+    `${name} deleted`,
+  )
 }
 
 /** Final grade points entered by hand; undefined goes back to working it out from scores. */

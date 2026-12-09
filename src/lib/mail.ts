@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { db, newId } from '../db'
 import { useSetting } from './hooks'
 import { getPref, setPref, usePref } from './prefs'
+import { noteServerError, serverErrorMessage } from '../features/profile/serverAccess'
 import { ApiError, PUSH_CONFIGURED, serverApi } from './push'
 
 /**
@@ -118,7 +119,8 @@ export function useMailStatus(): { status: MailStatus; refresh: () => Promise<vo
       await fetchMailStatus()
       setError('')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t check your email accounts.')
+      noteServerError(e)
+      setError(serverErrorMessage(e, 'Couldn’t check your email accounts.'))
     }
   }, [])
   const stale = Date.now() - status.updatedAt > STALE
@@ -145,6 +147,23 @@ export function connectedProviders(s: MailStatus): Provider[] {
   return PROVIDERS.filter((p) => s[p].connected)
 }
 
+/** The account new drafts start in: the first connected one (as last checked), else Gmail. */
+export async function preferredProvider(): Promise<Provider> {
+  const status = ((await db.kv.get(STATUS_KEY))?.value as MailStatus | undefined) ?? EMPTY_STATUS
+  return connectedProviders(status)[0] ?? 'google'
+}
+
+/** The saved inboxes of connected accounts (no network), e.g. for the morning brief's unread count. */
+export async function savedInbox(): Promise<{ items: MailItem[]; updatedAt: number }> {
+  const status = ((await db.kv.get(STATUS_KEY))?.value as MailStatus | undefined) ?? EMPTY_STATUS
+  const providers = connectedProviders(status)
+  const caches = await Promise.all(providers.map(async (p) => ({ p, c: ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX })))
+  return {
+    items: caches.flatMap(({ p, c }) => c.messages.map((m) => ({ ...m, provider: p }))),
+    updatedAt: caches.length ? Math.min(...caches.map(({ c }) => c.updatedAt)) : 0,
+  }
+}
+
 /* ---------- Inbox ---------- */
 
 async function fetchInbox(p: Provider): Promise<void> {
@@ -153,7 +172,8 @@ async function fetchInbox(p: Provider): Promise<void> {
     await db.kv.put({ key: inboxKey(p), value: { messages: data.messages, next: data.next, updatedAt: Date.now() } satisfies InboxCache })
   } catch (e) {
     const cur = ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX
-    await db.kv.put({ key: inboxKey(p), value: { ...cur, error: e instanceof Error ? e.message : 'Couldn’t load emails.' } })
+    noteServerError(e)
+    await db.kv.put({ key: inboxKey(p), value: { ...cur, error: serverErrorMessage(e, 'Couldn’t load emails.') } })
     // The server dropped a sign-in it can't use: show Connect again.
     if (e instanceof ApiError && e.status === 409) await fetchMailStatus().catch(() => {})
     throw e
@@ -187,7 +207,7 @@ export function useInbox(providers: Provider[], auto = true) {
     setError('')
     const results = await Promise.allSettled((key.split(',') as Provider[]).map((p) => fetchInbox(p)))
     const failed = results.find((r) => r.status === 'rejected')
-    if (failed) setError(failed.reason instanceof Error ? failed.reason.message : 'Couldn’t load emails.')
+    if (failed) setError(serverErrorMessage(failed.reason, 'Couldn’t load emails.'))
     setLoading(false)
   }, [key])
 

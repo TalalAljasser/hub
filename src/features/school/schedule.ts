@@ -1,8 +1,12 @@
 import { addDays, differenceInCalendarDays, getDay } from 'date-fns'
 import { addMinutesToTime, eventsOn, formatTime, fromKey, timeToMinutes, toKey } from '../../lib/dates'
 import type { CalEvent, Course, Exam } from '../../types'
+import { DAY_MIN, daysBetween, durationMin, toMin } from '../calendar/time'
 
-/** Weeks run Sunday to Saturday, like the Calendar. */
+/**
+ * School's week (the timetable's "This week" and study stats) runs Sunday to Saturday.
+ * The Calendar starts its weeks on the device's usual first day instead.
+ */
 export const WEEK_STARTS_ON = 0
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -115,7 +119,10 @@ export function nowAndNext(events: CalEvent[], now: Date): { current?: ClassSlot
   const today = toKey(now)
   const timed = (key: string) => eventsOn(events, key).filter((e) => e.start)
   const todays = timed(today)
-  const live = todays.find((e) => e.end && timeToMinutes(e.start!) <= mins && mins < timeToMinutes(e.end))
+  // One that started yesterday and runs past midnight counts too.
+  const yesterday = toKey(addDays(now, -1))
+  const lateLive = timed(yesterday).find((e) => e.end && toMin(e.start!) + durationMin(e) > DAY_MIN + mins)
+  const live = todays.find((e) => e.end && toMin(e.start!) <= mins && mins < toMin(e.start!) + durationMin(e))
   let next: ClassSlot | undefined
   const later = todays.find((e) => timeToMinutes(e.start!) > mins)
   if (later) next = { ev: later, key: today }
@@ -124,15 +131,17 @@ export function nowAndNext(events: CalEvent[], now: Date): { current?: ClassSlot
     const first = timed(key)[0]
     if (first) next = { ev: first, key }
   }
-  return { current: live ? { ev: live, key: today } : undefined, next }
+  const current = live ? { ev: live, key: today } : lateLive ? { ev: lateLive, key: yesterday } : undefined
+  return { current, next }
 }
 
-/** Has this class finished (for dimming earlier classes)? */
+/** Has this class finished (for dimming earlier classes)? One past midnight finishes the next day. */
 export function isOver(ev: CalEvent, key: string, now: Date): boolean {
   const today = toKey(now)
-  if (key !== today) return key < today
-  const end = ev.end ?? ev.start
-  return !!end && timeToMinutes(end) <= now.getHours() * 60 + now.getMinutes()
+  if (key > today) return false
+  if (!ev.start) return key < today
+  const end = toMin(ev.start) + (ev.end ? durationMin(ev) : 0)
+  return end <= daysBetween(key, today) * DAY_MIN + now.getHours() * 60 + now.getMinutes()
 }
 
 /* ---------- Exams ---------- */

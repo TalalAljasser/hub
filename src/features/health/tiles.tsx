@@ -2,6 +2,7 @@ import { Activity, Check, Dumbbell, Plus } from 'lucide-react'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
 import { todayKey } from '../../lib/dates'
+import { useProfile } from '../../lib/profile'
 import { useWhoop } from '../../lib/whoop'
 import type { SquareProps } from '../types'
 import { useHabitLogsOn, useHabits, useStoredDraft, useTemplates, useWorkouts } from './data'
@@ -13,7 +14,7 @@ import { bumpHabit } from './store'
 import { daysAgo, nextTemplate, sortWorkouts } from './workouts'
 
 /** Health: today's habits as rings (tap one to add), then Whoop recovery or what to train next. */
-export function HealthSquare({ go, now }: SquareProps) {
+export function HealthSquare({ go, now, size = 'small' }: SquareProps) {
   const today = todayKey(now)
   const habits = sortHabits(useHabits())
   const counts = countMap(useHabitLogsOn(today))
@@ -21,12 +22,12 @@ export function HealthSquare({ go, now }: SquareProps) {
   const done = habits.filter((h) => isMet(countOn(h.id), h.target)).length
 
   return (
-    <Square section="health" go={go} params={{ tab: 'habits' }} meta={habits.length > 0 ? `${done}/${habits.length}` : undefined}>
+    <Square section="health" go={go} params={{ tab: 'habits' }} size={size} meta={habits.length > 0 ? `${done}/${habits.length}` : undefined}>
       {habits.length === 0 ? (
         <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Add a habit to tick off each day.</p>
       ) : (
-        <div className="-mx-1 grid grid-cols-4">
-          {habits.slice(0, 4).map((h) => {
+        <div className={cx('-mx-1 grid gap-y-1', size === 'wide' ? 'grid-cols-8' : 'grid-cols-4')}>
+          {habits.slice(0, size === 'small' ? 4 : size === 'wide' ? 8 : 12).map((h) => {
             const count = countOn(h.id)
             const met = isMet(count, h.target)
             return (
@@ -62,10 +63,11 @@ export function HealthSquare({ go, now }: SquareProps) {
   )
 }
 
-/** One line under the habits: a workout in progress, Whoop recovery, a nudge to connect, or the next workout. */
+/** One line under the habits: a workout in progress, Whoop recovery (when it's on), a nudge to connect, or the next workout. */
 function HealthLine({ now }: { now: Date }) {
   const today = todayKey(now)
-  const { data, available } = useWhoop()
+  const [profile] = useProfile()
+  const { data, available } = useWhoop(profile.whoop)
   const templates = useTemplates()
   const workouts = useWorkouts()
   const draft = useStoredDraft()

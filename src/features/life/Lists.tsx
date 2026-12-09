@@ -2,7 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { ArrowUpDown, ChevronDown, ChevronLeft, ChevronUp, Eraser, ListTodo, Pencil, Plus, Trash2, Undo2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { db } from '../../db'
+import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, CheckCircle, Empty, Field, IconButton, PageHeader, Sheet, cx } from '../../components/ui'
+import { haptic } from '../../lib/haptics'
 import type { Checklist, ChecklistItem, ChecklistKind } from '../../types'
 import { LIST_KINDS, LIST_KIND_ORDER } from './kinds'
 import { sortItems } from './logic'
@@ -11,7 +13,6 @@ import {
   clearTicked,
   createChecklist,
   deleteChecklist,
-  deleteChecklistItem,
   moveChecklistItem,
   renameChecklistItem,
   toggleChecklistItem,
@@ -283,7 +284,7 @@ function ItemRow({ item, editing, canUp, canDown }: { item: ChecklistItem; editi
         <IconButton label="Move down" disabled={!canDown} onClick={() => void moveChecklistItem(item.listId, item.id, 1)} className="disabled:opacity-30">
           <ChevronDown size={18} />
         </IconButton>
-        <IconButton label={`Delete ${item.text}`} onClick={() => void deleteChecklistItem(item.id)} className="hover:text-rose-600 dark:hover:text-rose-400">
+        <IconButton label={`Delete ${item.text}`} onClick={() => void removeWithUndo('checklistItems', item.id, `Deleted “${item.text}”`)} className="hover:text-rose-600 dark:hover:text-rose-400">
           <Trash2 size={16} />
         </IconButton>
       </li>
@@ -305,7 +306,7 @@ function ItemRow({ item, editing, canUp, canDown }: { item: ChecklistItem; editi
       </button>
       <IconButton
         label={`Delete ${item.text}`}
-        onClick={() => void deleteChecklistItem(item.id)}
+        onClick={() => void removeWithUndo('checklistItems', item.id, `Deleted “${item.text}”`)}
         className="h-8 w-8 text-slate-300 hover:text-rose-600 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 dark:text-slate-600 dark:hover:text-rose-400"
       >
         <X size={16} />
@@ -357,11 +358,11 @@ function ListSheet({
               variant="danger"
               onClick={async () => {
                 const what = itemCount ? ` and its ${itemCount} item${itemCount === 1 ? '' : 's'}` : ''
-                if (confirm(`Delete “${list.name}”${what}? This can’t be undone.`)) {
-                  await deleteChecklist(list.id)
-                  onDeleted()
-                  onClose()
-                }
+                const undo = await deleteChecklist(list.id)
+                haptic('warning')
+                toast(`Deleted “${list.name}”${what}`, { undo })
+                onDeleted()
+                onClose()
               }}
             >
               <Trash2 size={16} /> Delete

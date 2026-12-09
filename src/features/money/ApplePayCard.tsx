@@ -8,11 +8,26 @@ import { createPayLink, DEFAULT_APPLE_PAY, PAY_LINK_KEY, pullPayments, removePay
 import { useNow, useOnline, useSetting } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
 import { PUSH_CONFIGURED } from '../../lib/push'
+import { noteServerError, serverErrorMessage } from '../profile/serverAccess'
+import { ServerGated } from '../profile/ServerNote'
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.')
+/** The message for a failed server call (the calm one when the server isn't open to this account). */
+function errText(e: unknown): string {
+  noteServerError(e)
+  return serverErrorMessage(e)
+}
 
-/** Apple Pay auto-log: set up the iPhone automation that sends each card tap to Hub. */
-export function ApplePayCard({ onSeeSpending }: { onSeeSpending: () => void }) {
+/** Apple Pay auto-log, when this account may use the Hub server. */
+export function ApplePayCard(props: { onSeeSpending: () => void }) {
+  return (
+    <ServerGated>
+      <ApplePaySetup {...props} />
+    </ServerGated>
+  )
+}
+
+/** Set up the iPhone automation that sends each card tap to Hub. */
+function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
   const [prefs] = usePref<ApplePayPrefs>('applepay', DEFAULT_APPLE_PAY)
   const [saved, setSaved] = useSetting<{ url?: string }>(PAY_LINK_KEY, {})
   const user = useObservable(db.cloud.currentUser)
@@ -65,7 +80,7 @@ export function ApplePayCard({ onSeeSpending }: { onSeeSpending: () => void }) {
     <Card title="Apple Pay auto-log" icon={<CreditCard size={16} className="text-accent-500" />}>
       <div className="space-y-3 text-sm">
         <p className="text-slate-500 dark:text-slate-400">
-          Every Apple Pay tap (Revolut or any card in Wallet) shows up here by itself: the shop, the amount and the card. Online payments and
+          Every Apple Pay tap (any card in Wallet) shows up here by itself: the shop, the amount and the card. Online payments and
           transfers don’t, so import a statement for those now and then.
         </p>
 
@@ -111,7 +126,13 @@ export function ApplePayCard({ onSeeSpending }: { onSeeSpending: () => void }) {
                   <li>
                     <b>card</b> → Shortcut Input → <b>Card</b>
                   </li>
+                  <li className="text-slate-500 dark:text-slate-400">
+                    Optional fourth: <b>type</b> → Shortcut Input → <b>Type</b> (if your Shortcuts offers it), so refunds are spotted
+                  </li>
                 </ul>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  An amount with a minus sign (or a refund) is logged as money in, not spending.
+                </p>
               </li>
               <li>
                 Tap <b>Done</b>. Pay with Apple Pay and it lands in Spending.

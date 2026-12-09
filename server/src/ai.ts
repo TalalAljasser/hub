@@ -74,19 +74,48 @@ export async function aiDraft(env: Env, body: Record<string, unknown>): Promise<
   if (notes) parts.push(`The user's notes:\n<notes>\n${notes}\n</notes>`)
   if (change) parts.push(`Change to make: ${change}`)
 
+  const text = await claude(env, { system: SYSTEM, content: parts.join('\n\n'), schema: SCHEMA, effort: 'low', tooLong: 'That came out too long. Try shorter notes.', refusal: 'Claude wouldn’t write that one.' })
+  let draft: Draft
+  try {
+    draft = JSON.parse(text) as Draft
+  } catch {
+    throw new HttpError(502, 'Claude’s answer came back garbled. Try again.')
+  }
+  const to = Array.isArray(draft.to) ? draft.to.filter((t) => typeof t === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)).slice(0, 20) : []
+  return json({ to, subject: String(draft.subject ?? '').slice(0, 300), body: String(draft.body ?? '') })
+}
+
+/* ---------- Shared Claude call ---------- */
+
+type Effort = 'low' | 'medium' | 'high'
+
+interface ClaudeCall {
+  system: string
+  content: string | Anthropic.Beta.BetaContentBlockParam[]
+  /** JSON schema for structured output; the answer is then JSON text. */
+  schema?: Record<string, unknown>
+  effort?: Effort
+  maxTokens?: number
+  tooLong?: string
+  refusal?: string
+}
+
+/** One Claude request with friendly errors; returns the answer's text. */
+export async function claude(env: Env, call: ClaudeCall): Promise<string> {
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'AI features need a Claude API key on the Hub server.')
+  await countAiRequest(env)
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY })
   let res: Anthropic.Beta.BetaMessage
   try {
     res = await client.beta.messages.create({
       model: MODEL,
-      max_tokens: 16000,
-      // A short email doesn't need deep thinking; low keeps it quick.
-      output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+      max_tokens: call.maxTokens ?? 16000,
+      output_config: { effort: call.effort ?? 'low', ...(call.schema ? { format: { type: 'json_schema', schema: call.schema } } : {}) },
       // If Claude declines (rare false positives), let Anthropic retry on its recommended model.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      system: SYSTEM,
-      messages: [{ role: 'user', content: parts.join('\n\n') }],
+      system: call.system,
+      messages: [{ role: 'user', content: call.content }],
     })
   } catch (e) {
     // APIConnectionError is a subclass of APIError, so it has to be checked first.
@@ -108,16 +137,72 @@ export async function aiDraft(env: Env, body: Record<string, unknown>): Promise<
     }
     throw e
   }
+  if (res.stop_reason === 'refusal') throw new HttpError(422, call.refusal ?? 'Claude wouldn’t do that one.')
+  if (res.stop_reason === 'max_tokens') throw new HttpError(502, call.tooLong ?? 'That came out too long. Try asking for less.')
+  return res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text ?? ''
+}
 
-  if (res.stop_reason === 'refusal') throw new HttpError(422, 'Claude wouldn’t write that one.')
-  if (res.stop_reason === 'max_tokens') throw new HttpError(502, 'That came out too long. Try shorter notes.')
-  const text = res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text ?? ''
-  let draft: Draft
+/* ---------- Daily limit for users other than the owner ---------- */
+
+const DEFAULT_DAILY_LIMIT = 40
+
+/** Claude requests a day for each user but the owner: AI_DAILY_LIMIT, or 40. */
+export function aiDailyLimit(env: Env): number {
+  // String(): a number in wrangler.toml's [vars] arrives as a number.
+  const raw = String(env.AI_DAILY_LIMIT ?? '').trim()
+  const n = Number(raw)
+  return raw && Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEFAULT_DAILY_LIMIT
+}
+
+/**
+ * Counts a Claude request against the caller's day (UTC), and refuses once the day's are
+ * used up. The owner isn't counted. Two requests at the very same moment may both get
+ * the last one (the store has no atomic counter), which is fine for a cost guard.
+ */
+export async function countAiRequest(env: Env): Promise<void> {
+  if (!env.user || env.user.owner) return
+  const limit = aiDailyLimit(env)
+  const key = `ai-uses:${new Date().toISOString().slice(0, 10)}`
+  const used = Number(await env.HUB.get(key)) || 0
+  if (used >= limit) {
+    throw new HttpError(429, limit ? `You’ve used today’s ${limit} AI requests. They come back tomorrow.` : 'AI isn’t available on this account.')
+  }
+  await env.HUB.put(key, String(used + 1), { expirationTtl: 2 * 86_400 })
+}
+
+/* ---------- POST /ai/run: every other AI feature ---------- */
+
+const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const
+type ImageType = (typeof IMAGE_TYPES)[number]
+export const AI_RUN_MAX_BODY = 8 * 1024 * 1024
+
+/**
+ * POST /ai/run { system, prompt, images?: [{ mediaType, data }], schema?, effort?, maxTokens? }
+ * → { text } or, with a schema, { data } (the parsed JSON).
+ * The app's features (morning brief, Ask Hub, brain dump, receipts…) bring their own
+ * instructions; only signed-in Hub devices reach this route.
+ */
+export async function aiRun(env: Env, body: Record<string, unknown>): Promise<Response> {
+  const system = typeof body.system === 'string' ? body.system.slice(0, 12000) : ''
+  const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 150000) : ''
+  if (!system || !prompt) throw new HttpError(400, 'Nothing to ask.')
+  const images = Array.isArray(body.images) ? body.images.slice(0, 4) : []
+  const content: Anthropic.Beta.BetaContentBlockParam[] = []
+  for (const img of images) {
+    const { mediaType, data } = (img ?? {}) as { mediaType?: unknown; data?: unknown }
+    if (typeof data !== 'string' || !IMAGE_TYPES.includes(mediaType as ImageType)) throw new HttpError(400, 'That picture can’t be read.')
+    if (data.length > 7 * 1024 * 1024) throw new HttpError(413, 'That picture is too big.')
+    content.push({ type: 'image', source: { type: 'base64', media_type: mediaType as ImageType, data } })
+  }
+  content.push({ type: 'text', text: prompt })
+  const schema = body.schema && typeof body.schema === 'object' && !Array.isArray(body.schema) ? (body.schema as Record<string, unknown>) : undefined
+  const effort: Effort = body.effort === 'medium' || body.effort === 'high' ? body.effort : 'low'
+  const maxTokens = typeof body.maxTokens === 'number' && body.maxTokens > 0 ? Math.min(Math.round(body.maxTokens), 32000) : 16000
+  const text = await claude(env, { system, content, schema, effort, maxTokens })
+  if (!schema) return json({ text })
   try {
-    draft = JSON.parse(text) as Draft
+    return json({ data: JSON.parse(text) })
   } catch {
     throw new HttpError(502, 'Claude’s answer came back garbled. Try again.')
   }
-  const to = Array.isArray(draft.to) ? draft.to.filter((t) => typeof t === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t)).slice(0, 20) : []
-  return json({ to, subject: String(draft.subject ?? '').slice(0, 300), body: String(draft.body ?? '') })
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { QuranLog } from '../../types'
-import { applyReading, khatmaPercent, lastDays, lastKnownPage, quranStreak } from './quran'
+import { applyReading, continueSpot, khatmaPercent, lastDays, lastKnownPage, pagesIfReached, quranStreak, toggleBookmark } from './quran'
 
 const log = (date: string, pages: number, lastPage?: number): QuranLog => ({
   id: `q-${date}`,
@@ -110,5 +110,50 @@ describe('applyReading', () => {
   it('keeps the page inside the mushaf', () => {
     expect(applyReading(undefined, undefined, { reached: 900 }).lastPage).toBe(604)
     expect(applyReading(undefined, undefined, { reached: 0 }).lastPage).toBe(1)
+  })
+})
+
+describe('moving your place', () => {
+  it('moves the page without counting pages', () => {
+    expect(applyReading({ pages: 3, lastPage: 13 }, 10, { move: 300 })).toEqual({ pages: 3, lastPage: 300 })
+    expect(applyReading(undefined, undefined, { move: 9999 })).toEqual({ pages: 0, lastPage: 604 })
+  })
+
+  it('says how many pages marking a page would add today', () => {
+    expect(pagesIfReached({ pages: 3, lastPage: 13 }, 10, 20)).toBe(7)
+    expect(pagesIfReached({ pages: 3, lastPage: 13 }, 10, 12)).toBe(0)
+    expect(pagesIfReached(undefined, 50, 52)).toBe(2)
+  })
+})
+
+describe('toggleBookmark', () => {
+  it('adds newest first and removes again', () => {
+    const one = toggleBookmark([], 2, 255, 1)
+    const two = toggleBookmark(one, 18, 10, 2)
+    expect(two).toEqual([
+      { surah: 18, ayah: 10, at: 2 },
+      { surah: 2, ayah: 255, at: 1 },
+    ])
+    expect(toggleBookmark(two, 2, 255)).toEqual([{ surah: 18, ayah: 10, at: 2 }])
+  })
+})
+
+describe('continueSpot', () => {
+  const pageOf = (s: number, a: number) => (s === 2 && a >= 255 ? 42 : 1)
+  const pageStart = (p: number) => ({ surah: 3, ayah: p })
+
+  it('opens where the reader was', () => {
+    expect(continueSpot({ surah: 2, ayah: 255, at: 10 }, { page: 40, at: 5 }, pageOf, pageStart)).toEqual({ surah: 2, ayah: 255, page: 42 })
+  })
+
+  it('follows the page tracker when it moved on since', () => {
+    expect(continueSpot({ surah: 2, ayah: 255, at: 10 }, { page: 50, at: 20 }, pageOf, pageStart)).toEqual({ surah: 3, ayah: 50, page: 50 })
+    expect(continueSpot(undefined, { page: 50, at: 20 }, pageOf, pageStart)).toEqual({ surah: 3, ayah: 50, page: 50 })
+    // Same page: stay on the exact ayah.
+    expect(continueSpot({ surah: 2, ayah: 255, at: 10 }, { page: 42, at: 20 }, pageOf, pageStart)).toEqual({ surah: 2, ayah: 255, page: 42 })
+  })
+
+  it('is null with nothing to go on', () => {
+    expect(continueSpot(undefined, undefined, pageOf, pageStart)).toBeNull()
   })
 })

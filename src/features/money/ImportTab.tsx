@@ -6,6 +6,7 @@ import { Button, Card, Field, Toggle, cx } from '../../components/ui'
 import { DEFAULT_BANK, BANK_KEY, type BankState } from '../../lib/bank'
 import { fromKey, toKey } from '../../lib/dates'
 import { usePref, type MoneyPrefs } from '../../lib/prefs'
+import { ServerGated } from '../profile/ServerNote'
 import { ApplePayCard } from './ApplePayCard'
 import { BankCard } from './BankCard'
 import { monthOf } from './calc'
@@ -135,7 +136,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
                 ? file.revolut
                   ? 'Revolut statement'
                   : 'Pick which columns hold the date, description and amount below.'
-                : 'Revolut is read automatically; any other bank’s CSV works too.'}
+                : 'Any bank’s CSV statement works; some are read automatically.'}
             </p>
           </div>
           <input
@@ -263,13 +264,16 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
           </p>
         </Card>
       )}
-      {bankVisible ? (
-        <BankCard result={bankResult} onSeeSpending={() => onDone(monthOf(new Date()))} />
-      ) : (
-        <button className="w-full text-center text-xs text-slate-500 underline-offset-2 hover:underline dark:text-slate-400" onClick={() => setShowBank(true)}>
-          Have a Revolut EU account (IBAN starting LT)? Link it directly
-        </button>
-      )}
+      {/* The bank link needs the Hub server; it's Revolut-only for now (see BankCard). */}
+      <ServerGated>
+        {bankVisible ? (
+          <BankCard result={bankResult} onSeeSpending={() => onDone(monthOf(new Date()))} />
+        ) : (
+          <button className="w-full text-center text-xs text-slate-500 underline-offset-2 hover:underline dark:text-slate-400" onClick={() => setShowBank(true)}>
+            Have a Revolut EU account (IBAN starting LT)? Link it directly
+          </button>
+        )}
+      </ServerGated>
     </div>
   )
 }

@@ -1,20 +1,22 @@
-/** Currencies offered in pickers (the main currency and per-expense currency). */
-export const CURRENCIES = ['SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'EGP', 'GBP', 'EUR', 'USD'] as const
+import { currencyOptions as allCurrencies } from '../profile/countries'
 
-/** Extra ISO codes recognised when typed ("coffee 4.5 chf") or found in a statement. */
-const MORE_CODES = ['JPY', 'CHF', 'CAD', 'AUD', 'INR', 'JOD', 'CNY', 'SGD', 'MYR', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK', 'HUF', 'NZD', 'HKD', 'ZAR', 'MXN', 'BRL', 'THB', 'IDR', 'PKR', 'LKR', 'KRW', 'RON', 'BGN', 'ISK', 'ILS', 'TRY', 'MAD', 'TND', 'LBP', 'IQD', 'RUB', 'PHP', 'VND']
-
-const KNOWN = new Set<string>([...CURRENCIES, ...MORE_CODES])
+/**
+ * ISO codes recognised when typed ("coffee 4.5 chf") or found in a statement. A short
+ * list on purpose: with every code, words like "all" or "cup" would read as currencies.
+ */
+const KNOWN = new Set<string>([
+  ...['SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'EGP', 'GBP', 'EUR', 'USD'],
+  ...['JPY', 'CHF', 'CAD', 'AUD', 'INR', 'JOD', 'CNY', 'SGD', 'MYR', 'PLN', 'SEK', 'NOK', 'DKK', 'CZK', 'HUF', 'NZD', 'HKD', 'ZAR', 'MXN', 'BRL'],
+  ...['THB', 'IDR', 'PKR', 'LKR', 'KRW', 'RON', 'BGN', 'ISK', 'ILS', 'TRY', 'MAD', 'TND', 'LBP', 'IQD', 'RUB', 'PHP', 'VND'],
+])
 
 export function isCurrencyCode(code: string): boolean {
   return KNOWN.has(code.toUpperCase())
 }
 
-/** Main currency first, then the common ones, plus `extra` if it isn't already there. */
+/** Currency codes for a picker: `extra` (e.g. the one in use) first, then the common ones, then the rest A–Z. */
 export function currencyOptions(extra?: string): string[] {
-  const list: string[] = [...CURRENCIES]
-  if (extra && !list.includes(extra)) list.push(extra)
-  return list
+  return allCurrencies(extra)
 }
 
 const cache = new Map<string, Intl.NumberFormat | null>()
@@ -63,4 +65,26 @@ export function formatNumber(n: number, digits = 2): string {
 /** Round away float noise (3 places, enough for KWD/BHD/OMR). */
 export function round(n: number): number {
   return Math.round(n * 1000) / 1000
+}
+
+/** Decimal places the currency uses: 2 for GBP, 3 for KWD, 0 for JPY. */
+export function minorUnits(currency: string): number {
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+  } catch {
+    return 2
+  }
+}
+
+/** Round to the currency's smallest unit (pennies, fils, yen). */
+export function roundMoney(amount: number, currency: string): number {
+  const f = 10 ** minorUnits(currency)
+  return Math.round(round(amount) * f) / f
+}
+
+/** Round up to the currency's smallest unit (so "save £4.17 a week" is never short). */
+export function ceilMoney(amount: number, currency: string): number {
+  const f = 10 ** minorUnits(currency)
+  // Float noise (4.1700000001) shouldn't push it up a whole penny.
+  return Math.ceil(Math.round(amount * f * 1000) / 1000) / f
 }

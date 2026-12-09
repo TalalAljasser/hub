@@ -3,7 +3,7 @@ import { db, newId } from '../../db'
 import type { Dhikr, Fast, QuranLog } from '../../types'
 import { ADHKAR_KEY, bump, type AdhkarProgress } from './adhkar'
 import { fastId } from './fasting'
-import { applyReading, lastKnownPage, quranLogId } from './quran'
+import { applyReading, lastKnownPage, quranLogId, type ReadingChange } from './quran'
 
 const NO_LOGS: QuranLog[] = []
 const NO_FASTS: Fast[] = []
@@ -15,8 +15,8 @@ export function useQuranLogs(): QuranLog[] {
   return useLiveQuery(() => db.quranLogs.orderBy('date').toArray(), []) ?? NO_LOGS
 }
 
-/** Log reading for a day: add pages (+1, +5, -1) or set the page reached. */
-export function logQuran(date: string, change: { add: number } | { reached: number }): Promise<void> {
+/** Log reading for a day: add pages (+1, +5, -1), set the page reached, or just move your place. */
+export function logQuran(date: string, change: ReadingChange): Promise<void> {
   return db.transaction('rw', db.quranLogs, async () => {
     const all = await db.quranLogs.toArray()
     const today = all.find((l) => l.date === date)
@@ -66,10 +66,6 @@ export async function saveDhikr(d: Dhikr | null, fields: Pick<Dhikr, 'text' | 'c
     const last = await db.adhkar.orderBy('order').last()
     await db.adhkar.add({ id: newId(), ...clean, order: (last?.order ?? 0) + 1, createdAt: now, updatedAt: now })
   }
-}
-
-export async function deleteDhikr(id: string): Promise<void> {
-  await db.adhkar.delete(id)
 }
 
 /** One more recitation today (per device), in a transaction so quick taps all count. */

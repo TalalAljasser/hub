@@ -16,12 +16,21 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useMoneyPrefs } from '../features/money/hooks'
+import { parseCommand } from '../features/hub/commands'
+import { commandRows } from '../features/hub/runCommand'
+import { openSheet } from '../features/hub/sheetStore'
+import { useEnabledSections, useFeatures } from '../features/profile/hooks'
+import type { SectionRoute } from '../features/profile/sections'
+import { AI_CONFIGURED } from '../lib/ai'
+import { haptic } from '../lib/haptics'
 import { db } from '../db'
 import { relativeDay } from '../lib/dates'
 import type { Go, Route } from '../lib/hooks'
 import { SECTIONS } from '../sections'
 import { addTaskFromText } from '../store'
-import { cx } from './ui'
+import { toast } from './Toast'
+import { cx, usePresence } from './ui'
 
 interface Result {
   key: string
@@ -34,34 +43,64 @@ interface Result {
 
 const MAX = 40
 
-/** Words that jump straight to a part of Hub. */
-const SHORTCUTS: { words: string; title: string; route: Route; params?: Record<string, string> }[] = [
-  { words: 'prayer times salah fajr dhuhr asr maghrib isha', title: 'Prayer times', route: 'prayer', params: { tab: 'prayer' } },
-  { words: 'qibla compass kaaba direction', title: 'Qibla', route: 'prayer', params: { tab: 'qibla' } },
+/** Things only some people have: Whoop, Apple Health, London's TfL. */
+type Needs = 'whoop' | 'appleHealth' | 'london'
+
+/** Words that jump straight to a part of Hub (tab ids as each page reads them). */
+const SHORTCUTS: { words: string; title: string; route: Route; params?: Record<string, string>; needs?: Needs }[] = [
+  { words: 'upcoming later week', title: 'Upcoming tasks', route: 'tasks', params: { tab: 'upcoming' } },
+  { words: 'board kanban doing columns', title: 'Task board', route: 'tasks', params: { tab: 'board' } },
+  { words: 'projects project github links', title: 'Projects', route: 'tasks', params: { tab: 'projects' } },
+  { words: 'goals goal targets progress', title: 'Goals', route: 'tasks', params: { tab: 'goals' } },
+  { words: 'prayer times salah fajr dhuhr asr maghrib isha log qada missed', title: 'Prayer times & log', route: 'prayer', params: { tab: 'prayer' } },
+  { words: 'quran khatma pages surah ayah reader recitation bookmarks', title: 'Quran', route: 'prayer', params: { tab: 'quran' } },
   { words: 'dhikr adhkar azkar tasbih morning evening', title: 'Adhkar & tasbih', route: 'prayer', params: { tab: 'dhikr' } },
-  { words: 'quran khatma pages', title: 'Quran', route: 'prayer', params: { tab: 'quran' } },
   { words: 'fasting ramadan suhoor iftar qada', title: 'Fasting', route: 'prayer', params: { tab: 'fasting' } },
+  { words: 'islamic calendar hijri eid ramadan sunnah dates', title: 'Islamic calendar', route: 'prayer', params: { tab: 'calendar' } },
+  { words: 'zakat nisab gold silver charity', title: 'Zakat', route: 'prayer', params: { tab: 'zakat' } },
+  { words: 'qibla compass kaaba direction', title: 'Qibla', route: 'prayer', params: { tab: 'qibla' } },
+  { words: 'mosques mosque masjid jumuah nearby', title: 'Mosques nearby', route: 'prayer', params: { tab: 'mosques' } },
   { words: 'timetable classes courses schedule', title: 'Timetable', route: 'school', params: { tab: 'timetable' } },
-  { words: 'exams midterm final', title: 'Exams', route: 'school', params: { tab: 'exams' } },
+  { words: 'exams midterm final revision', title: 'Exams', route: 'school', params: { tab: 'exams' } },
   { words: 'grades gpa marks', title: 'Grades & GPA', route: 'school', params: { tab: 'grades' } },
   { words: 'study focus timer pomodoro', title: 'Study timer', route: 'school', params: { tab: 'study' } },
-  { words: 'habits water streak', title: 'Habits', route: 'health', params: { tab: 'habits' } },
-  { words: 'workout gym sets reps split', title: 'Workouts', route: 'health', params: { tab: 'workouts' } },
-  { words: 'whoop recovery sleep strain bedtime', title: 'Whoop', route: 'health', params: { tab: 'whoop' } },
-  { words: 'spending expenses money', title: 'Spending', route: 'money', params: { tab: 'spending' } },
+  { words: 'health today coach bedtime sleep wind', title: 'Health today', route: 'health', params: { tab: 'today' } },
+  { words: 'habits streak', title: 'Habits', route: 'health', params: { tab: 'habits' } },
+  { words: 'food meals calories protein water drink', title: 'Food & water', route: 'health', params: { tab: 'food' } },
+  { words: 'workout gym sets reps split records plates rest', title: 'Workouts', route: 'health', params: { tab: 'workouts' } },
+  { words: 'body steps weight apple health', title: 'Body', route: 'health', params: { tab: 'body' }, needs: 'appleHealth' },
+  { words: 'whoop recovery sleep strain hrv', title: 'Whoop', route: 'health', params: { tab: 'whoop' }, needs: 'whoop' },
+  { words: 'spending expenses money safe', title: 'Spending', route: 'money', params: { tab: 'spending' } },
+  { words: 'report monthly summary', title: 'Monthly reports', route: 'money', params: { tab: 'spending' } },
   { words: 'budget', title: 'Budget', route: 'money', params: { tab: 'budget' } },
+  { words: 'savings save goal pot', title: 'Savings', route: 'money', params: { tab: 'savings' } },
+  { words: 'ious owe owed lent borrowed split debt', title: 'IOUs', route: 'money', params: { tab: 'ious' } },
   { words: 'subscriptions netflix spotify renewals', title: 'Subscriptions', route: 'money', params: { tab: 'subscriptions' } },
-  { words: 'import revolut bank csv statement', title: 'Import a bank statement', route: 'money', params: { tab: 'import' } },
+  { words: 'import bank csv statement apple pay revolut', title: 'Import a bank statement', route: 'money', params: { tab: 'import' } },
   { words: 'journal diary mood', title: 'Journal', route: 'life', params: { tab: 'journal' } },
-  { words: 'lists grocery shopping packing watch read', title: 'Lists', route: 'life', params: { tab: 'lists' } },
-  { words: 'people birthdays gifts friends family', title: 'People & birthdays', route: 'life', params: { tab: 'people' } },
+  { words: 'people birthdays gifts friends family keep in touch', title: 'People & birthdays', route: 'life', params: { tab: 'people' } },
+  { words: 'lists grocery shopping packing', title: 'Lists', route: 'life', params: { tab: 'lists' } },
+  { words: 'trips travel flights holiday packing', title: 'Trips', route: 'life', params: { tab: 'trips' } },
+  { words: 'getting around tfl tube bus train arrivals transit', title: 'Getting around', route: 'life', params: { tab: 'transit' }, needs: 'london' },
+  { words: 'watch read films movies tv shows books podcasts', title: 'Watch & read', route: 'life', params: { tab: 'media' } },
+  { words: 'parcels deliveries tracking packages', title: 'Parcels', route: 'life', params: { tab: 'parcels' } },
   { words: 'renewals passport id licence license insurance car service expiry', title: 'Renewals', route: 'life', params: { tab: 'renewals' } },
-  { words: 'reminders notifications morning summary', title: 'Reminder settings', route: 'settings' },
-  { words: 'siri shortcut voice capture', title: 'Siri setup', route: 'settings' },
-  { words: 'moodle outlook google calendar link ics', title: 'Calendar links', route: 'settings' },
-  { words: 'music youtube playlist', title: 'Music playlists', route: 'settings', params: { focus: 'music' } },
+  { words: 'vault secret private encrypted documents', title: 'Vault', route: 'life', params: { tab: 'vault' } },
+  { words: 'insights patterns trends', title: 'Insights', route: 'life', params: { tab: 'insights' } },
+  { words: 'profile name faith school sections whats in hub', title: 'What’s in Hub', route: 'settings', params: { focus: 'profile' } },
+  { words: 'location city place country', title: 'Location', route: 'settings', params: { focus: 'location' } },
+  { words: 'reminders notifications morning summary', title: 'Reminder settings', route: 'settings', params: { focus: 'reminders' } },
+  { words: 'siri shortcut voice capture', title: 'Siri setup', route: 'settings', params: { focus: 'connections' } },
+  { words: 'moodle outlook google calendar link ics', title: 'Calendar links', route: 'settings', params: { focus: 'connections' } },
+  { words: 'music youtube spotify apple playlist', title: 'Music playlists', route: 'settings', params: { focus: 'music' } },
   { words: 'theme colours colors dark light lock pin face id backup', title: 'Settings', route: 'settings' },
 ]
+
+/** What's on for this person: sections (Faith, School) and extras (Whoop…). */
+interface Scope {
+  sections: ReadonlySet<SectionRoute>
+  has: Record<Needs, boolean>
+}
 
 function matches(q: string, ...fields: (string | undefined)[]): boolean {
   return fields.some((f) => f && f.toLowerCase().includes(q))
@@ -90,28 +129,32 @@ function useEverything(open: boolean) {
   }, [open])
 }
 
-function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string): Result[] {
+function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string, scope: Scope): Result[] {
   const q = raw.trim().toLowerCase()
   if (!q) return []
   const out: Result[] = []
   const push = (r: Result) => out.length < MAX * 2 && out.push(r)
+  const school = scope.sections.has('school')
 
-  for (const s of SECTIONS) if (matches(q, s.title, s.label)) push({ key: `s-${s.route}`, icon: s.icon, title: s.title, sub: 'Open section', route: s.route })
-  const section = new Map(SECTIONS.map((s) => [s.route, s]))
-  for (const c of SHORTCUTS)
-    if (c.words.split(' ').some((w) => w.startsWith(q)) || c.title.toLowerCase().includes(q)) {
-      const s = section.get(c.route as Exclude<Route, 'home'>)!
+  const sections = SECTIONS.filter((s) => scope.sections.has(s.route))
+  for (const s of sections) if (matches(q, s.title, s.label)) push({ key: `s-${s.route}`, icon: s.icon, title: s.title, sub: 'Open section', route: s.route })
+  const section = new Map(sections.map((s) => [s.route, s]))
+  for (const c of SHORTCUTS) {
+    const s = section.get(c.route as SectionRoute)
+    if (!s || (c.needs && !scope.has[c.needs])) continue
+    if (c.words.split(' ').some((w) => w.startsWith(q)) || c.title.toLowerCase().includes(q))
       push({ key: `go-${c.title}`, icon: s.icon, title: c.title, sub: s.title, route: c.route, params: c.params })
-    }
+  }
+  // Steps belong to their task: search finds the tasks themselves.
   for (const t of all.tasks)
-    if (matches(q, t.title, t.notes))
+    if (!t.parentId && matches(q, t.title, t.notes))
       push({ key: `t-${t.id}`, icon: ListChecks, title: t.title, sub: [t.done ? 'Done' : 'Task', t.due && relativeDay(t.due)].filter(Boolean).join(' · '), route: 'tasks' })
   for (const e of all.events)
     if (matches(q, e.title, e.location, e.notes))
       push({ key: `e-${e.id}`, icon: CalendarDays, title: e.title, sub: [relativeDay(e.date), e.location].filter(Boolean).join(' · '), route: 'calendar', params: { d: e.date } })
-  for (const c of all.courses)
+  for (const c of school ? all.courses : [])
     if (matches(q, c.name, c.code, c.teacher, c.room)) push({ key: `c-${c.id}`, icon: GraduationCap, title: c.name, sub: c.code ?? 'Course', route: 'school' })
-  for (const x of all.exams)
+  for (const x of school ? all.exams : [])
     if (matches(q, x.title, x.room, x.notes)) push({ key: `x-${x.id}`, icon: GraduationCap, title: x.title, sub: `Exam · ${relativeDay(x.date)}`, route: 'school', params: { tab: 'exams' } })
   for (const p of all.people)
     if (matches(q, p.name, p.giftIdeas, p.notes)) push({ key: `p-${p.id}`, icon: User, title: p.name, sub: 'Person', route: 'life', params: { tab: 'people' } })
@@ -137,40 +180,75 @@ function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string)
     .map((x) => x.r)
 }
 
-/** Search everything (⌘K / Ctrl+K, or the magnifier on the hub). */
+/** One row in the list: a command, a search result, or "Add task". */
+interface Row {
+  key: string
+  icon: LucideIcon
+  title: string
+  sub?: string
+  kind: 'command' | 'result' | 'add'
+  run: () => Promise<void> | void
+}
+
+const HINTS = ['new task essay due fri 5pm', 'log coffee 3.50', 'go to money', 'start focus 25']
+
+/** Search everything, and run commands (⌘K / Ctrl+K, or the magnifier on the hub). */
 export function SearchOverlay({ open, onClose, go }: { open: boolean; onClose: () => void; go: Go }) {
+  const { mounted, closing } = usePresence(open, 160)
+  if (!mounted) return null
+  return <SearchBox closing={closing} onClose={onClose} go={go} />
+}
+
+function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => void; go: Go }) {
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
+  const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const all = useEverything(open)
-  const results = useMemo(() => (all ? search(all, q) : []), [all, q])
-  const canAdd = q.trim().length > 1
-  const count = results.length + (canAdd ? 1 : 0)
+  const all = useEverything(true)
+  const [money] = useMoneyPrefs()
+  const sections = useEnabledSections()
+  const { whoop, appleHealth, london } = useFeatures()
+  const scope = useMemo<Scope>(() => ({ sections, has: { whoop, appleHealth, london } }), [sections, whoop, appleHealth, london])
+  const results = useMemo(() => (all ? search(all, q, scope) : []), [all, q, scope])
+  const commands = useMemo(() => commandRows(parseCommand(q, { ai: AI_CONFIGURED }), { go, money }), [q, go, money])
+
+  const rows: Row[] = [
+    ...commands.map((c): Row => ({ ...c, kind: 'command' })),
+    ...results.map((r): Row => ({ key: r.key, icon: r.icon, title: r.title, sub: r.sub, kind: 'result', run: () => go(r.route, r.params) })),
+  ]
+  // Typing anything that isn't a command can still become a task.
+  if (q.trim().length > 1 && !commands.some((c) => c.key === 'cmd-task'))
+    rows.push({
+      key: 'add',
+      icon: Plus,
+      title: `Add task “${q.trim()}”`,
+      kind: 'add',
+      run: async () => {
+        const t = await addTaskFromText(q)
+        if (t) toast(`Task added: ${t.title}`, { undo: () => db.tasks.delete(t.id), action: { label: 'Open', run: () => go('tasks') } })
+      },
+    })
+  const active = Math.min(sel, Math.max(rows.length - 1, 0))
 
   useEffect(() => {
-    if (!open) return
-    setQ('')
-    setSel(0)
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = prev
     }
-  }, [open])
+  }, [])
 
-  useEffect(() => setSel(0), [q])
-
-  if (!open) return null
-
-  const choose = async (i: number) => {
-    if (i < results.length) {
-      const r = results[i]
+  const choose = async (row: Row | undefined) => {
+    if (!row || busy) return
+    haptic()
+    setBusy(true)
+    try {
       onClose()
-      go(r.route, r.params)
-    } else if (canAdd) {
-      await addTaskFromText(q)
-      onClose()
-      go('tasks')
+      await row.run()
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'That didn’t work. Try again.', { tone: 'error' })
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -178,73 +256,113 @@ export function SearchOverlay({ open, onClose, go }: { open: boolean; onClose: (
     if (e.key === 'Escape') onClose()
     else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setSel((s) => Math.min(s + 1, count - 1))
+      setSel(Math.min(active + 1, rows.length - 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setSel((s) => Math.max(s - 1, 0))
-    } else if (e.key === 'Enter' && count > 0) {
+      setSel(Math.max(active - 1, 0))
+    } else if (e.key === 'Enter' && rows.length > 0) {
       e.preventDefault()
-      void choose(sel)
+      void choose(rows[active])
     }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-center md:items-start md:pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search">
-      <div className="animate-fade absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]" onClick={onClose} />
-      <div className="animate-sheet pt-safe relative flex h-full w-full flex-col bg-white shadow-2xl md:h-auto md:max-h-[70vh] md:max-w-xl md:rounded-2xl dark:bg-slate-900">
+    <div
+      className={cx('fixed inset-0 z-50 flex justify-center md:items-start md:pt-[12vh]', closing && 'pointer-events-none')}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search"
+      data-closing={closing || undefined}
+    >
+      <div className={cx('absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]', closing ? 'animate-fade-out' : 'animate-fade')} onClick={onClose} />
+      <div
+        className={cx(
+          'pt-safe relative flex h-full w-full flex-col bg-white shadow-2xl md:h-auto md:max-h-[70vh] md:max-w-xl md:rounded-2xl dark:bg-slate-900',
+          closing ? 'animate-sheet-out' : 'animate-sheet',
+        )}
+      >
         <div className="flex items-center gap-2 border-b border-slate-100 px-4 dark:border-slate-800">
           <SearchIcon size={18} className="shrink-0 text-slate-400" />
           <input
             ref={input}
             autoFocus
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setSel(0)
+            }}
             onKeyDown={onKey}
-            placeholder="Search tasks, events, people, notes…"
-            aria-label="Search"
+            placeholder="Search, or type a command…"
+            aria-label="Search or type a command"
             enterKeyHint="go"
+            autoComplete="off"
             className="min-w-0 flex-1 bg-transparent py-4 text-[17px] outline-none placeholder:text-slate-400"
           />
-          <button onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-sm font-medium text-accent-600 dark:text-accent-400">
+          <button onClick={onClose} className="shrink-0 rounded-lg px-2 py-1 text-sm font-medium text-accent-600 active:scale-95 dark:text-accent-400">
             Cancel
           </button>
         </div>
-        <ul className="flex-1 overflow-y-auto p-2" role="listbox" aria-label="Results">
-          {results.map((r, i) => {
+        <ul className="flex-1 overflow-y-auto overscroll-contain p-2" role="listbox" aria-label="Results">
+          {rows.map((r, i) => {
             const Icon = r.icon
+            const prevKind = rows[i - 1]?.kind
             return (
-              <li key={r.key} role="option" aria-selected={i === sel}>
+              <li key={r.key} role="option" aria-selected={i === active}>
+                {r.kind === 'result' && prevKind === 'command' && <div className="mx-3 my-1.5 border-t border-slate-100 dark:border-slate-800" />}
                 <button
-                  onClick={() => void choose(i)}
+                  onClick={() => void choose(r)}
                   onMouseMove={() => setSel(i)}
-                  className={cx('flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left', i === sel && 'bg-slate-100 dark:bg-slate-800')}
+                  className={cx(
+                    'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors',
+                    i === active && 'bg-slate-100 dark:bg-slate-800',
+                    r.kind !== 'result' && 'text-accent-700 dark:text-accent-300',
+                  )}
                 >
-                  <Icon size={18} className="shrink-0 text-slate-400" />
+                  <Icon size={18} className={cx('shrink-0', r.kind === 'result' && 'text-slate-400')} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{r.title}</span>
                     {r.sub && <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{r.sub}</span>}
                   </span>
+                  {i === active && r.kind === 'command' && (
+                    <kbd className="hidden shrink-0 rounded border border-slate-200 px-1.5 text-[11px] text-slate-400 md:inline dark:border-slate-700">↵</kbd>
+                  )}
                 </button>
               </li>
             )
           })}
-          {canAdd && (
-            <li role="option" aria-selected={sel === results.length}>
+          {q.trim() && rows.length === 0 && <li className="px-3 py-6 text-center text-sm text-slate-500">Nothing found.</li>}
+          {!q.trim() && (
+            <li className="px-3 py-5 text-sm text-slate-500 dark:text-slate-400">
+              <p>Type to search everything in Hub, or try a command:</p>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {HINTS.map((h) => (
+                  <li key={h}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQ(h)
+                        setSel(0)
+                        input.current?.focus()
+                      }}
+                      className="rounded-full bg-slate-100 px-2.5 py-1 text-[13px] text-slate-600 transition active:scale-95 dark:bg-slate-800 dark:text-slate-300"
+                    >
+                      {h}
+                    </button>
+                  </li>
+                ))}
+              </ul>
               <button
-                onClick={() => void choose(results.length)}
-                onMouseMove={() => setSel(results.length)}
-                className={cx(
-                  'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-accent-700 dark:text-accent-300',
-                  sel === results.length && 'bg-slate-100 dark:bg-slate-800',
-                )}
+                type="button"
+                onClick={() => {
+                  onClose()
+                  openSheet({ kind: 'shortcuts' })
+                }}
+                className="mt-3 hidden text-xs font-medium text-accent-600 md:inline dark:text-accent-400"
               >
-                <Plus size={18} className="shrink-0" />
-                <span className="min-w-0 flex-1 truncate">Add task “{q.trim()}”</span>
+                All shortcuts and commands (?)
               </button>
             </li>
           )}
-          {q.trim() && results.length === 0 && <li className="px-3 py-6 text-center text-sm text-slate-500">Nothing found.</li>}
-          {!q.trim() && <li className="px-3 py-6 text-center text-sm text-slate-500">Type to search everything in Hub.</li>}
         </ul>
       </div>
     </div>

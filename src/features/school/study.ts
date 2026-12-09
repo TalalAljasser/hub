@@ -1,5 +1,5 @@
-import { startOfWeek } from 'date-fns'
-import { toKey } from '../../lib/dates'
+import { addDays, addWeeks, startOfWeek, subDays } from 'date-fns'
+import { fromKey, toKey } from '../../lib/dates'
 import type { StudySession } from '../../types'
 import { WEEK_STARTS_ON } from './schedule'
 
@@ -90,6 +90,60 @@ export function studyStats(sessions: Pick<StudySession, 'start' | 'minutes' | 'c
   }
   const byCourse = [...per.entries()].map(([courseId, minutes]) => ({ courseId, minutes })).sort((a, b) => b.minutes - a.minutes)
   return { today: todayMin, week, byCourse }
+}
+
+export interface WeekTotal {
+  /** The week's first day, yyyy-MM-dd */
+  start: string
+  minutes: number
+  /** Minutes per course (null = no course), most first. */
+  byCourse: { courseId: string | null; minutes: number }[]
+}
+
+/** Focus minutes per week (and per course) for the last `weeks` weeks, oldest first, this week last. */
+export function weeklyTotals(sessions: Pick<StudySession, 'start' | 'minutes' | 'courseId'>[], now: Date, weeks = 8): WeekTotal[] {
+  const thisWeek = startOfWeek(now, { weekStartsOn: WEEK_STARTS_ON })
+  const starts = Array.from({ length: weeks }, (_, i) => addWeeks(thisWeek, i - weeks + 1))
+  const out = starts.map((d) => ({ start: toKey(d), at: d.getTime(), minutes: 0, per: new Map<string | null, number>() }))
+  const end = addWeeks(thisWeek, 1).getTime()
+  for (const s of sessions) {
+    if (s.start < out[0].at || s.start >= end || !(s.minutes > 0)) continue
+    let i = out.length - 1
+    while (i > 0 && s.start < out[i].at) i--
+    const w = out[i]
+    w.minutes += s.minutes
+    const k = s.courseId ?? null
+    w.per.set(k, (w.per.get(k) ?? 0) + s.minutes)
+  }
+  return out.map((w) => ({
+    start: w.start,
+    minutes: w.minutes,
+    byCourse: [...w.per.entries()].map(([courseId, minutes]) => ({ courseId, minutes })).sort((a, b) => b.minutes - a.minutes),
+  }))
+}
+
+export interface Streak {
+  /** Days in a row with some focus time, up to today (or yesterday, if nothing yet today). */
+  current: number
+  best: number
+  studiedToday: boolean
+}
+
+export function studyStreak(sessions: Pick<StudySession, 'start' | 'minutes'>[], now: Date): Streak {
+  const days = new Set(sessions.filter((s) => s.minutes > 0).map((s) => toKey(new Date(s.start))))
+  const today = toKey(now)
+  const studiedToday = days.has(today)
+  let current = 0
+  for (let d = studiedToday ? now : subDays(now, 1); days.has(toKey(d)); d = subDays(d, 1)) current++
+  let best = 0
+  for (const key of days) {
+    // Only count from the first day of each run.
+    if (days.has(toKey(subDays(fromKey(key), 1)))) continue
+    let n = 0
+    for (let d = fromKey(key); days.has(toKey(d)); d = addDays(d, 1)) n++
+    best = Math.max(best, n)
+  }
+  return { current, best: Math.max(best, current), studiedToday }
 }
 
 /** 90 -> "1h 30m", 45 -> "45m", 120 -> "2h". */

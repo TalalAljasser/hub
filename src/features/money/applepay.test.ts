@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardName, readAmount, readPayments } from './applepay'
+import { cardName, isNegativeAmount, isRefund, readAmount, readPayments } from './applepay'
 
 describe('readAmount', () => {
   it.each([
@@ -12,13 +12,23 @@ describe('readAmount', () => {
     ['$1,234.56', 1234.56, 'USD'],
     ['1.234,56 €', 1234.56, 'EUR'],
     ['£1,234', 1234, 'GBP'],
-    ['-£3.10', 3.1, 'GBP'],
   ])('%s', (raw, amount, currency) => {
-    expect(readAmount(raw, 'GBP')).toEqual({ amount, currency })
+    expect(readAmount(raw, 'GBP')).toEqual({ amount, currency, negative: false })
+  })
+
+  it.each([
+    ['-£3.10', 3.1, 'GBP'],
+    ['£-3.10', 3.1, 'GBP'],
+    ['−SAR 18', 18, 'SAR'],
+    ['3.10-', 3.1, 'GBP'],
+    ['(£3.10)', 3.1, 'GBP'],
+    ['£3.10 CR', 3.1, 'GBP'],
+  ])('reads %s as a minus (money back)', (raw, amount, currency) => {
+    expect(readAmount(raw, 'GBP')).toEqual({ amount, currency, negative: true })
   })
 
   it('uses the main currency when there is none', () => {
-    expect(readAmount('7.5', 'SAR')).toEqual({ amount: 7.5, currency: 'SAR' })
+    expect(readAmount('7.5', 'SAR')).toEqual({ amount: 7.5, currency: 'SAR', negative: false })
   })
 
   it('gives up on no number or zero', () => {
@@ -48,5 +58,39 @@ describe('readPayments', () => {
     expect(rows[0]).toEqual({ id: 'pay-a1', date: '2026-12-07', amount: 4.2, currency: 'GBP', description: 'Starbucks', category: 'Coffee', via: 'Revolut' })
     // iPhone sometimes sends no amount: kept at 0 so it can be filled in.
     expect(rows[1]).toMatchObject({ id: 'pay-a2', amount: 0, currency: 'GBP', description: 'Shop · amount missing', via: 'Apple Pay' })
+  })
+
+  it('counts refunds as money in, not spending', () => {
+    const at = new Date(2026, 11, 7, 13, 5).getTime()
+    const opts = { categories: ['Coffee', 'Shopping', 'Other'], fallbackCurrency: 'GBP' }
+    const rows = readPayments(
+      [
+        { id: 'r1', merchant: 'Amazon', amount: '-£12.99', at },
+        { id: 'r2', merchant: 'Refund: Starbucks', amount: '£4.20', at },
+        { id: 'r3', merchant: 'Zara', amount: '£30', type: 'Refund', at },
+        { id: 'r4', merchant: 'Zara', amount: '£30', type: 'Purchase', at },
+      ],
+      opts,
+    )
+    expect(rows[0]).toMatchObject({ amount: -12.99, description: 'Refund · Amazon', category: 'Shopping' })
+    expect(rows[1]).toMatchObject({ amount: -4.2, description: 'Refund · Starbucks', category: 'Coffee' })
+    expect(rows[2]).toMatchObject({ amount: -30, description: 'Refund · Zara' })
+    expect(rows[3]).toMatchObject({ amount: 30, description: 'Zara' })
+  })
+})
+
+describe('isNegativeAmount and isRefund', () => {
+  it('spots minus amounts without mistaking ordinary ones', () => {
+    expect(isNegativeAmount('£4.20')).toBe(false)
+    expect(isNegativeAmount('SAR 1,250.00')).toBe(false)
+    expect(isNegativeAmount('–£4.20')).toBe(true)
+  })
+
+  it('spots refunds by type or shop text', () => {
+    expect(isRefund({ merchant: 'Tesco', type: 'Refund' })).toBe(true)
+    expect(isRefund({ merchant: 'Tesco', type: 'Credit' })).toBe(true)
+    expect(isRefund({ merchant: 'Tesco', type: 'Payment' })).toBe(false)
+    expect(isRefund({ merchant: 'Returned: H&M' })).toBe(true)
+    expect(isRefund({ merchant: 'Pret A Manger' })).toBe(false)
   })
 })

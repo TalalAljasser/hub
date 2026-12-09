@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { db } from '../db'
+import { addToHistory, type WhoopDay } from '../features/health/coach'
+import { dayKeyOf } from './dates'
 import { useSetting } from './hooks'
 import { PUSH_CONFIGURED, serverApi } from './push'
 
@@ -38,6 +40,8 @@ export interface WhoopSummary {
 
 const EMPTY: WhoopSummary = { connected: false, configured: true, workouts: [], updatedAt: 0 }
 const KEY = 'whoop-cache'
+/** A few weeks of daily recovery, HRV and resting heart rate, for "compared with your usual". */
+export const HISTORY_KEY = 'whoop-history'
 const STALE = 15 * 60_000
 
 let fetching: Promise<WhoopSummary> | null = null
@@ -48,12 +52,24 @@ export function fetchWhoop(): Promise<WhoopSummary> {
     try {
       const data = await serverApi<WhoopSummary>('/whoop/summary')
       await db.kv.put({ key: KEY, value: data })
+      await remember(data)
       return data
     } finally {
       fetching = null
     }
   })()
   return fetching
+}
+
+/** Keeps the day's recovery in the history (one entry per day). */
+async function remember(data: WhoopSummary): Promise<void> {
+  const r = data.recovery
+  const date = dayKeyOf(r?.date)
+  if (!r || !date || !(r.hrv > 0) || !(r.rhr > 0)) return
+  await db.transaction('rw', db.kv, async () => {
+    const history = ((await db.kv.get(HISTORY_KEY))?.value as WhoopDay[] | undefined) ?? []
+    await db.kv.put({ key: HISTORY_KEY, value: addToHistory(history, { date, recovery: r.score, hrv: r.hrv, rhr: r.rhr }) })
+  })
 }
 
 /** Opens Whoop's sign-in page; it comes back to Hub when done. */
@@ -67,13 +83,15 @@ export async function connectWhoop(): Promise<void> {
 export async function disconnectWhoop(): Promise<void> {
   await serverApi('/whoop', 'DELETE')
   await db.kv.put({ key: KEY, value: EMPTY })
+  await db.kv.delete(HISTORY_KEY)
 }
 
 /**
  * The latest Whoop numbers: cached ones straight away, refreshed from the server when
- * older than 15 minutes (and on refresh()).
+ * older than 15 minutes (and on refresh()). With `enabled` false (Whoop turned off in
+ * your profile) it never asks the server.
  */
-export function useWhoop(): {
+export function useWhoop(enabled = true): {
   data: WhoopSummary
   loading: boolean
   error: string
@@ -85,7 +103,7 @@ export function useWhoop(): {
   const [error, setError] = useState('')
 
   const refresh = useCallback(async () => {
-    if (!PUSH_CONFIGURED || !navigator.onLine) return
+    if (!enabled || !PUSH_CONFIGURED || !navigator.onLine) return
     setLoading(true)
     setError('')
     try {
@@ -95,7 +113,7 @@ export function useWhoop(): {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [enabled])
 
   // Only once the cached copy has loaded (until then it looks empty, so always stale).
   const stale = loaded && Date.now() - data.updatedAt > STALE
@@ -103,5 +121,5 @@ export function useWhoop(): {
     if (stale) void refresh()
   }, [stale, refresh])
 
-  return { data, loading, error, available: PUSH_CONFIGURED, refresh }
+  return { data, loading, error, available: PUSH_CONFIGURED && enabled, refresh }
 }

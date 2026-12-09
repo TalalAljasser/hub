@@ -4,7 +4,12 @@ import { SYNC_URL, db, getSetting, setSetting } from '../db'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from './prayer'
 import { toKey } from './dates'
 import { DEFAULT_REMINDER_PREFS, getPref, type ReminderPrefs } from './prefs'
-import { buildPrayerSchedule, buildSchedule, fingerprint, type Reminder, type ScheduleData } from './reminders'
+import { getProfile } from './profile'
+import { REMINDER_DAYS, buildPrayerSchedule, buildSchedule, fingerprint, type Reminder, type ScheduleData } from './reminders'
+import { extraReminders, reminderSources } from './reminderSources'
+import { knownServerAccess } from '../features/profile/serverAccess'
+import { isForgottenDevice } from '../features/profile/serverAccessLogic'
+import '../features/reminderSources'
 
 /**
  * Push reminders. The app works out the next two weeks of reminders and uploads them
@@ -106,7 +111,9 @@ async function deviceApi<T>(st: PushState, path: string, method = 'GET', body?: 
   try {
     return await api<T>(path.replace(':id', st.deviceId!), `Device ${st.deviceId}.${st.deviceKey}`, method, body)
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+    // Only when the server itself has forgotten this device: a 401 passed on from Whoop or Google
+    // means that connection needs signing in again, and mustn't switch reminders off.
+    if (e instanceof ApiError && isForgottenDevice(e.status, e.message)) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
     throw e
   }
 }
@@ -278,10 +285,11 @@ export async function serverText(path: string): Promise<string> {
   } catch {
     throw new PushError('Couldn’t reach the Hub server. Check your connection.')
   }
-  if (res.status === 401) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string }
-    throw new PushError(data.error ?? `Hub server error (${res.status})`)
+    const message = data.error ?? `Hub server error (${res.status})`
+    if (isForgottenDevice(res.status, message)) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+    throw new ApiError(res.status, message)
   }
   return res.text()
 }
@@ -320,6 +328,8 @@ export async function uploadReminders(force = false): Promise<void> {
   if (!PUSH_CONFIGURED || !navigator.onLine) return
   if (!db.cloud.currentUser.value?.isLoggedIn) return
   if (!force && db.cloud.syncState.value?.phase !== 'in-sync') return
+  // The server isn't open to this account yet: it would refuse the list.
+  if (knownServerAccess() === 'owner-only') return
 
   let st = await load()
   if (!st.deviceId) {
@@ -344,19 +354,29 @@ export async function uploadReminders(force = false): Promise<void> {
   const stale = (t?: number) => !t || Date.now() - t > 6 * HOUR
   const day = toKey(new Date())
 
-  const [data, prefs] = await Promise.all([scheduleData(), getPref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS)])
-  const dataHash = fingerprint([day, data, prefs])
+  const now = new Date()
+  const [data, prefs, extra] = await Promise.all([
+    scheduleData(),
+    getPref<ReminderPrefs>('reminders', DEFAULT_REMINDER_PREFS),
+    extraReminders(now, REMINDER_DAYS),
+  ])
+  const dataHash = fingerprint([day, data, prefs, extra])
   if (force || dataHash !== st.dataHash || stale(st.scheduleAt)) {
-    await deviceApi(st, '/schedule', 'PUT', { items: buildSchedule(data, new Date(), undefined, prefs) })
+    const items = [...buildSchedule(data, now, undefined, prefs), ...extra].sort((a, b) => a.at - b.at).slice(0, 1500)
+    await deviceApi(st, '/schedule', 'PUT', { items })
     st = await save({ dataHash, scheduleAt: Date.now() })
   }
 
   if (st.on) {
-    const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
-    const want = st.prayers && hasLocation(prayer)
-    const prayerHash = fingerprint([day, want, prayer])
-    if (force || prayerHash !== st.prayerHash || (want && stale(st.prayerAt))) {
-      await deviceApi(st, '/devices/:id', 'PUT', { prayers: want ? buildPrayerSchedule(prayer) : null })
+    // This device's own reminders: prayer times, and those built from its own settings
+    // (rain from its location, wind-down from its prayer times).
+    const [prayer, own] = await Promise.all([getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER), extraReminders(now, REMINDER_DAYS, true)])
+    // Prayer times only while faith features are on (Settings → What's in Hub).
+    const want = st.prayers && hasLocation(prayer) && (await getProfile()).faith !== 'none'
+    const prayerHash = fingerprint([day, want, prayer, own])
+    if (force || prayerHash !== st.prayerHash || ((want || own.length > 0) && stale(st.prayerAt))) {
+      const items = [...(want ? buildPrayerSchedule(prayer) : []), ...own].sort((a, b) => a.at - b.at)
+      await deviceApi(st, '/devices/:id', 'PUT', { prayers: items.length ? items : null })
       await save({ prayerHash, prayerAt: Date.now() })
     }
   }
@@ -405,7 +425,18 @@ function runSoon(delay = 2000) {
 /** Keeps reminders current in the background whenever data, sync or the day changes. */
 export function startReminderSync(): void {
   if (!PUSH_CONFIGURED) return
-  liveQuery(() => Promise.all([scheduleData(), db.prefs.get('reminders'), db.kv.get('prayer')])).subscribe({
+  // Features' own reminders (leave-by, bedtime, people…) re-plan when their tables change.
+  const extraTables = () => [...new Set(reminderSources().flatMap((s) => s.tables))].filter((t) => db.tables.some((x) => x.name === t))
+  liveQuery(() =>
+    Promise.all([
+      scheduleData(),
+      db.prefs.get('reminders'),
+      // Turning faith features off or on changes the prayer reminders.
+      db.prefs.get('profile'),
+      db.kv.get('prayer'),
+      ...extraTables().map((t) => db.table(t).toArray()),
+    ]),
+  ).subscribe({
     next: () => runSoon(),
     error: (e) => console.warn('Reminders:', e),
   })

@@ -41,11 +41,18 @@ export async function updateChecklist(id: string, changes: Partial<Pick<Checklis
   await db.checklists.update(id, { ...changes, updatedAt: Date.now() })
 }
 
-/** Deletes a list and everything on it. */
-export async function deleteChecklist(id: string) {
-  await db.transaction('rw', db.checklists, db.checklistItems, async () => {
+/** Deletes a list and everything on it. Returns a function that puts it all back (Undo). */
+export async function deleteChecklist(id: string): Promise<() => Promise<void>> {
+  return db.transaction('rw', db.checklists, db.checklistItems, async () => {
+    const [list, items] = await Promise.all([db.checklists.get(id), db.checklistItems.where('listId').equals(id).toArray()])
     await db.checklistItems.where('listId').equals(id).delete()
     await db.checklists.delete(id)
+    return async () => {
+      await db.transaction('rw', db.checklists, db.checklistItems, async () => {
+        if (list) await db.checklists.put(list)
+        await db.checklistItems.bulkPut(items)
+      })
+    }
   })
 }
 
@@ -75,9 +82,6 @@ export async function renameChecklistItem(id: string, text: string) {
   await db.checklistItems.update(id, { text: text.trim(), updatedAt: Date.now() })
 }
 
-export async function deleteChecklistItem(id: string) {
-  await db.checklistItems.delete(id)
-}
 
 /** Removes ticked items (groceries bought). */
 export async function clearTicked(listId: string) {
@@ -114,6 +118,9 @@ export async function savePerson(id: string | null, draft: PersonDraft): Promise
     birthYear: draft.birthday && draft.birthYear ? draft.birthYear : undefined,
     giftIdeas: draft.giftIdeas?.trim() || undefined,
     notes: draft.notes?.trim() || undefined,
+    phone: draft.phone?.trim() || undefined,
+    contactEvery: draft.contactEvery && draft.contactEvery > 0 ? Math.round(draft.contactEvery) : undefined,
+    lastContact: draft.lastContact || undefined,
   }
   if (id) {
     const cur = await db.people.get(id)
@@ -123,8 +130,15 @@ export async function savePerson(id: string | null, draft: PersonDraft): Promise
   }
 }
 
-export async function deletePerson(id: string) {
-  await db.people.delete(id)
+/** "Talked today": logs being in touch, so the next nudge moves on. Returns the old date for Undo. */
+export async function markTalked(id: string, date: string): Promise<string | undefined> {
+  const cur = await db.people.get(id)
+  await db.people.update(id, { lastContact: date, updatedAt: Date.now() })
+  return cur?.lastContact
+}
+
+export async function setLastContact(id: string, date: string | undefined): Promise<void> {
+  await db.people.update(id, { lastContact: date, updatedAt: Date.now() })
 }
 
 /* ---------- Expiries ---------- */
@@ -148,6 +162,3 @@ export async function saveExpiry(id: string | null, draft: ExpiryDraft): Promise
   }
 }
 
-export async function deleteExpiry(id: string) {
-  await db.expiries.delete(id)
-}

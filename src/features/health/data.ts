@@ -2,13 +2,19 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { db } from '../../db'
 import { useSetting } from '../../lib/hooks'
-import type { Habit, HabitLog, Workout, WorkoutTemplate } from '../../types'
+import { HISTORY_KEY } from '../../lib/whoop'
+import type { Habit, HabitLog, HealthDay, Meal, Workout, WorkoutTemplate } from '../../types'
+import type { WhoopDay } from './coach'
+import { waterId } from './food'
 import type { WorkoutDraft } from './workouts'
 
 const NO_HABITS: Habit[] = []
 const NO_LOGS: HabitLog[] = []
 const NO_TEMPLATES: WorkoutTemplate[] = []
 const NO_WORKOUTS: Workout[] = []
+const NO_MEALS: Meal[] = []
+const NO_DAYS: HealthDay[] = []
+const NO_HISTORY: WhoopDay[] = []
 
 export function useHabits(): Habit[] {
   return useLiveQuery(() => db.habits.toArray(), []) ?? NO_HABITS
@@ -29,6 +35,25 @@ export function useTemplates(): WorkoutTemplate[] {
 
 export function useWorkouts(): Workout[] {
   return useLiveQuery(() => db.workouts.toArray(), []) ?? NO_WORKOUTS
+}
+
+export function useMealsOn(date: string): Meal[] {
+  return useLiveQuery(() => db.meals.where('date').equals(date).toArray(), [date]) ?? NO_MEALS
+}
+
+/** Water drunk on a day, ml (undefined while loading). */
+export function useWaterOn(date: string): number | undefined {
+  return useLiveQuery(() => db.water.get(waterId(date)).then((w) => w?.ml ?? 0), [date])
+}
+
+/** Apple Health days from `from` (yyyy-MM-dd) on. */
+export function useHealthDays(from: string): HealthDay[] {
+  return useLiveQuery(() => db.healthDays.where('date').aboveOrEqual(from).toArray(), [from]) ?? NO_DAYS
+}
+
+/** Whoop's daily numbers kept on this device (for "compared with your usual"). */
+export function useWhoopHistory(): WhoopDay[] {
+  return useLiveQuery(() => db.kv.get(HISTORY_KEY).then((r) => (Array.isArray(r?.value) ? (r.value as WhoopDay[]) : NO_HISTORY)), []) ?? NO_HISTORY
 }
 
 /** The workout in progress lives on this device only, so closing the app doesn't lose it. */

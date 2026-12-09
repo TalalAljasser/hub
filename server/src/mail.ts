@@ -7,6 +7,7 @@
  * Outlook needs an app registration (Microsoft Entra): MS_CLIENT_ID, MS_CLIENT_SECRET and
  * MS_TENANT_ID, redirect URL https://<this worker>/mail/microsoft/callback.
  */
+import { callbackUser, rootEnv, stateUser } from './users'
 import { HttpError, MINUTE, allowedOrigins, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
 
 export type Provider = 'google' | 'microsoft'
@@ -20,6 +21,10 @@ interface Tokens {
   name?: string
   /** When the refresh token was last used (ms); Microsoft's lapse after 90 idle days. */
   refreshedAt?: number
+  /** Google: the scopes granted, space-separated. Missing on sign-ins saved before Hub kept them (those were for Gmail). */
+  scopes?: string
+  /** Google: you stopped Hub using your calendar (Google can't take back one permission on its own). */
+  calendarOff?: boolean
 }
 
 export interface Address {
@@ -50,7 +55,13 @@ export interface MailMessage extends MailSummary {
 
 const GOOGLE_AUTH = 'https://accounts.google.com/o/oauth2/v2/auth'
 const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token'
-const GOOGLE_SCOPES = 'openid email profile https://www.googleapis.com/auth/gmail.modify'
+const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.modify'
+const GOOGLE_SCOPES = `openid email profile ${GMAIL_SCOPE}`
+/** Google Calendar, asked for on top of Gmail (incremental consent): see the calendars, change events. */
+export const GCAL_READ_SCOPE = 'https://www.googleapis.com/auth/calendar.readonly'
+export const GCAL_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
+const GCAL_FULL_SCOPE = 'https://www.googleapis.com/auth/calendar'
+const GOOGLE_CAL_SCOPES = `openid email profile ${GCAL_EVENTS_SCOPE} ${GCAL_READ_SCOPE}`
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 
 const MS_SCOPES = 'openid email profile offline_access User.Read Mail.ReadWrite Mail.Send'
@@ -76,6 +87,45 @@ function msBase(env: Env): string {
 
 const key = (p: Provider) => `mail:${p}`
 
+/** What a Google sign-in is for: email (the default), or adding Google Calendar to it. */
+export type GooglePurpose = 'mail' | 'calendar'
+
+const scopeList = (s: string | undefined) => (s ?? '').split(/\s+/).filter(Boolean)
+
+/** Gmail works with this sign-in (ones saved before Hub kept the scopes were Gmail sign-ins). */
+export function hasGmail(t: Pick<Tokens, 'scopes'>): boolean {
+  return t.scopes === undefined || scopeList(t.scopes).includes(GMAIL_SCOPE)
+}
+
+/** What Hub may do with Google Calendar through this sign-in: nothing, look, or look and change events. */
+export function calendarAccess(t: Pick<Tokens, 'scopes' | 'calendarOff'> | null): 'none' | 'read' | 'full' {
+  if (!t || t.calendarOff) return 'none'
+  const s = scopeList(t.scopes)
+  if (s.includes(GCAL_FULL_SCOPE)) return 'full'
+  if (!s.includes(GCAL_READ_SCOPE)) return 'none'
+  return s.includes(GCAL_EVENTS_SCOPE) ? 'full' : 'read'
+}
+
+/** The Google sign-in, for Google Calendar. */
+export function googleTokens(env: Env): Promise<Tokens | null> {
+  return getJson<Tokens>(env, key('google'))
+}
+
+export async function patchGoogleTokens(env: Env, patch: Partial<Tokens>): Promise<void> {
+  const t = await googleTokens(env)
+  if (t) await putJson(env, key('google'), { ...t, ...patch } satisfies Tokens)
+}
+
+/** A working Google access token (refreshed when needed). */
+export function googleAccessToken(env: Env, force = false): Promise<string> {
+  return accessToken(env, 'google', force)
+}
+
+/** Forgets the Google sign-in and hands its access back to Google (Gmail and Calendar together). */
+export async function forgetGoogle(env: Env): Promise<void> {
+  await mailDisconnect(env, 'google')
+}
+
 /* ---------- Connecting ---------- */
 
 /** What's connected, for the app's Email screen and Settings. */
@@ -83,14 +133,18 @@ export async function mailStatus(env: Env): Promise<Response> {
   const out: Record<string, unknown> = {}
   for (const p of PROVIDERS) {
     const t = await getJson<Tokens>(env, key(p))
-    out[p] = { configured: mailConfigured(env, p), connected: !!t, email: t?.email ?? '', name: t?.name ?? '' }
+    // A Google sign-in made only for the calendar isn't an email account.
+    out[p] = { configured: mailConfigured(env, p), connected: !!t && (p !== 'google' || hasGmail(t)), email: t?.email ?? '', name: t?.name ?? '' }
   }
   out.ai = !!env.ANTHROPIC_API_KEY
   return json(out)
 }
 
-/** Starts connecting: returns the provider's sign-in page for the app to open. */
-export async function mailStart(env: Env, origin: string, p: Provider, body: Record<string, unknown>): Promise<Response> {
+/**
+ * Starts connecting: returns the provider's sign-in page for the app to open. For Google,
+ * `purpose` 'calendar' asks for calendar access on top of what's already allowed.
+ */
+export async function mailStart(env: Env, origin: string, p: Provider, body: Record<string, unknown>, purpose: GooglePurpose = 'mail'): Promise<Response> {
   if (!mailConfigured(env, p)) throw new HttpError(503, `${NAMES[p]} isn’t set up on the Hub server yet.`)
   let returnTo = env.APP_URL
   if (typeof body.returnTo === 'string') {
@@ -102,20 +156,25 @@ export async function mailStart(env: Env, origin: string, p: Provider, body: Rec
     }
   }
   const state = randomToken(16)
-  await putJson(env, `mail-state:${state}`, { returnTo, p }, { expirationTtl: 3600 })
+  const calendar = p === 'google' && purpose === 'calendar'
+  // Kept with the state: the provider sends you back without a device sign-in, so this says whose account it is.
+  await putJson(rootEnv(env), `mail-state:${state}`, { returnTo, p, ...(calendar ? { purpose } : {}), ...stateUser(env) }, { expirationTtl: 3600 })
   const redirect = `${origin}/mail/${p}/callback`
   if (p === 'google') {
     const q = new URLSearchParams({
       response_type: 'code',
       client_id: env.GOOGLE_CLIENT_ID!,
       redirect_uri: redirect,
-      scope: GOOGLE_SCOPES,
+      scope: calendar ? GOOGLE_CAL_SCOPES : GOOGLE_SCOPES,
       access_type: 'offline',
       // Always ask, so Google hands out a refresh token even when you connect again.
       prompt: 'consent',
       include_granted_scopes: 'true',
       state,
     })
+    // Calendar goes on the account that's already connected, so suggest that one.
+    const current = calendar ? await getJson<Tokens>(env, key('google')) : null
+    if (current?.email) q.set('login_hint', current.email)
     return json({ url: `${GOOGLE_AUTH}?${q}` })
   }
   const q = new URLSearchParams({
@@ -134,10 +193,15 @@ export async function mailStart(env: Env, origin: string, p: Provider, body: Rec
 export async function mailCallback(req: Request, env: Env, p: Provider): Promise<Response> {
   const url = new URL(req.url)
   const state = url.searchParams.get('state') ?? ''
-  const saved = state ? await getJson<{ returnTo: string; p: Provider }>(env, `mail-state:${state}`) : null
-  const back = (to: string, result: string) => Response.redirect(`${to}#/mail?link=${p}-${result}`, 302)
+  const root = rootEnv(env)
+  const saved = state ? await getJson<{ returnTo: string; p: Provider; purpose?: GooglePurpose; uid?: string }>(root, `mail-state:${state}`) : null
+  // Allowing calendar access comes back to the Calendar; connecting email, to Email.
+  const calendar = p === 'google' && saved?.purpose === 'calendar'
+  const back = (to: string, result: string) => Response.redirect(calendar ? `${to}#/calendar?gcal=${result}` : `${to}#/mail?link=${p}-${result}`, 302)
   if (!saved || saved.p !== p) return back(env.APP_URL, 'expired')
-  await env.HUB.delete(`mail-state:${state}`)
+  await root.HUB.delete(`mail-state:${state}`)
+  const user = callbackUser(env, saved)
+  if (!user) return back(saved.returnTo, 'expired')
   const code = url.searchParams.get('code')
   const error = url.searchParams.get('error') ?? ''
   if (!code || error) {
@@ -146,12 +210,34 @@ export async function mailCallback(req: Request, env: Env, p: Provider): Promise
     // Microsoft: the school only lets its IT team approve apps that read mail.
     return back(saved.returnTo, /admin|consent_required|AADSTS90094|AADSTS65001/i.test(desc) ? 'admin' : 'denied')
   }
-  // Google lets you untick the Gmail box on its screen; a sign-in without it can't read mail.
-  if (p === 'google' && !(url.searchParams.get('scope') ?? '').includes('gmail.modify')) return back(saved.returnTo, 'scopes')
+  // Google lets you untick boxes on its screen; a sign-in without Gmail can't read mail, and
+  // one without seeing your calendars can't show them.
+  const granted = url.searchParams.get('scope') ?? ''
+  if (calendar ? !scopeList(granted).some((s) => s === GCAL_READ_SCOPE || s === GCAL_FULL_SCOPE) : p === 'google' && !granted.includes('gmail.modify')) {
+    return back(saved.returnTo, 'scopes')
+  }
   try {
-    const t = await tokenRequest(env, p, { grant_type: 'authorization_code', code, redirect_uri: `${url.origin}/mail/${p}/callback` })
+    const t = await tokenRequest(user, p, { grant_type: 'authorization_code', code, redirect_uri: `${url.origin}/mail/${p}/callback` })
     const who = await whoAmI(p, t.access)
-    await putJson(env, key(p), { ...t, ...who, refreshedAt: Date.now() } satisfies Tokens)
+    const prev = p === 'google' ? await getJson<Tokens>(user, key(p)) : null
+    if (calendar && prev && hasGmail(prev) && prev.email && who.email && prev.email.toLowerCase() !== who.email.toLowerCase()) {
+      // Another Google account than your Gmail: saving it would swap your email over, so hand it back.
+      await revokeToken(t.refresh || t.access)
+      return back(saved.returnTo, 'account')
+    }
+    const sameAccount = !!prev?.email && prev.email.toLowerCase() === who.email.toLowerCase()
+    const next: Tokens = {
+      ...t,
+      ...who,
+      // Google normally sends a new refresh token (we always ask again); if not, the old one still works.
+      refresh: t.refresh || (sameAccount ? prev!.refresh : ''),
+      scopes: p === 'google' ? (t.scopes ?? (granted || undefined)) : undefined,
+      refreshedAt: Date.now(),
+    }
+    // Reconnecting Gmail keeps a "stop using my calendar" choice; allowing the calendar clears it.
+    if (!calendar && prev?.calendarOff) next.calendarOff = true
+    await putJson(user, key(p), next satisfies Tokens)
+    if (calendar) return back(saved.returnTo, calendarAccess(next) === 'full' ? 'connected' : 'readonly')
     return back(saved.returnTo, 'connected')
   } catch (e) {
     console.warn(`${p} mail connect failed`, e instanceof Error ? e.message : e)
@@ -163,15 +249,17 @@ export async function mailDisconnect(env: Env, p: Provider): Promise<Response> {
   const t = await getJson<Tokens>(env, key(p))
   await env.HUB.delete(key(p))
   // Google lets an app hand its access back; Microsoft's is removed in your account settings.
-  // (In the body, not the URL, so the token doesn't end up in request logs.)
-  if (t && p === 'google') {
-    await fetch('https://oauth2.googleapis.com/revoke', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token: t.refresh || t.access }),
-    }).catch(() => {})
-  }
+  if (t && p === 'google') await revokeToken(t.refresh || t.access)
   return json({ ok: true })
+}
+
+/** Hands a Google sign-in back (in the body, not the URL, so the token doesn't end up in request logs). */
+async function revokeToken(token: string): Promise<void> {
+  await fetch('https://oauth2.googleapis.com/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }),
+  }).catch(() => {})
 }
 
 async function tokenRequest(env: Env, p: Provider, params: Record<string, string>): Promise<Tokens> {
@@ -184,7 +272,7 @@ async function tokenRequest(env: Env, p: Provider, params: Record<string, string
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ ...params, ...creds }),
   })
-  const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string }
+  const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string; scope?: string }
   if (!res.ok || !data.access_token) {
     throw new HttpError(data.error === 'invalid_grant' || res.status === 401 ? 401 : 502, `${NAMES[p]} sign-in failed (${res.status} ${data.error ?? ''})`)
   }
@@ -192,6 +280,8 @@ async function tokenRequest(env: Env, p: Provider, params: Record<string, string
     access: data.access_token,
     refresh: data.refresh_token ?? params.refresh_token ?? '',
     expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000,
+    // Google says which permissions the token carries (only set when it does, so a refresh keeps what's known).
+    ...(p === 'google' && data.scope ? { scopes: data.scope } : {}),
   }
 }
 
@@ -256,7 +346,13 @@ async function api<T>(env: Env, p: Provider, url: string, init: RequestInit = {}
     const err = typeof data.error === 'object' ? data.error?.message || data.error?.code : data.error
     console.warn(`${p} api ${res.status}`, String(err ?? '').slice(0, 200))
     if (res.status === 403 && /insufficient.*scope|scope.*insufficient|ACCESS_TOKEN_SCOPE_INSUFFICIENT/i.test(String(err ?? ''))) {
-      // Connected without the mail permission: forget it so the app offers Connect again.
+      // Connected without the mail permission: forget it so the app offers Connect again
+      // (a Google sign-in that Calendar still uses stays, just without Gmail).
+      const t = p === 'google' ? await getJson<Tokens>(env, key(p)) : null
+      if (t && calendarAccess(t) !== 'none') {
+        await putJson(env, key(p), { ...t, scopes: scopeList(t.scopes).filter((s) => s !== GMAIL_SCOPE).join(' ') } satisfies Tokens)
+        throw new HttpError(409, `${NAMES[p]} needs connecting again, with the box that lets Hub read and send email ticked.`)
+      }
       await env.HUB.delete(key(p))
       throw new HttpError(409, `${NAMES[p]} needs connecting again, with the box that lets Hub read and send email ticked.`)
     }

@@ -5,6 +5,7 @@ import type { PageProps } from '../features/types'
 import { CourseSheet } from '../features/school/CourseSheet'
 import { ExamsTab } from '../features/school/ExamsTab'
 import { GradesTab } from '../features/school/GradesTab'
+import { LeaveByCard } from '../features/school/LeaveByCard'
 import { StudyTab } from '../features/school/StudyTab'
 import { TimetableTab } from '../features/school/TimetableTab'
 import { useAssessments, useClassEvents, useCourses, useExams } from '../features/school/data'
@@ -38,7 +39,12 @@ export function SchoolPage({ go, params }: PageProps) {
         <Segmented value={tab} onChange={(t) => go('school', { tab: t })} options={TABS} />
       </div>
 
-      {tab === 'timetable' && <TimetableTab courses={courses} classEvents={classEvents} now={now} onEditCourse={editCourse} />}
+      {tab === 'timetable' && (
+        <div className="space-y-4">
+          <LeaveByCard courses={courses} exams={exams} now={now} />
+          <TimetableTab courses={courses} classEvents={classEvents} now={now} onEditCourse={editCourse} />
+        </div>
+      )}
       {tab === 'exams' && <ExamsTab exams={exams} courses={courses} now={now} />}
       {tab === 'grades' && <GradesTab courses={courses} assessments={assessments} onEditCourse={editCourse} />}
       {tab === 'study' && <StudyTab courses={courses} go={go} />}

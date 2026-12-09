@@ -4,10 +4,11 @@ import { readBank, type BankTx } from '../features/money/bank'
 import { expensesBetween, importRows } from '../features/money/store'
 import { fromKey, toKey } from './dates'
 import { DEFAULT_MONEY_PREFS, getPref, setPref, usePref, type MoneyPrefs } from './prefs'
+import { noteServerError, serverErrorMessage } from '../features/profile/serverAccess'
 import { ApiError, PUSH_CONFIGURED, serverApi } from './push'
 
 /**
- * Bank link (Revolut) through the Hub server, which keeps the bank session. New
+ * Bank link (through Enable Banking) via the Hub server, which keeps the bank session. New
  * booked transactions are added to Money every few hours (and on "Sync now").
  * The state is synced, so both devices know when it last ran.
  */
@@ -71,8 +72,8 @@ export async function refreshBankStatus(): Promise<BankState> {
   return getPref<BankState>(BANK_KEY, DEFAULT_BANK)
 }
 
-/** Opens the bank's own sign-in page; it comes back to Money when done. */
-export async function connectBank(country = 'GB', bank = 'Revolut'): Promise<void> {
+/** Opens the bank's own sign-in page (`bank` as Enable Banking names it in `country`); it comes back to Money when done. */
+export async function connectBank(country: string, bank: string): Promise<void> {
   const { url } = await serverApi<{ url: string }>('/bank/start', 'POST', { country, bank, returnTo: location.origin + location.pathname })
   location.href = url
 }
@@ -97,7 +98,8 @@ export function syncBank(): Promise<number> {
       try {
         res = await serverApi(`/bank/transactions?from=${from}`)
       } catch (e) {
-        const msg = e instanceof Error ? e.message : 'Couldn’t reach the bank.'
+        noteServerError(e)
+        const msg = serverErrorMessage(e, 'Couldn’t reach the bank.')
         const expired = e instanceof ApiError && e.status === 409
         await setPref<BankState>(BANK_KEY, expired ? { connected: false, expired: true, error: msg } : { error: msg })
         throw e
@@ -149,7 +151,7 @@ export function useBank(): {
   busy: boolean
   error: string
   sync: () => Promise<void>
-  connect: (country?: string) => Promise<void>
+  connect: (country: string, bank: string) => Promise<void>
   disconnect: () => Promise<void>
 } {
   const [state] = usePref<BankState>(BANK_KEY, DEFAULT_BANK)
@@ -158,7 +160,10 @@ export function useBank(): {
 
   useEffect(() => {
     if (!PUSH_CONFIGURED || !navigator.onLine) return
-    refreshBankStatus().catch((e) => console.warn('Bank status:', e))
+    refreshBankStatus().catch((e: unknown) => {
+      noteServerError(e)
+      console.warn('Bank status:', e)
+    })
   }, [])
 
   const run = useCallback(async (fn: () => Promise<unknown>) => {
@@ -167,7 +172,8 @@ export function useBank(): {
     try {
       await fn()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.')
+      noteServerError(e)
+      setError(serverErrorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -179,7 +185,7 @@ export function useBank(): {
     busy,
     error,
     sync: () => run(syncBank),
-    connect: (country?: string) => run(() => connectBank(country)),
+    connect: (country: string, bank: string) => run(() => connectBank(country, bank)),
     disconnect: () => run(disconnectBank),
   }
 }
