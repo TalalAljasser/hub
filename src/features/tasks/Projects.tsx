@@ -2,6 +2,7 @@ import { ChevronDown, ExternalLink, FolderGit2, FolderKanban, Plus, Star, Target
 import { useState, type ReactNode } from 'react'
 import { Button, Empty, cx } from '../../components/ui'
 import { QuickAddTask, TaskRow } from '../../components/tasks'
+import { formatNumber, t, tn } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
 import { todayKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
@@ -23,7 +24,7 @@ function byDue(a: TaskList, b: TaskList): number {
 function DueText({ due, done }: { due: string; done: boolean }) {
   const today = todayKey()
   const late = !done && due < today
-  return <span className={cx(late ? 'font-medium text-rose-600 dark:text-rose-400' : '')}>{done ? 'Finished' : dueLabel(due, today)}</span>
+  return <span className={cx(late ? 'font-medium text-rose-600 dark:text-rose-400' : '')}>{done ? t('Finished') : dueLabel(due, today)}</span>
 }
 
 /** Every project with its progress; archived ones tucked away at the bottom. */
@@ -36,15 +37,15 @@ export function ProjectsView({ lists, tasks, onOpen, onNew }: { lists: TaskList[
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="text-sm text-slate-500 dark:text-slate-400">{active.length ? `${active.length} on the go` : 'Side projects, coursework, anything with an end.'}</p>
+        <p className="text-sm text-slate-500 dark:text-slate-400">{active.length ? tn(active.length, '{n} on the go', '{n} on the go') : t('Side projects, coursework, anything with an end.')}</p>
         <Button size="sm" variant="primary" onClick={onNew}>
-          <Plus size={14} /> New project
+          <Plus size={14} /> {t('New project')}
         </Button>
       </div>
       {active.length === 0 ? (
         <div className="card">
-          <Empty icon={<FolderKanban size={40} />} title="No projects yet">
-            A project is a list with an aim: a description, a due date, links and a progress bar. Tap New project to start one.
+          <Empty icon={<FolderKanban size={40} />} title={t('No projects yet')}>
+            {t('A project is a list with an aim: a description, a due date, links and a progress bar. Tap New project to start one.')}
           </Empty>
         </div>
       ) : (
@@ -62,7 +63,7 @@ export function ProjectsView({ lists, tasks, onOpen, onNew }: { lists: TaskList[
             onClick={() => setShowArchived((s) => !s)}
             aria-expanded={showArchived}
           >
-            <ChevronDown size={14} className={cx('transition', !showArchived && '-rotate-90')} /> Archived ({archived.length})
+            <ChevronDown size={14} className={cx('transition', !showArchived && '-rotate-90 rtl:rotate-90')} /> {t('Archived ({count})', { count: archived.length })}
           </button>
           {showArchived && (
             <div className="mt-2 grid gap-3 opacity-80 md:grid-cols-2">
@@ -82,7 +83,7 @@ function ProjectCard({ project, tasks, onOpen }: { project: TaskList; tasks: Tas
   const color = asColor(project.color)
   const finished = pr.total > 0 && pr.done === pr.total
   return (
-    <button type="button" onClick={onOpen} className="card flex w-full flex-col gap-2 p-4 text-left transition hover:border-slate-300 active:scale-[0.99] dark:hover:border-slate-700">
+    <button type="button" onClick={onOpen} className="card flex w-full flex-col gap-2 p-4 text-start transition hover:border-slate-300 active:scale-[0.99] dark:hover:border-slate-700">
       <div className="flex items-center gap-2">
         <span className={cx('h-2.5 w-2.5 shrink-0 rounded-full', DOT[color])} />
         <span className="min-w-0 flex-1 truncate font-semibold">{project.name}</span>
@@ -94,9 +95,9 @@ function ProjectCard({ project, tasks, onOpen }: { project: TaskList; tasks: Tas
       </div>
       {project.description && <p className="line-clamp-2 text-sm text-slate-500 dark:text-slate-400">{project.description}</p>}
       <div className="mt-auto">
-        <ProgressBar value={pr.value} tone={DOT[color]} label={`${project.name} progress`} />
+        <ProgressBar value={pr.value} tone={DOT[color]} label={t('{name} progress', { name: project.name })} />
         <p className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-          {pr.total ? `${pr.done} of ${pr.total} done · ${Math.round(pr.value * 100)}%` : 'No tasks yet'}
+          {pr.total ? t('{done} of {total} done · {pct}%', { done: pr.done, total: pr.total, pct: Math.round(pr.value * 100) }) : t('No tasks yet')}
         </p>
       </div>
     </button>
@@ -124,9 +125,9 @@ export function ProjectPage({
   const [showDone, setShowDone] = useState(false)
   const pr = projectProgress(tasks, project.id)
   const color = asColor(project.color)
-  const mine = tasks.filter((t) => t.listId === project.id && !t.parentId)
-  const open = sortTasks(mine.filter((t) => !t.done))
-  const done = mine.filter((t) => t.done).sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
+  const mine = tasks.filter((x) => x.listId === project.id && !x.parentId)
+  const open = sortTasks(mine.filter((x) => !x.done))
+  const done = mine.filter((x) => x.done).sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0))
   const goal = project.goalId ? goals.find((g) => g.id === project.goalId) : undefined
   const row = (t: Task) => <TaskRow key={t.id} task={t} lists={lists} onOpen={onOpenTask} steps={counts.get(t.id)} />
 
@@ -134,7 +135,7 @@ export function ProjectPage({
     <div className="space-y-3">
       <section className="card p-4">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-          {project.archived ? <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium dark:bg-slate-800">Archived</span> : null}
+          {project.archived ? <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium dark:bg-slate-800">{t('Archived')}</span> : null}
           {project.due && <DueText due={project.due} done={pr.total > 0 && pr.done === pr.total} />}
           {goal && (
             <button type="button" className="inline-flex items-center gap-1 text-accent-700 hover:underline dark:text-accent-400" onClick={() => onOpenGoal(goal.id)}>
@@ -144,9 +145,9 @@ export function ProjectPage({
         </div>
         {project.description && <p className="mt-2 text-sm whitespace-pre-wrap text-slate-700 dark:text-slate-200">{project.description}</p>}
         <div className="mt-3">
-          <ProgressBar value={pr.value} tone={DOT[color]} label="Progress" className="h-2" />
+          <ProgressBar value={pr.value} tone={DOT[color]} label={t('Progress')} className="h-2" />
           <p className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-            {pr.total ? `${pr.done} of ${pr.total} tasks done · ${Math.round(pr.value * 100)}%` : 'Add tasks below to track progress.'}
+            {pr.total ? t('{done} of {total} tasks done · {pct}%', { done: pr.done, total: pr.total, pct: Math.round(pr.value * 100) }) : t('Add tasks below to track progress.')}
           </p>
         </div>
         {project.links && project.links.length > 0 && (
@@ -159,14 +160,14 @@ export function ProjectPage({
       </section>
 
       <section className="card p-3 md:p-4">
-        <QuickAddTask defaults={{ listId: project.id }} placeholder={`Add to ${project.name}`} />
+        <QuickAddTask defaults={{ listId: project.id }} placeholder={t('Add to {name}', { name: project.name })} />
         {open.length === 0 && done.length === 0 ? (
-          <Empty icon={<FolderKanban size={36} />} title="No tasks yet">
-            Break the project into tasks above. Each one ticked moves the bar.
+          <Empty icon={<FolderKanban size={36} />} title={t('No tasks yet')}>
+            {t('Break the project into tasks above. Each one ticked moves the bar.')}
           </Empty>
         ) : (
           <>
-            {open.length > 0 ? <ul className="mt-1">{open.map(row)}</ul> : <p className="px-2 py-4 text-sm text-slate-500 dark:text-slate-400">Everything’s done. 🎉 Archive it from Edit project, or add more.</p>}
+            {open.length > 0 ? <ul className="mt-1">{open.map(row)}</ul> : <p className="px-2 py-4 text-sm text-slate-500 dark:text-slate-400">{t('Everything’s done. 🎉 Archive it from Edit project, or add more.')}</p>}
             {done.length > 0 && (
               <div className="mt-2">
                 <button
@@ -175,7 +176,7 @@ export function ProjectPage({
                   onClick={() => setShowDone((s) => !s)}
                   aria-expanded={showDone}
                 >
-                  <ChevronDown size={14} className={cx('transition', !showDone && '-rotate-90')} /> Done ({done.length})
+                  <ChevronDown size={14} className={cx('transition', !showDone && '-rotate-90 rtl:rotate-90')} /> {t('Done ({count})', { count: done.length })}
                 </button>
                 {showDone && <ul className="mt-0.5">{done.map(row)}</ul>}
               </div>
@@ -205,16 +206,16 @@ function RepoLine({ url }: { url: string }) {
   const now = useNow(60 * 60_000)
   if (!a) return null
   const bits: ReactNode[] = []
-  if (a.pushedAt) bits.push(`Last push ${timeAgo(a.pushedAt, now)}`)
-  bits.push(`${a.openIssues} open issue${a.openIssues === 1 ? '' : 's'}`)
+  if (a.pushedAt) bits.push(t('Last push {when}', { when: timeAgo(a.pushedAt, now) }))
+  bits.push(tn(a.openIssues, '{n} open issue', '{n} open issues'))
   bits.push(
     <span key="stars" className="inline-flex items-center gap-0.5">
-      <Star size={11} /> {a.stars}
+      <Star size={11} /> {formatNumber(a.stars)}
     </span>,
   )
-  if (a.archived) bits.push('Archived on GitHub')
+  if (a.archived) bits.push(t('Archived on GitHub'))
   return (
-    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 pl-5 text-xs text-slate-500 dark:text-slate-400">
+    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 ps-5 text-xs text-slate-500 dark:text-slate-400">
       {bits.map((b, i) => (
         <span key={i} className="inline-flex items-center gap-1.5">
           {i > 0 && <span aria-hidden>·</span>}

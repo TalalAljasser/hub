@@ -4,6 +4,7 @@ import { CalendarCheck, Loader2, Minus, Plus, Sparkles, Trash2, X } from 'lucide
 import { useMemo, useState } from 'react'
 import { Button, Field, IconButton, Segmented, Sheet } from '../../components/ui'
 import { db } from '../../db'
+import { formatDateFns, formatNumber, msg, t, tn } from '../../i18n'
 import { AI_CONFIGURED } from '../../lib/ai'
 import { fromKey, timeToMinutes, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -28,10 +29,10 @@ import { breakDownTopics } from './revisionAi'
 import { removeRevisionPlan, saveRevisionPlan } from './revisionStore'
 
 const LENGTHS = [
-  { value: '30', label: '30m' },
-  { value: '45', label: '45m' },
-  { value: '60', label: '1h' },
-  { value: '90', label: '1½h' },
+  { value: '30', label: msg('30m') },
+  { value: '45', label: msg('45m') },
+  { value: '60', label: msg('1h') },
+  { value: '90', label: msg('1½h') },
 ]
 
 /** Plan revision sessions for an exam, adjust them, and save them as tasks. */
@@ -104,9 +105,9 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
       setTopics(topicsText(res.topics))
       setCount(Math.min(days.length * PER_DAY, res.topics.reduce((n, t) => n + t.sessions, 0) + 1))
       setEdited(null)
-      setAiNote(res.tip ? `Claude’s suggestion, so check it over. Tip: ${res.tip}` : 'Claude’s suggestion, so check it over before saving.')
+      setAiNote(res.tip ? t('Claude’s suggestion, so check it over. Tip: {tip}', { tip: res.tip }) : t('Claude’s suggestion, so check it over before saving.'))
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Couldn’t ask Claude.')
+      setErr(e instanceof Error ? e.message : t('Couldn’t ask Claude.'))
     } finally {
       setAiBusy(false)
     }
@@ -120,7 +121,7 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
       await saveRevisionPlan(exam, course, sorted)
       onClose()
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Couldn’t save the plan.')
+      setErr(e instanceof Error ? e.message : t('Couldn’t save the plan.'))
     } finally {
       setSaving(false)
     }
@@ -133,13 +134,13 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
     setEdited([...list, { date, start, end: minutesToTime(Math.min(timeToMinutes(start) + length, 23 * 60 + 59)), topic: '' }])
   }
 
-  const header = `${exam.title}${course ? ` · ${course.name}` : ''} · ${format(fromKey(exam.date), 'EEE d MMM')}`
+  const header = `${exam.title}${course ? ` · ${course.name}` : ''} · ${formatDateFns(fromKey(exam.date), 'EEE d MMM')}`
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title="Plan revision"
+      title={t('Plan revision')}
       footer={
         days.length ? (
           <>
@@ -151,13 +152,13 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                   onClose()
                 }}
               >
-                <Trash2 size={16} /> Remove plan
+                <Trash2 size={16} /> {t('Remove plan')}
               </Button>
             ) : (
               <span />
             )}
             <Button variant="primary" onClick={() => void save()} disabled={!list.length || saving}>
-              <CalendarCheck size={16} /> Save {list.length} {list.length === 1 ? 'session' : 'sessions'}
+              <CalendarCheck size={16} /> {tn(list.length, 'Save {n} session', 'Save {n} sessions')}
             </Button>
           </>
         ) : undefined
@@ -167,18 +168,19 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
 
       {!days.length ? (
         <p className="mt-4 rounded-xl bg-slate-50 px-3 py-3 text-sm dark:bg-slate-800/50">
-          {exam.date === today ? 'It’s today, so there’s no time left to plan. Good luck!' : 'This exam has passed.'}
+          {exam.date === today ? t('It’s today, so there’s no time left to plan. Good luck!') : t('This exam has passed.')}
         </p>
       ) : (
         <div className="mt-4 space-y-4">
           {openOld.length > 0 && (
             <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
-              You already have {openOld.length} {openOld.length === 1 ? 'session' : 'sessions'} planned
-              {doneOld ? ` (and ${doneOld} done)` : ''}. Saving replaces the ones not done yet.
+              {doneOld
+                ? tn(openOld.length, 'You already have {n} session planned (and {done} done). Saving replaces the ones not done yet.', 'You already have {n} sessions planned (and {done} done). Saving replaces the ones not done yet.', { done: doneOld })
+                : tn(openOld.length, 'You already have {n} session planned. Saving replaces the ones not done yet.', 'You already have {n} sessions planned. Saving replaces the ones not done yet.')}
             </p>
           )}
 
-          <Field label="Topics (optional)" hint="One per line. “Derivatives ×2” gives it two sessions. Or paste your syllabus and ask Claude to split it up.">
+          <Field label={t('Topics (optional)')} hint={t('One per line. “Derivatives ×2” gives it two sessions. Or paste your syllabus and ask Claude to split it up.')}>
             <textarea
               className="field min-h-24"
               value={topics}
@@ -187,25 +189,25 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                 setEdited(null)
                 setAiNote('')
               }}
-              placeholder={'Limits\nDerivatives ×2\nIntegrals'}
+              placeholder={[t('Limits'), t('Derivatives ×2'), t('Integrals')].join('\n')}
             />
           </Field>
           {AI_CONFIGURED && (
             <div className="-mt-2 flex flex-wrap items-center gap-2">
               <Button size="sm" onClick={() => void askClaude()} disabled={!topics.trim() || aiBusy || !online}>
-                {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Plan with Claude
+                {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('Plan with Claude')}
               </Button>
-              {!online && <span className="text-xs text-slate-400 dark:text-slate-500">You’re offline.</span>}
+              {!online && <span className="text-xs text-slate-400 dark:text-slate-500">{t('You’re offline.')}</span>}
             </div>
           )}
           {aiNote && <p className="text-xs text-violet-700 dark:text-violet-300">{aiNote}</p>}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Sessions</span>
+              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Sessions')}</span>
               <div className="flex items-center gap-2">
                 <IconButton
-                  label="Fewer sessions"
+                  label={t('Fewer sessions')}
                   className="border border-slate-200 dark:border-slate-700"
                   disabled={sessions <= 1}
                   onClick={() => {
@@ -216,9 +218,9 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                 >
                   <Minus size={16} />
                 </IconButton>
-                <span className="w-8 text-center text-lg font-semibold tabular-nums">{sessions}</span>
+                <span className="w-8 text-center text-lg font-semibold tabular-nums">{formatNumber(sessions)}</span>
                 <IconButton
-                  label="More sessions"
+                  label={t('More sessions')}
                   className="border border-slate-200 dark:border-slate-700"
                   disabled={sessions >= days.length * PER_DAY}
                   onClick={() => {
@@ -230,24 +232,27 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                   <Plus size={16} />
                 </IconButton>
                 <span className="text-xs text-slate-400 dark:text-slate-500">
-                  over {days.length} {days.length === 1 ? 'day' : 'days'}
+                  {tn(days.length, 'over {n} day', 'over {n} days')}
                 </span>
               </div>
             </div>
             <div>
-              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Each</span>
+              <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('Each')}</span>
               <Segmented
                 value={String(length)}
                 onChange={(v) => {
                   void setPrefs({ sessionMinutes: Number(v) })
                   replan()
                 }}
-                options={LENGTHS.some((l) => l.value === String(length)) ? LENGTHS : [...LENGTHS, { value: String(length), label: `${length}m` }]}
+                options={(LENGTHS.some((l) => l.value === String(length)) ? LENGTHS : [...LENGTHS, { value: String(length), label: '' }]).map((l) => ({
+                  value: l.value,
+                  label: l.label ? t(l.label) : t('{m}m', { m: length }),
+                }))}
               />
             </div>
           </div>
           <div className="flex flex-wrap items-end gap-2">
-            <Field label="Study from">
+            <Field label={t('Study from')}>
               <input
                 type="time"
                 className="field w-36"
@@ -259,7 +264,7 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                 }}
               />
             </Field>
-            <Field label="Until">
+            <Field label={t('Until')}>
               <input
                 type="time"
                 className="field w-36"
@@ -272,28 +277,28 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
               />
             </Field>
           </div>
-          {!windowOk && <p className="text-sm text-rose-600 dark:text-rose-400">Leave at least one session’s length between those times.</p>}
+          {!windowOk && <p className="text-sm text-rose-600 dark:text-rose-400">{t('Leave at least one session’s length between those times.')}</p>}
 
           <section>
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-semibold">The plan</h3>
+              <h3 className="text-sm font-semibold">{t('The plan')}</h3>
               {edited && (
                 <button type="button" onClick={replan} className="text-xs font-medium text-accent-600 hover:underline dark:text-accent-400">
-                  Start again
+                  {t('Start again')}
                 </button>
               )}
             </div>
             {!plan ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">Looking at your calendar…</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{t('Looking at your calendar…')}</p>
             ) : (
               <>
                 {plan.unplaced > 0 && !edited && (
                   <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
-                    {plan.unplaced} {plan.unplaced === 1 ? 'session didn’t' : 'sessions didn’t'} fit around your calendar. Widen the hours or plan fewer.
+                    {tn(plan.unplaced, '{n} session didn’t fit around your calendar. Widen the hours or plan fewer.', '{n} sessions didn’t fit around your calendar. Widen the hours or plan fewer.')}
                   </p>
                 )}
                 {list.length === 0 ? (
-                  <p className="text-sm text-slate-500 dark:text-slate-400">Nothing fits yet. Try other study hours.</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400">{t('Nothing fits yet. Try other study hours.')}</p>
                 ) : (
                   <ol className="space-y-2">
                     {list.map((s, i) => (
@@ -301,7 +306,7 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                         <div className="flex items-center gap-2">
                           <input
                             type="date"
-                            aria-label={`Session ${i + 1} day`}
+                            aria-label={t('Session {n} day', { n: i + 1 })}
                             className="field min-w-0 flex-1 px-2 py-1.5"
                             value={s.date}
                             min={today}
@@ -310,7 +315,7 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                           />
                           <input
                             type="time"
-                            aria-label={`Session ${i + 1} start`}
+                            aria-label={t('Session {n} start', { n: i + 1 })}
                             className="field w-32 shrink-0 px-2 py-1.5"
                             value={s.start}
                             onChange={(e) => {
@@ -320,13 +325,13 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                               editAt(i, { start: v, end: minutesToTime(Math.min(timeToMinutes(v) + mins, 23 * 60 + 59)) })
                             }}
                           />
-                          <IconButton label={`Remove session ${i + 1}`} className="h-8 w-8 shrink-0" onClick={() => setEdited(list.filter((_, j) => j !== i))}>
+                          <IconButton label={t('Remove session {n}', { n: i + 1 })} className="h-8 w-8 shrink-0" onClick={() => setEdited(list.filter((_, j) => j !== i))}>
                             <X size={15} />
                           </IconButton>
                         </div>
                         <input
                           className="field mt-2 px-2 py-1.5 text-sm"
-                          aria-label={`Session ${i + 1} topic`}
+                          aria-label={t('Session {n} topic', { n: i + 1 })}
                           value={s.topic}
                           onChange={(e) => editAt(i, { topic: e.target.value })}
                           placeholder={sessionTitle(exam, course, '')}
@@ -335,11 +340,11 @@ export function RevisionSheet({ exam, course, onClose }: { exam: Exam; course?: 
                     ))}
                   </ol>
                 )}
-                <Button size="sm" variant="ghost" className="mt-2 -ml-1" onClick={addSession}>
-                  <Plus size={14} /> Add a session
+                <Button size="sm" variant="ghost" className="mt-2 -ms-1" onClick={addSession}>
+                  <Plus size={14} /> {t('Add a session')}
                 </Button>
                 <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-                  Saved as tasks in your “Revision” list, with a reminder at each start time. More of them land near the exam.
+                  {t('Saved as tasks in your “Revision” list, with a reminder at each start time. More of them land near the exam.')}
                 </p>
               </>
             )}

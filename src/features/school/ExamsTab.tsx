@@ -1,9 +1,10 @@
-import { addDays, format } from 'date-fns'
+import { addDays } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { BookOpenCheck, ChevronDown, ClipboardList, MapPin, Plus, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { db, newId } from '../../db'
 import { Button, Empty, Field, Sheet, cx } from '../../components/ui'
+import { formatDateFns, t, tn } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
 import { formatTime, fromKey, toKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -33,17 +34,17 @@ export function ExamsTab({ exams, courses, now }: { exams: Exam[]; courses: Cour
     <div>
       <div className="mb-3 flex min-h-9 items-center justify-between gap-3">
         <p className="text-sm text-slate-500 dark:text-slate-400">
-          {upcoming.length === 0 ? 'Nothing coming up' : `${upcoming.length} coming up`}
+          {upcoming.length === 0 ? t('Nothing coming up') : tn(upcoming.length, '{n} coming up', '{n} coming up')}
         </p>
         <Button variant="primary" size="sm" onClick={newExam}>
-          <Plus size={15} /> Add exam
+          <Plus size={15} /> {t('Add exam')}
         </Button>
       </div>
 
       {upcoming.length === 0 ? (
         <div className="card">
-          <Empty icon={<ClipboardList size={40} />} title="No exams coming up">
-            Add your exam dates to see a countdown here and on your hub, and plan your revision.
+          <Empty icon={<ClipboardList size={40} />} title={t('No exams coming up')}>
+            {t('Add your exam dates to see a countdown here and on your hub, and plan your revision.')}
           </Empty>
         </div>
       ) : (
@@ -74,8 +75,8 @@ export function ExamsTab({ exams, courses, now }: { exams: Exam[]; courses: Cour
             aria-expanded={showPast}
             className="flex items-center gap-1 px-1 py-1 text-xs font-semibold tracking-wide text-slate-400 uppercase hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
           >
-            <ChevronDown size={14} className={cx('transition', !showPast && '-rotate-90')} />
-            Past ({past.length})
+            <ChevronDown size={14} className={cx('transition', !showPast && '-rotate-90 rtl:rotate-90')} />
+            {t('Past ({count})', { count: past.length })}
           </button>
           {showPast && (
             <ul className="mt-1 space-y-2 opacity-70">
@@ -117,17 +118,17 @@ function ExamRow({
   const planned = !!progress?.total
   return (
     <li className="card overflow-hidden">
-      <button type="button" onClick={() => onOpen(exam)} className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+      <button type="button" onClick={() => onOpen(exam)} className="flex w-full items-center gap-3 p-3 text-start transition hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
         <span className="flex w-12 shrink-0 flex-col items-center rounded-xl bg-slate-50 py-1.5 dark:bg-slate-800/60">
-          <span className="text-[10px] font-semibold tracking-wide text-slate-400 uppercase">{format(d, 'MMM')}</span>
-          <span className="text-lg leading-tight font-bold tabular-nums">{format(d, 'd')}</span>
-          <span className="text-[10px] text-slate-400">{format(d, 'EEE')}</span>
+          <span className="max-w-full truncate px-0.5 text-xs font-semibold tracking-wide text-slate-400 uppercase">{formatDateFns(d, 'MMM')}</span>
+          <span className="text-lg leading-tight font-bold tabular-nums">{formatDateFns(d, 'd')}</span>
+          <span className="max-w-full truncate px-0.5 text-xs text-slate-400">{formatDateFns(d, 'EEE')}</span>
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{exam.title}</span>
           <span className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-slate-500 dark:text-slate-400">
             {course && <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[asColor(course.color)])} />}
-            <span className="truncate">{course ? course.name : 'No course'}</span>
+            <span className="truncate">{course ? course.name : t('No course')}</span>
           </span>
           {(exam.time || exam.room) && (
             <span className="mt-0.5 flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
@@ -148,18 +149,18 @@ function ExamRow({
           {planned ? (
             <>
               <span className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400">
-                {progress!.done} of {progress!.total} revision sessions done
+                {t('{done} of {total} revision sessions done', { done: progress!.done, total: progress!.total })}
               </span>
               <div className="h-1.5 w-12 shrink-0 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                 <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(progress!.done / progress!.total) * 100}%` }} />
               </div>
             </>
           ) : (
-            <span className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400">No revision planned yet</span>
+            <span className="min-w-0 flex-1 truncate text-xs text-slate-500 dark:text-slate-400">{t('No revision planned yet')}</span>
           )}
           {canPlan && (
-            <Button size="sm" variant="ghost" className="-mr-1.5 shrink-0" onClick={() => onPlan(exam)}>
-              {planned ? 'Re-plan' : 'Plan revision'}
+            <Button size="sm" variant="ghost" className="-me-1.5 shrink-0" onClick={() => onPlan(exam)}>
+              {planned ? t('Re-plan') : t('Plan revision')}
             </Button>
           )}
         </div>
@@ -185,7 +186,7 @@ function ExamSheet({ exam, courses, onClose }: { exam: Exam; courses: Course[]; 
     <Sheet
       open
       onClose={onClose}
-      title={isNew ? 'New exam' : 'Edit exam'}
+      title={isNew ? t('New exam') : t('Edit exam')}
       footer={
         <>
           {!isNew ? (
@@ -196,13 +197,13 @@ function ExamSheet({ exam, courses, onClose }: { exam: Exam; courses: Course[]; 
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" onClick={save} disabled={!d.title.trim() || !d.date}>
-            {isNew ? 'Add exam' : 'Save'}
+            {isNew ? t('Add exam') : t('Save')}
           </Button>
         </>
       }
@@ -214,9 +215,9 @@ function ExamSheet({ exam, courses, onClose }: { exam: Exam; courses: Course[]; 
           void save()
         }}
       >
-        <Field label="Course">
+        <Field label={t('Course')}>
           <select className="field" value={d.courseId ?? ''} onChange={(e) => set('courseId', e.target.value || undefined)}>
-            <option value="">No course</option>
+            <option value="">{t('No course')}</option>
             {choices.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.code ? `${c.name} (${c.code})` : c.name}
@@ -224,22 +225,22 @@ function ExamSheet({ exam, courses, onClose }: { exam: Exam; courses: Course[]; 
             ))}
           </select>
         </Field>
-        <Field label="Title">
-          <input className="field" value={d.title} autoFocus={isNew} onChange={(e) => set('title', e.target.value)} placeholder="e.g. Midterm, Final, Quiz 2" />
+        <Field label={t('Title')}>
+          <input className="field" value={d.title} autoFocus={isNew} onChange={(e) => set('title', e.target.value)} placeholder={t('e.g. Midterm, Final, Quiz 2')} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Date">
+          <Field label={t('Date')}>
             <input type="date" className="field" value={d.date} onChange={(e) => set('date', e.target.value)} />
           </Field>
-          <Field label="Time">
+          <Field label={t('Time')}>
             <input type="time" className="field" value={d.time ?? ''} onChange={(e) => set('time', e.target.value || undefined)} />
           </Field>
         </div>
-        <Field label="Room" hint="With a room, you get a “time to leave” alert on the day.">
-          <input className="field" value={d.room ?? ''} onChange={(e) => set('room', e.target.value)} placeholder="Hall, building, seat…" />
+        <Field label={t('Room')} hint={t('With a room, you get a “time to leave” alert on the day.')}>
+          <input className="field" value={d.room ?? ''} onChange={(e) => set('room', e.target.value)} placeholder={t('Hall, building, seat…')} />
         </Field>
-        <Field label="Notes">
-          <textarea className="field min-h-20" value={d.notes ?? ''} onChange={(e) => set('notes', e.target.value)} placeholder="Chapters, what to bring…" />
+        <Field label={t('Notes')}>
+          <textarea className="field min-h-20" value={d.notes ?? ''} onChange={(e) => set('notes', e.target.value)} placeholder={t('Chapters, what to bring…')} />
         </Field>
         <button type="submit" hidden />
       </form>

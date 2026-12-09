@@ -1,3 +1,4 @@
+import { msg } from '../../i18n'
 import type { Assessment, Course } from '../../types'
 
 /** GPA out of 4.0 or 5.0. */
@@ -172,14 +173,14 @@ export function gpa(entries: { credits?: number; points: number | null | undefin
  * "18 / 20"). Returns undefined when blank or not understood.
  */
 export function parseScore(text: string): number | undefined {
-  const t = text.trim().replace(',', '.')
-  if (!t) return undefined
-  const frac = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(t)
+  const s = text.trim().replace(',', '.')
+  if (!s) return undefined
+  const frac = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(s)
   if (frac) {
     const [got, outOf] = [Number(frac[1]), Number(frac[2])]
     return outOf > 0 ? clean((got / outOf) * 100) : undefined
   }
-  const pct = /^(\d+(?:\.\d+)?)\s*%?$/.exec(t)
+  const pct = /^(\d+(?:\.\d+)?)\s*%?$/.exec(s)
   return pct ? Number(pct[1]) : undefined
 }
 
@@ -197,10 +198,10 @@ export interface Target {
 }
 
 export const UK_CLASSES: Target[] = [
-  { label: 'First', percent: 70 },
+  { label: msg('First'), percent: 70 },
   { label: '2:1', percent: 60 },
   { label: '2:2', percent: 50 },
-  { label: 'Third', percent: 40 },
+  { label: msg('Third'), percent: 40 },
 ]
 
 export const DEFAULT_CUSTOM_TARGETS = [70, 60, 50]

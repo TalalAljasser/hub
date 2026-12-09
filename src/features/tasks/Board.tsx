@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, CalendarDays, Check, ListChecks, RotateCcw } from 'lucide-react'
 import { useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { cx } from '../../components/ui'
+import { formatNumber, msg, t } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
 import { formatTime, relativeDay, todayKey } from '../../lib/dates'
 import { sortTasks } from '../../store'
@@ -11,9 +12,9 @@ import { columnOf, isLate, type Column } from './logic'
 type Counts = Map<string, { done: number; total: number }>
 
 const COLUMNS: { id: Column; title: string; empty: string }[] = [
-  { id: 'todo', title: 'To do', empty: 'Nothing waiting.' },
-  { id: 'doing', title: 'Doing', empty: 'Move a task here when you start it.' },
-  { id: 'done', title: 'Done today', empty: 'Finished tasks land here.' },
+  { id: 'todo', title: msg('To do'), empty: msg('Nothing waiting.') },
+  { id: 'doing', title: msg('Doing'), empty: msg('Move a task here when you start it.') },
+  { id: 'done', title: msg('Done today'), empty: msg('Finished tasks land here.') },
 ]
 
 /** Can this device drag with a mouse or trackpad? (Phones move cards with buttons instead.) */
@@ -27,27 +28,27 @@ export function Board({ tasks, lists, counts, onOpen }: { tasks: Task[]; lists: 
   const [scope, setScope] = useState('')
   const [over, setOver] = useState<Column | null>(null)
   const today = todayKey()
-  const shown = tasks.filter((t) => !scope || t.listId === scope)
+  const shown = tasks.filter((x) => !scope || x.listId === scope)
   const col = (c: Column) => {
-    const ts = shown.filter((t) => columnOf(t, today) === c)
+    const ts = shown.filter((x) => columnOf(x, today) === c)
     return c === 'done' ? ts.sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0)) : sortTasks(ts)
   }
-  const byId = new Map(tasks.map((t) => [t.id, t]))
+  const byId = new Map(tasks.map((x) => [x.id, x]))
   const active = lists.filter((l) => !l.archived)
 
   function drop(e: DragEvent, c: Column) {
     e.preventDefault()
     setOver(null)
-    const t = byId.get(e.dataTransfer.getData('text/plain'))
-    if (t && columnOf(t, today) !== c) void moveWithFeedback(t, c)
+    const task = byId.get(e.dataTransfer.getData('text/plain'))
+    if (task && columnOf(task, today) !== c) void moveWithFeedback(task, c)
   }
 
   return (
     <div>
       <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="hidden text-sm text-slate-500 sm:block dark:text-slate-400">{canDrag ? 'Drag cards between columns.' : 'Use the buttons on a card to move it.'}</p>
-        <select className="field w-auto max-w-[60%] py-1.5 text-sm" value={scope} onChange={(e) => setScope(e.target.value)} aria-label="Which tasks">
-          <option value="">All tasks</option>
+        <p className="hidden text-sm text-slate-500 sm:block dark:text-slate-400">{canDrag ? t('Drag cards between columns.') : t('Use the buttons on a card to move it.')}</p>
+        <select className="field w-auto max-w-[60%] py-1.5 text-sm" value={scope} onChange={(e) => setScope(e.target.value)} aria-label={t('Which tasks')}>
+          <option value="">{t('All tasks')}</option>
           {active.map((l) => (
             <option key={l.id} value={l.id}>
               {l.name}
@@ -65,7 +66,7 @@ export function Board({ tasks, lists, counts, onOpen }: { tasks: Task[]; lists: 
                 'flex w-[82%] shrink-0 snap-start flex-col rounded-2xl border bg-slate-100/70 p-2 transition md:w-auto dark:bg-slate-900/60',
                 over === id ? 'border-accent-500 ring-2 ring-accent-500/30' : 'border-transparent',
               )}
-              aria-label={title}
+              aria-label={t(title)}
               onDragOver={(e) => {
                 if (!canDrag) return
                 e.preventDefault()
@@ -77,13 +78,13 @@ export function Board({ tasks, lists, counts, onOpen }: { tasks: Task[]; lists: 
               onDrop={(e) => drop(e, id)}
             >
               <h3 className="flex items-center justify-between px-1.5 pt-0.5 pb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-                {title}
-                <span className="tabular-nums">{items.length}</span>
+                {t(title)}
+                <span className="tabular-nums">{formatNumber(items.length)}</span>
               </h3>
               <ul className="flex min-h-24 flex-1 flex-col gap-2">
-                {items.length === 0 && <li className="px-1.5 py-3 text-xs text-slate-400 dark:text-slate-500">{empty}</li>}
-                {items.map((t) => (
-                  <Card key={t.id} task={t} column={id} list={lists.find((l) => l.id === t.listId)} steps={counts.get(t.id)} onOpen={onOpen} />
+                {items.length === 0 && <li className="px-1.5 py-3 text-xs text-slate-400 dark:text-slate-500">{t(empty)}</li>}
+                {items.map((x) => (
+                  <Card key={x.id} task={x} column={id} list={lists.find((l) => l.id === x.listId)} steps={counts.get(x.id)} onOpen={onOpen} />
                 ))}
               </ul>
             </section>
@@ -124,7 +125,7 @@ function Card({ task, column, list, steps, onOpen }: { task: Task; column: Colum
         )}
         {steps && (
           <span className="inline-flex items-center gap-1 tabular-nums">
-            <ListChecks size={12} /> {steps.done}/{steps.total}
+            <ListChecks size={12} /> {formatNumber(steps.done)}/{formatNumber(steps.total)}
           </span>
         )}
         {list && (
@@ -135,15 +136,15 @@ function Card({ task, column, list, steps, onOpen }: { task: Task; column: Colum
         )}
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {column === 'todo' && <MoveButton onClick={move('doing')} icon={<ArrowRight size={13} />} label="Start" />}
+        {column === 'todo' && <MoveButton onClick={move('doing')} icon={<ArrowRight size={13} className="rtl:-scale-x-100" />} label={t('Start')} />}
         {column === 'doing' && (
           <>
-            <MoveButton onClick={move('todo')} icon={<ArrowLeft size={13} />} label="To do" />
-            <MoveButton onClick={move('done')} icon={<Check size={13} />} label="Done" strong />
+            <MoveButton onClick={move('todo')} icon={<ArrowLeft size={13} className="rtl:-scale-x-100" />} label={t('To do')} />
+            <MoveButton onClick={move('done')} icon={<Check size={13} />} label={t('Done')} strong />
           </>
         )}
-        {column === 'done' && <MoveButton onClick={move('doing')} icon={<RotateCcw size={13} />} label="Reopen" />}
-        {column === 'todo' && <MoveButton onClick={move('done')} icon={<Check size={13} />} label="Done" />}
+        {column === 'done' && <MoveButton onClick={move('doing')} icon={<RotateCcw size={13} />} label={t('Reopen')} />}
+        {column === 'todo' && <MoveButton onClick={move('done')} icon={<Check size={13} />} label={t('Done')} />}
       </div>
     </li>
   )

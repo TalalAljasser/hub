@@ -1,4 +1,5 @@
 import { toast } from '../../components/Toast'
+import { t } from '../../i18n'
 import { relativeDay } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { completeTask, moveToColumn, snoozeTask } from '../../store'
@@ -18,9 +19,9 @@ export async function finishTask(task: Task): Promise<void> {
   haptic('success')
   try {
     const { next, undo } = await completeTask(task)
-    toast(next ? `Done. Next: ${dayWords(next)}` : `Done: ${task.title}`, { undo, tone: 'success' })
+    toast(next ? t('Done. Next: {day}', { day: dayWords(next) }) : t('Done: {title}', { title: task.title }), { undo, tone: 'success' })
   } catch {
-    toast('Couldn’t tick that off. Try again.', { tone: 'error' })
+    toast(t('Couldn’t tick that off. Try again.'), { tone: 'error' })
   }
 }
 
@@ -29,9 +30,9 @@ export async function snoozeWithUndo(task: Task, day: string): Promise<void> {
   haptic()
   try {
     const undo = await snoozeTask(task, day)
-    toast(`Snoozed until ${dayWords(day)}`, { undo })
+    toast(t('Snoozed until {day}', { day: dayWords(day) }), { undo })
   } catch {
-    toast('Couldn’t snooze that. Try again.', { tone: 'error' })
+    toast(t('Couldn’t snooze that. Try again.'), { tone: 'error' })
   }
 }
 
@@ -39,5 +40,5 @@ export async function snoozeWithUndo(task: Task, day: string): Promise<void> {
 export async function moveWithFeedback(task: Task, column: Column): Promise<void> {
   haptic(column === 'done' ? 'success' : 'light')
   const done = await moveToColumn(task, column)
-  if (done) toast(done.next ? `Done. Next: ${dayWords(done.next)}` : `Done: ${task.title}`, { undo: done.undo, tone: 'success' })
+  if (done) toast(done.next ? t('Done. Next: {day}', { day: dayWords(done.next) }) : t('Done: {title}', { title: task.title }), { undo: done.undo, tone: 'success' })
 }

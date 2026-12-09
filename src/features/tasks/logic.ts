@@ -1,4 +1,5 @@
-import { addDays, differenceInCalendarDays, format, getDay } from 'date-fns'
+import { addDays, differenceInCalendarDays, getDay } from 'date-fns'
+import { formatDateFns, t, tn } from '../../i18n'
 import { dayKeyOf, fromKey, repeatDayOf, rollForward, toKey } from '../../lib/dates'
 import type { Task, TaskList } from '../../types'
 
@@ -49,11 +50,11 @@ export function snoozePatch(t: Task, day: string): Partial<Task> {
 }
 
 /** What snoozing does to this task, in a line. */
-export function snoozeNote(t: Pick<Task, 'due' | 'repeat' | 'feedId'>): string {
-  if (!t.due) return 'It comes back to Today on that day.'
-  if (t.repeat) return 'It keeps its repeat days and stays out of Today until then.'
-  if (t.feedId) return 'Its deadline stays the same; it stays out of Today until then.'
-  return 'Its date moves to that day.'
+export function snoozeNote(task: Pick<Task, 'due' | 'repeat' | 'feedId'>): string {
+  if (!task.due) return t('It comes back to Today on that day.')
+  if (task.repeat) return t('It keeps its repeat days and stays out of Today until then.')
+  if (task.feedId) return t('Its deadline stays the same; it stays out of Today until then.')
+  return t('Its date moves to that day.')
 }
 
 /** "Snooze" on a swipe: the day after today, or after the day it's already on. */
@@ -83,7 +84,7 @@ export interface SnoozeChoice {
  * Quick snooze choices: tomorrow, the weekend and the start of next week, in the
  * person's own weekend. Only days later than where the task already is.
  */
-export function snoozeChoices(t: Dated, now: Date, country: string): SnoozeChoice[] {
+export function snoozeChoices(task: Dated, now: Date, country: string): SnoozeChoice[] {
   const today = toKey(now)
   const dow = getDay(now)
   const ws = weekendStart(country)
@@ -96,11 +97,11 @@ export function snoozeChoices(t: Dated, now: Date, country: string): SnoozeChoic
   const weekend = addDays(now, daysTo(ws))
   const nextWeek = addDays(now, daysTo((ws + 2) % 7))
   const raw: [SnoozeChoice['id'], string, Date][] = [
-    ['tomorrow', 'Tomorrow', addDays(now, 1)],
-    ['weekend', inWeekend ? 'Next weekend' : 'This weekend', weekend],
-    ['nextweek', 'Next week', nextWeek],
+    ['tomorrow', t('Tomorrow'), addDays(now, 1)],
+    ['weekend', inWeekend ? t('Next weekend') : t('This weekend'), weekend],
+    ['nextweek', t('Next week'), nextWeek],
   ]
-  const after = showDay(t)
+  const after = showDay(task)
   const floor = after && after > today ? after : today
   const seen = new Set<string>()
   const out: SnoozeChoice[] = []
@@ -108,7 +109,7 @@ export function snoozeChoices(t: Dated, now: Date, country: string): SnoozeChoic
     const day = toKey(d)
     if (day <= floor || seen.has(day)) continue
     seen.add(day)
-    out.push({ id, label, day, when: format(d, 'EEE d MMM') })
+    out.push({ id, label, day, when: formatDateFns(d, 'EEE d MMM') })
   }
   return out.sort((a, b) => a.day.localeCompare(b.day))
 }
@@ -186,10 +187,10 @@ export function projectProgress(tasks: Task[], listId: string): { done: number; 
 export function dueLabel(due: string, today: string): string {
   const n = differenceInCalendarDays(fromKey(due), fromKey(today))
   if (Number.isNaN(n)) return ''
-  if (n === 0) return 'Due today'
-  if (n === 1) return 'Due tomorrow'
-  if (n > 1) return n < 60 ? `Due in ${n} days` : `Due ${format(fromKey(due), 'd MMM yyyy')}`
-  return n === -1 ? '1 day late' : `${-n} days late`
+  if (n === 0) return t('Due today')
+  if (n === 1) return t('Due tomorrow')
+  if (n > 1) return n < 60 ? tn(n, 'Due in {n} day', 'Due in {n} days') : t('Due {date}', { date: formatDateFns(fromKey(due), 'd MMM yyyy') })
+  return tn(-n, '{n} day late', '{n} days late')
 }
 
 /** owner/repo from a GitHub repository link; null for anything else. */
@@ -207,12 +208,12 @@ export function timeAgo(iso: string, now: Date): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   const days = differenceInCalendarDays(now, d)
-  if (days <= 0) return 'today'
-  if (days === 1) return 'yesterday'
-  if (days < 14) return `${days} days ago`
-  if (days < 60) return `${Math.round(days / 7)} weeks ago`
-  if (days < 730) return `${Math.round(days / 30.44)} months ago`
-  return `${Math.round(days / 365.25)} years ago`
+  if (days <= 0) return t('today')
+  if (days === 1) return t('yesterday')
+  if (days < 14) return tn(days, '{n} day ago', '{n} days ago')
+  if (days < 60) return tn(Math.round(days / 7), '{n} week ago', '{n} weeks ago')
+  if (days < 730) return tn(Math.round(days / 30.44), '{n} month ago', '{n} months ago')
+  return tn(Math.round(days / 365.25), '{n} year ago', '{n} years ago')
 }
 
 /** A link someone typed without https:// still opens. Only web links are allowed. */
@@ -241,18 +242,18 @@ export function columnOf(t: Task, today: string): Column | null {
 
 /* ---------- Early reminders ---------- */
 
-export const REMIND_OPTIONS: { value: number; label: string }[] = [
-  { value: 60, label: '1 hour before' },
-  { value: 1440, label: '1 day before' },
-  { value: 2880, label: '2 days before' },
-  { value: 10080, label: '1 week before' },
-]
+/** 1 hour, 1 day, 2 days and 1 week before. The label is read when shown, so it's in the app's language. */
+export const REMIND_OPTIONS: { value: number; label: string }[] = [60, 1440, 2880, 10080].map((value) => ({
+  value,
+  get label() {
+    return remindLabel(value)
+  },
+}))
 
 /** 60 -> "1 hour before", 2880 -> "2 days before", 90 -> "90 minutes before" */
 export function remindLabel(minutes: number): string {
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'} before`
-  if (minutes % 10080 === 0) return plural(minutes / 10080, 'week')
-  if (minutes % 1440 === 0) return plural(minutes / 1440, 'day')
-  if (minutes % 60 === 0) return plural(minutes / 60, 'hour')
-  return plural(minutes, 'minute')
+  if (minutes % 10080 === 0) return tn(minutes / 10080, '{n} week before', '{n} weeks before')
+  if (minutes % 1440 === 0) return tn(minutes / 1440, '{n} day before', '{n} days before')
+  if (minutes % 60 === 0) return tn(minutes / 60, '{n} hour before', '{n} hours before')
+  return tn(minutes, '{n} minute before', '{n} minutes before')
 }

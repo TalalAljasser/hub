@@ -1,4 +1,5 @@
 import { addDays, addWeeks, startOfWeek, subDays } from 'date-fns'
+import { formatNumber, t } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { StudySession } from '../../types'
 import { weekStart as firstDayOfWeek } from '../../lib/dates'
@@ -150,8 +151,8 @@ export function studyStreak(sessions: Pick<StudySession, 'start' | 'minutes'>[],
 export function formatMinutes(min: number): string {
   const m = Math.max(0, Math.round(min))
   const h = Math.floor(m / 60)
-  if (h === 0) return `${m}m`
-  return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
+  if (h === 0) return t('{m}m', { m })
+  return m % 60 ? t('{h}h {m}m', { h, m: m % 60 }) : t('{h}h', { h })
 }
 
 /** Time left on the clock face: "24:59", "1:02:03". Rounds up so a fresh timer shows "25:00". */
@@ -160,6 +161,6 @@ export function formatCountdown(ms: number): string {
   const h = Math.floor(total / 3600)
   const m = Math.floor((total % 3600) / 60)
   const s = total % 60
-  const ss = String(s).padStart(2, '0')
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
+  const two = (n: number) => formatNumber(n, { minimumIntegerDigits: 2 })
+  return h > 0 ? `${formatNumber(h)}:${two(m)}:${two(s)}` : `${formatNumber(m)}:${two(s)}`
 }

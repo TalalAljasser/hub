@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, getDay } from 'date-fns'
+import { LOCALE, formatDateFns, t, tn } from '../../i18n'
 import { addMinutesToTime, eventsOn, formatTime, fromKey, timeToMinutes, toKey } from '../../lib/dates'
 import type { CalEvent, Course, Exam } from '../../types'
 import { DAY_MIN, daysBetween, durationMin, toMin } from '../calendar/time'
@@ -8,8 +9,16 @@ import { DAY_MIN, daysBetween, durationMin, toMin } from '../calendar/time'
  * The Calendar starts its weeks on the device's usual first day instead.
  */
 
-export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-export const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** A Sunday, to name the days of the week from. */
+const SUNDAY = new Date(2023, 0, 1)
+
+/** 0 = Sunday … 6 = Saturday -> 'Sunday' … 'Saturday', in the app's language. */
+export const dayName = (day: number) => formatDateFns(addDays(SUNDAY, day), 'EEEE')
+
+/** 0 = Sunday … 6 = Saturday -> 'Sun' … 'Sat', in the app's language. */
+export const shortDay = (day: number) => formatDateFns(addDays(SUNDAY, day), 'EEE')
+
+const dayList = new Intl.ListFormat(LOCALE, { style: 'short', type: 'unit' })
 
 /* ---------- Class times (stored as weekly calendar events) ---------- */
 
@@ -100,7 +109,7 @@ export function sessionSummary(events: CalEvent[]): string {
   return [...byStart.entries()]
     .map(([start, days]) => ({ start, days: [...days].sort((a, b) => a - b) }))
     .sort((a, b) => a.days[0] - b.days[0] || a.start.localeCompare(b.start))
-    .map(({ start, days }) => `${days.map((d) => SHORT_DAYS[d]).join(', ')} ${formatTime(start)}`)
+    .map(({ start, days }) => `${dayList.format(days.map(shortDay))} ${formatTime(start)}`)
     .join(' · ')
 }
 
@@ -150,15 +159,16 @@ export type Urgency = 'now' | 'soon' | 'week' | 'later' | 'past'
 /** "today 9:00 AM", "tomorrow", "in 5 days", "in 3 weeks", with how urgent it is. */
 export function examCountdown(exam: Pick<Exam, 'date' | 'time'>, now: Date): { label: string; urgency: Urgency } {
   const days = differenceInCalendarDays(fromKey(exam.date), now)
-  const at = exam.time ? ` ${formatTime(exam.time)}` : ''
-  if (days < 0) return { label: days === -1 ? 'yesterday' : `${-days} days ago`, urgency: 'past' }
-  if (days === 0) return { label: `today${at}`, urgency: 'now' }
-  if (days === 1) return { label: `tomorrow${at}`, urgency: 'now' }
-  if (days <= 3) return { label: `in ${days} days`, urgency: 'soon' }
-  if (days <= 7) return { label: `in ${days} days`, urgency: 'week' }
-  if (days < 14) return { label: `in ${days} days`, urgency: 'later' }
-  if (days < 60) return { label: `in ${Math.floor(days / 7)} weeks`, urgency: 'later' }
-  return { label: `in ${Math.floor(days / 30)} months`, urgency: 'later' }
+  const at = exam.time ? formatTime(exam.time) : ''
+  if (days < 0) return { label: days === -1 ? t('yesterday') : tn(-days, '{n} day ago', '{n} days ago'), urgency: 'past' }
+  if (days === 0) return { label: at ? t('today {time}', { time: at }) : t('today'), urgency: 'now' }
+  if (days === 1) return { label: at ? t('tomorrow {time}', { time: at }) : t('tomorrow'), urgency: 'now' }
+  const inDays = tn(days, 'in {n} day', 'in {n} days')
+  if (days <= 3) return { label: inDays, urgency: 'soon' }
+  if (days <= 7) return { label: inDays, urgency: 'week' }
+  if (days < 14) return { label: inDays, urgency: 'later' }
+  if (days < 60) return { label: tn(Math.floor(days / 7), 'in {n} week', 'in {n} weeks'), urgency: 'later' }
+  return { label: tn(Math.floor(days / 30), 'in {n} month', 'in {n} months'), urgency: 'later' }
 }
 
 const byWhen = (a: Pick<Exam, 'date' | 'time'>, b: Pick<Exam, 'date' | 'time'>) =>

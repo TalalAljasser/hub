@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { TabBar, type TabItem } from '../components/TabBar'
+import { msg, t } from '../i18n'
 import { useNow } from '../lib/hooks'
 import type { PageProps } from '../features/types'
 import { ApplicationsTab } from '../features/school/ApplicationsTab'
@@ -15,16 +16,16 @@ import type { Course } from '../types'
 type Tab = 'timetable' | 'exams' | 'grades' | 'study' | 'applications'
 
 const TABS: TabItem<Tab>[] = [
-  { value: 'timetable', label: 'Timetable' },
-  { value: 'exams', label: 'Exams' },
-  { value: 'grades', label: 'Grades' },
-  { value: 'study', label: 'Study' },
-  { value: 'applications', label: 'Applications' },
+  { value: 'timetable', label: msg('Timetable') },
+  { value: 'exams', label: msg('Exams') },
+  { value: 'grades', label: msg('Grades') },
+  { value: 'study', label: msg('Study') },
+  { value: 'applications', label: msg('Applications') },
 ]
 
 export function SchoolPage({ go, params }: PageProps) {
   const raw = params.get('tab')
-  const tab: Tab = TABS.some((t) => t.value === raw) ? (raw as Tab) : 'timetable'
+  const tab: Tab = TABS.some((x) => x.value === raw) ? (raw as Tab) : 'timetable'
   const now = useNow()
   const courses = useCourses()
   const classEvents = useClassEvents()
@@ -37,7 +38,7 @@ export function SchoolPage({ go, params }: PageProps) {
 
   return (
     <div>
-      <TabBar label="School sections" className="mb-4" tabs={TABS} value={tab} onChange={(t) => go('school', { tab: t })} />
+      <TabBar label={t('School sections')} className="mb-4" tabs={TABS.map((x) => ({ ...x, label: t(x.label) }))} value={tab} onChange={(v) => go('school', { tab: v })} />
 
       {tab === 'timetable' && (
         <div className="space-y-4">
