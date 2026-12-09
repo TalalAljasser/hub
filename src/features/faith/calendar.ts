@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, getDay } from 'date-fns'
+import { formatNumber, msg, t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 
 /**
@@ -14,19 +15,20 @@ export interface HijriParts {
   day: number
 }
 
+/** English, marked with msg(): show with t(). */
 export const HIJRI_MONTHS = [
-  'Muharram',
-  'Safar',
-  'Rabi al-Awwal',
-  'Rabi al-Thani',
-  'Jumada al-Ula',
-  'Jumada al-Akhirah',
-  'Rajab',
-  'Shaban',
-  'Ramadan',
-  'Shawwal',
-  'Dhul Qadah',
-  'Dhul Hijjah',
+  msg('Muharram'),
+  msg('Safar'),
+  msg('Rabi al-Awwal'),
+  msg('Rabi al-Thani'),
+  msg('Jumada al-Ula'),
+  msg('Jumada al-Akhirah'),
+  msg('Rajab'),
+  msg('Shaban'),
+  msg('Ramadan'),
+  msg('Shawwal'),
+  msg('Dhul Qadah'),
+  msg('Dhul Hijjah'),
 ]
 
 const partsFmt = (() => {
@@ -51,9 +53,9 @@ export function hijriOf(d: Date): HijriParts | null {
   }
 }
 
-/** "29 Jumada al-Akhirah 1448" */
+/** "29 Jumada al-Akhirah 1448" (in Arabic: 29 جمادى الآخرة 1448) */
 export function hijriLabel(h: HijriParts, withYear = true): string {
-  return `${h.day} ${HIJRI_MONTHS[h.month - 1]}${withYear ? ` ${h.year}` : ''}`
+  return `${formatNumber(h.day)} ${t(HIJRI_MONTHS[h.month - 1])}${withYear ? ` ${formatNumber(h.year, { useGrouping: false })}` : ''}`
 }
 
 export type IslamicDayId = 'new-year' | 'ashura' | 'ramadan' | 'eid-fitr' | 'dhul-hijjah' | 'arafah' | 'eid-adha'
@@ -62,25 +64,27 @@ export interface IslamicDay {
   id: IslamicDayId
   month: number
   day: number
+  /** English, marked with msg(): show with t() */
   name: string
-  /** A line about it */
+  /** A line about it (English, marked with msg()) */
   note: string
   /** Runs until this Hijri day of the same month (the first ten days), or the month's end (Ramadan) */
   untilDay?: number | 'end'
 }
 
 export const ISLAMIC_DAYS: IslamicDay[] = [
-  { id: 'new-year', month: 1, day: 1, name: 'Islamic New Year', note: 'The first of Muharram.' },
-  { id: 'ashura', month: 1, day: 10, name: 'Ashura', note: 'A sunnah fast, with the day before (or after) it.' },
-  { id: 'ramadan', month: 9, day: 1, name: 'Ramadan', note: 'The month of fasting.', untilDay: 'end' },
-  { id: 'eid-fitr', month: 10, day: 1, name: 'Eid al-Fitr', note: 'No fasting on Eid. Zakat al-Fitr is due before the prayer.' },
-  { id: 'dhul-hijjah', month: 12, day: 1, name: 'First ten days of Dhul Hijjah', note: 'The best days of the year for good deeds.', untilDay: 10 },
-  { id: 'arafah', month: 12, day: 9, name: 'Day of Arafah', note: 'A sunnah fast for those not on Hajj.' },
-  { id: 'eid-adha', month: 12, day: 10, name: 'Eid al-Adha', note: 'No fasting on Eid and the three days after it.' },
+  { id: 'new-year', month: 1, day: 1, name: msg('Islamic New Year'), note: msg('The first of Muharram.') },
+  { id: 'ashura', month: 1, day: 10, name: msg('Ashura'), note: msg('A sunnah fast, with the day before (or after) it.') },
+  { id: 'ramadan', month: 9, day: 1, name: msg('Ramadan'), note: msg('The month of fasting.'), untilDay: 'end' },
+  { id: 'eid-fitr', month: 10, day: 1, name: msg('Eid al-Fitr'), note: msg('No fasting on Eid. Zakat al-Fitr is due before the prayer.') },
+  { id: 'dhul-hijjah', month: 12, day: 1, name: msg('First ten days of Dhul Hijjah'), note: msg('The best days of the year for good deeds.'), untilDay: 10 },
+  { id: 'arafah', month: 12, day: 9, name: msg('Day of Arafah'), note: msg('A sunnah fast for those not on Hajj.') },
+  { id: 'eid-adha', month: 12, day: 10, name: msg('Eid al-Adha'), note: msg('No fasting on Eid and the three days after it.') },
 ]
 
 export interface IslamicDate {
   id: IslamicDayId
+  /** English, marked with msg(): show with t() */
   name: string
   note: string
   /** First day, yyyy-MM-dd */
@@ -136,18 +140,18 @@ export type SunnahFastKind = 'monday' | 'thursday' | 'white' | 'arafah' | 'tasua
 export interface SunnahFast {
   date: string
   kinds: SunnahFastKind[]
-  /** "Monday · White day (13 Rajab)" */
+  /** "Monday · White day (13 Rajab)", in the app's language */
   label: string
   hijri: HijriParts
 }
 
 const KIND_LABELS: Record<SunnahFastKind, string> = {
-  monday: 'Monday',
-  thursday: 'Thursday',
-  white: 'White day',
-  arafah: 'Day of Arafah',
-  tasua: 'Tasu’a (9 Muharram)',
-  ashura: 'Ashura',
+  monday: msg('Monday'),
+  thursday: msg('Thursday'),
+  white: msg('White day'),
+  arafah: msg('Day of Arafah'),
+  tasua: msg('Tasu’a (9 Muharram)'),
+  ashura: msg('Ashura'),
 }
 
 /** Which sunnah fasts fall on a day (none in Ramadan or on days you shouldn't fast). */
@@ -165,7 +169,7 @@ export function sunnahFastKinds(d: Date, h: HijriParts): SunnahFastKind[] {
 }
 
 export function sunnahFastLabel(kinds: SunnahFastKind[], h: HijriParts): string {
-  return kinds.map((k) => (k === 'white' ? `${KIND_LABELS.white} (${hijriLabel(h, false)})` : KIND_LABELS[k])).join(' · ')
+  return kinds.map((k) => (k === 'white' ? t('White day ({date})', { date: hijriLabel(h, false) }) : t(KIND_LABELS[k]))).join(' · ')
 }
 
 /** Sunnah fast days from `from` for `days` days. */
@@ -200,7 +204,7 @@ export function nextHijriAnniversary(dateKey: string, today: Date, maxDays = 400
 /** "today", "tomorrow", "in 12 days" */
 export function countdownDays(date: string, now: Date): string {
   const n = differenceInCalendarDays(fromKey(date), now)
-  if (n <= 0) return 'today'
-  if (n === 1) return 'tomorrow'
-  return `in ${n} days`
+  if (n <= 0) return t('today')
+  if (n === 1) return t('tomorrow')
+  return tn(n, 'in {n} day', 'in {n} days')
 }

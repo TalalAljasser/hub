@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns'
+import { msg } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import { privateId } from '../../lib/privateId'
 import type { PrayerLog, PrayerMark, PrayerName } from '../../types'
@@ -6,21 +7,23 @@ import type { PrayerLog, PrayerMark, PrayerName } from '../../types'
 /** The five daily prayers, in order. */
 export const PRAYERS: PrayerName[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']
 
+/** English, marked with msg(): show with t() (or prayerName in labels.ts). */
 export const PRAYER_LABELS: Record<PrayerName, string> = {
-  fajr: 'Fajr',
-  dhuhr: 'Dhuhr',
-  asr: 'Asr',
-  maghrib: 'Maghrib',
-  isha: 'Isha',
+  fajr: msg('Fajr'),
+  dhuhr: msg('Dhuhr'),
+  asr: msg('Asr'),
+  maghrib: msg('Maghrib'),
+  isha: msg('Isha'),
 }
 
 export const MARKS: PrayerMark[] = ['ontime', 'late', 'missed', 'qada']
 
+/** English, marked with msg(): show with t(). */
 export const MARK_LABELS: Record<PrayerMark, string> = {
-  ontime: 'On time',
-  late: 'Late',
-  missed: 'Missed',
-  qada: 'Made up',
+  ontime: msg('On time'),
+  late: msg('Late'),
+  missed: msg('Missed'),
+  qada: msg('Made up'),
 }
 
 /** One log per day; private (see lib/privateId.ts). */

@@ -1,6 +1,6 @@
 import { addDays } from 'date-fns'
-import { useSetting } from '../../lib/hooks'
-import { DEFAULT_PRAYER, prayerTimesFor, type PrayerKey, type PrayerSettings, type PrayerTime } from '../../lib/prayer'
+import { prayerTimesFor, type PrayerKey, type PrayerTime } from '../../lib/prayer'
+import { useLocation } from '../profile/useLocation'
 import { fastingPhase, type FastPhase } from './fasting'
 
 export interface FastingTimes {
@@ -11,16 +11,16 @@ export interface FastingTimes {
   /** Tomorrow's Fajr */
   tomorrowFajr: Date
   phase: FastPhase
-  /** What to count down to next, and its label */
+  /** What to count down to next, and its label (English, marked with msg(): show with t()) */
   next: Date
   label: string
 }
 
 const timeOf = (list: PrayerTime[], key: PrayerKey) => list.find((p) => p.key === key)?.time
 
-/** Suhoor and iftar times for today (from the device's prayer location); null without a location. */
+/** Suhoor and iftar times for today (from the prayer location); null without a location. */
 export function useFastingTimes(now: Date): FastingTimes | null {
-  const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+  const { settings: prayer } = useLocation()
   const today = prayerTimesFor(prayer, now)
   const tomorrow = prayerTimesFor(prayer, addDays(now, 1))
   const fajr = today && timeOf(today, 'fajr')

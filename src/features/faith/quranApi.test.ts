@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SURAHS, arabicDigits, pageOf, pageStart, readAyahs, splitBasmala, surahMeta } from './quranApi'
+import { SURAHS, arabicDigits, arabicName, pageOf, pageStart, readAyahs, splitBasmala, surahMeta } from './quranApi'
 
 const BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ'
 
@@ -21,6 +21,16 @@ describe('surahs and pages', () => {
     expect(pageOf(2, 255)).toBe(42)
     expect(pageOf(3, 1)).toBe(50)
     expect(pageOf(114, 6)).toBe(604)
+  })
+
+  it('gives each surah its plain Arabic name', () => {
+    const name = (n: number) => arabicName(surahMeta(n)!)
+    expect(name(1)).toBe('الفاتحة')
+    expect(name(2)).toBe('البقرة')
+    expect(name(3)).toBe('آل عمران')
+    expect(name(34)).toBe('سبأ')
+    expect(name(78)).toBe('النبأ')
+    expect(SURAHS.every((s) => /^[\u0621-\u064A ]+$/.test(arabicName(s)))).toBe(true)
   })
 })
 

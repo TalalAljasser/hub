@@ -1,4 +1,5 @@
 import { addDays } from 'date-fns'
+import { LANG } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import { privateId } from '../../lib/privateId'
 import type { QuranLog } from '../../types'
@@ -25,7 +26,8 @@ export interface QuranPrefs {
   last?: ReadingSpot
 }
 
-export const DEFAULT_QURAN: QuranPrefs = { dailyPages: 4, translation: 'en.sahih', reciter: 'ar.alafasy', size: 'm' }
+/** In Arabic the reader shows the Arabic alone until a translation is picked. */
+export const DEFAULT_QURAN: QuranPrefs = { dailyPages: 4, translation: LANG === 'ar' ? '' : 'en.sahih', reciter: 'ar.alafasy', size: 'm' }
 
 export interface Bookmark {
   surah: number

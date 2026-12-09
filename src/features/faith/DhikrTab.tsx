@@ -3,10 +3,12 @@ import { useState } from 'react'
 import { removeWithUndo } from '../../components/Toast'
 import { Button, Card, Chip, Field, IconButton, Segmented, Sheet, cx } from '../../components/ui'
 import { setSetting } from '../../db'
+import { LANG, formatNumber, t, tn } from '../../i18n'
 import { todayKey } from '../../lib/dates'
 import { useNow, useSetting } from '../../lib/hooks'
-import { DEFAULT_PRAYER, prayerTimesFor, type PrayerSettings } from '../../lib/prayer'
+import { prayerTimesFor } from '../../lib/prayer'
 import type { Dhikr } from '../../types'
+import { useLocation } from '../profile/useLocation'
 import {
   ADHKAR_KEY,
   DEFAULT_TASBIH,
@@ -29,11 +31,9 @@ import { bumpAdhkar, resetAdhkar, saveDhikr, useOwnAdhkar } from './store'
 
 type View = Period | 'tasbih'
 
-const nf = new Intl.NumberFormat()
-
 export function DhikrTab() {
   const now = useNow(60_000)
-  const [prayer] = useSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
+  const { settings: prayer } = useLocation()
   const asr = prayerTimesFor(prayer, now)?.find((p) => p.key === 'asr')?.time
   // Follows the time of day (morning until Asr) until a choice is made.
   const [picked, setView] = useState<View | null>(null)
@@ -46,9 +46,9 @@ export function DhikrTab() {
           value={view}
           onChange={setView}
           options={[
-            { value: 'morning', label: 'Morning' },
-            { value: 'evening', label: 'Evening' },
-            { value: 'tasbih', label: 'Tasbih' },
+            { value: 'morning', label: t('Morning') },
+            { value: 'evening', label: t('Evening') },
+            { value: 'tasbih', label: t('Tasbih') },
           ]}
         />
       </div>
@@ -75,9 +75,9 @@ function AdhkarList({ period, today }: { period: Period; today: string }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {done === list.length ? (
-              <span className="font-medium text-emerald-600 dark:text-emerald-400">All done for this {period}</span>
+              <span className="font-medium text-emerald-600 dark:text-emerald-400">{period === 'morning' ? t('All done for this morning') : t('All done for this evening')}</span>
             ) : (
-              `${done} of ${list.length} done`
+              t('{done} of {total} done', { done, total: list.length })
             )}
           </p>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
@@ -91,9 +91,9 @@ function AdhkarList({ period, today }: { period: Period; today: string }) {
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => confirm(`Start the ${period} adhkar again from zero?`) && void resetAdhkar(today, `${period}:`)}
+            onClick={() => confirm(period === 'morning' ? t('Start the morning adhkar again from zero?') : t('Start the evening adhkar again from zero?')) && void resetAdhkar(today, `${period}:`)}
           >
-            <RotateCcw size={14} /> Reset
+            <RotateCcw size={14} /> {t('Reset')}
           </Button>
         )}
       </div>
@@ -119,7 +119,7 @@ function AdhkarList({ period, today }: { period: Period; today: string }) {
 
       <div className="mt-4 flex justify-center">
         <Button variant="subtle" onClick={() => setEditing('new')}>
-          <Plus size={16} /> Add your own dhikr
+          <Plus size={16} /> {t('Add your own dhikr')}
         </Button>
       </div>
 
@@ -142,7 +142,7 @@ function DhikrCard({
   onEdit?: () => void
 }) {
   const complete = said >= dhikr.count
-  const name = dhikr.label ?? 'Your dhikr'
+  const name = dhikr.label ? t(dhikr.label) : t('Your dhikr')
   return (
     <article
       className={cx(
@@ -153,9 +153,9 @@ function DhikrCard({
       <header className="flex items-center justify-between gap-2">
         <h3 className="truncate text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">{name}</h3>
         <div className="-my-2 flex shrink-0 items-center gap-1">
-          <Chip className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">×{nf.format(dhikr.count)}</Chip>
+          <Chip className="bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">×{formatNumber(dhikr.count)}</Chip>
           {onEdit && (
-            <IconButton label={`Edit ${name}`} onClick={onEdit} className="-mr-2">
+            <IconButton label={t('Edit {name}', { name })} onClick={onEdit} className="-me-2">
               <Pencil size={15} />
             </IconButton>
           )}
@@ -175,7 +175,7 @@ function DhikrCard({
         type="button"
         onClick={onTap}
         disabled={complete}
-        aria-label={complete ? `${name}: done` : `Count ${name}: ${said} of ${dhikr.count}`}
+        aria-label={complete ? t('{name}: done', { name }) : t('Count {name}: {said} of {count}', { name, said, count: dhikr.count })}
         className={cx(
           'relative mt-3 flex h-12 w-full touch-manipulation items-center justify-center overflow-hidden rounded-xl text-sm font-semibold transition select-none active:scale-[0.99]',
           complete
@@ -185,22 +185,21 @@ function DhikrCard({
       >
         {!complete && (
           <span
-            className="absolute inset-y-0 left-0 bg-accent-500/20 transition-all dark:bg-accent-400/25"
+            className="absolute inset-y-0 start-0 bg-accent-500/20 transition-all dark:bg-accent-400/25"
             style={{ width: `${(said / dhikr.count) * 100}%` }}
           />
         )}
         <span className="relative flex items-center gap-1.5 tabular-nums">
           {complete ? (
             <>
-              <Check size={16} strokeWidth={3} /> Done
+              <Check size={16} strokeWidth={3} /> {t('Done')}
             </>
           ) : dhikr.count === 1 ? (
-            'Tap when read'
+            t('Tap when read')
+          ) : said === 0 ? (
+            t('Tap to count · {said} / {count}', { said, count: dhikr.count })
           ) : (
-            <>
-              {said === 0 ? 'Tap to count · ' : ''}
-              {nf.format(said)} / {nf.format(dhikr.count)}
-            </>
+            `${formatNumber(said)} / ${formatNumber(dhikr.count)}`
           )}
         </span>
       </button>
@@ -225,7 +224,7 @@ function DhikrSheet({ dhikr, period, onClose }: { dhikr: Dhikr | null; period: P
     <Sheet
       open
       onClose={onClose}
-      title={dhikr ? 'Edit dhikr' : 'New dhikr'}
+      title={dhikr ? t('Edit dhikr') : t('New dhikr')}
       footer={
         <>
           {dhikr ? (
@@ -233,16 +232,16 @@ function DhikrSheet({ dhikr, period, onClose }: { dhikr: Dhikr | null; period: P
               variant="danger"
               onClick={() => {
                 onClose()
-                void removeWithUndo('adhkar', dhikr.id, 'Dhikr deleted')
+                void removeWithUndo('adhkar', dhikr.id, t('Dhikr deleted'))
               }}
             >
-              <Trash2 size={16} /> Delete
+              <Trash2 size={16} /> {t('Delete')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" onClick={save} disabled={!valid}>
-            {dhikr ? 'Save' : 'Add'}
+            {dhikr ? t('Save') : t('Add')}
           </Button>
         </>
       }
@@ -254,7 +253,7 @@ function DhikrSheet({ dhikr, period, onClose }: { dhikr: Dhikr | null; period: P
           void save()
         }}
       >
-        <Field label="Text">
+        <Field label={t('Text')}>
           <textarea
             className="field min-h-28 text-lg leading-relaxed"
             dir="auto"
@@ -264,7 +263,7 @@ function DhikrSheet({ dhikr, period, onClose }: { dhikr: Dhikr | null; period: P
             placeholder="أستغفر الله"
           />
         </Field>
-        <Field label="Times to repeat">
+        <Field label={t('Times to repeat')}>
           <input
             className="field"
             type="number"
@@ -276,14 +275,14 @@ function DhikrSheet({ dhikr, period, onClose }: { dhikr: Dhikr | null; period: P
           />
         </Field>
         <div>
-          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">When</span>
+          <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">{t('When')}</span>
           <Segmented
             value={when}
             onChange={setWhen}
             options={[
-              { value: 'morning', label: 'Morning' },
-              { value: 'evening', label: 'Evening' },
-              { value: 'any', label: 'Both' },
+              { value: 'morning', label: t('Morning') },
+              { value: 'evening', label: t('Evening') },
+              { value: 'any', label: t('Both') },
             ]}
           />
         </div>
@@ -320,8 +319,8 @@ function Tasbih() {
           value={s.mode}
           onChange={(mode) => update({ ...s, mode })}
           options={[
-            { value: 'free', label: 'Free count' },
-            { value: 'sequence', label: '33 · 33 · 34' },
+            { value: 'free', label: t('Free count') },
+            { value: 'sequence', label: SEQUENCE.map((x) => formatNumber(x.target)).join(' · ') },
           ]}
         />
         <Button
@@ -330,7 +329,7 @@ function Tasbih() {
           disabled={seq ? s.count === 0 && s.step === 0 && s.rounds === 0 : s.free === 0}
           onClick={() => update(tasbihReset(s))}
         >
-          <RotateCcw size={14} /> Reset
+          <RotateCcw size={14} /> {t('Reset')}
         </Button>
       </div>
 
@@ -340,7 +339,7 @@ function Tasbih() {
             <p dir="rtl" lang="ar" className="text-3xl leading-normal font-semibold">
               {step.text}
             </p>
-            <div className="mt-2 flex items-center gap-1.5" aria-label={`Step ${s.step + 1} of ${SEQUENCE.length}`}>
+            <div className="mt-2 flex items-center gap-1.5" aria-label={t('Step {n} of {total}', { n: s.step + 1, total: SEQUENCE.length })}>
               {SEQUENCE.map((x, i) => (
                 <span
                   key={x.label}
@@ -353,7 +352,7 @@ function Tasbih() {
             </div>
           </>
         ) : (
-          <p className="text-sm text-slate-500 dark:text-slate-400">Tap the circle for each dhikr.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">{t('Tap the circle for each dhikr.')}</p>
         )}
       </div>
 
@@ -361,15 +360,16 @@ function Tasbih() {
         type="button"
         onClick={tap}
         disabled={!loaded}
-        aria-label={seq ? `Count ${step.label}: ${s.count} of ${step.target}` : `Count: ${s.free}`}
+        // The phrase in Arabic letters in Arabic, in English letters otherwise.
+        aria-label={seq ? t('Count {name}: {said} of {count}', { name: LANG === 'ar' ? step.text : step.label, said: s.count, count: step.target }) : t('Count: {n}', { n: s.free })}
         className="mt-5 mb-2 flex aspect-square w-60 max-w-full touch-manipulation flex-col items-center justify-center rounded-full bg-gradient-to-br from-accent-500 to-accent-700 text-white shadow-lg shadow-accent-600/25 ring-8 ring-accent-500/10 transition select-none active:scale-[0.97] disabled:opacity-60 dark:shadow-none"
       >
-        <span className="text-6xl font-bold tabular-nums">{nf.format(seq ? s.count : s.free)}</span>
-        {seq && <span className="mt-1 text-sm font-medium text-white/75 tabular-nums">of {step.target}</span>}
+        <span className="text-6xl font-bold tabular-nums">{formatNumber(seq ? s.count : s.free)}</span>
+        {seq && <span className="mt-1 text-sm font-medium text-white/75 tabular-nums">{t('of {n}', { n: step.target })}</span>}
       </button>
 
       <p className="mt-3 h-5 text-sm text-slate-500 dark:text-slate-400">
-        {seq && s.rounds > 0 && `${nf.format(s.rounds)} round${s.rounds === 1 ? '' : 's'} complete`}
+        {seq && s.rounds > 0 && tn(s.rounds, '{n} round complete', '{n} rounds complete')}
       </p>
     </Card>
   )

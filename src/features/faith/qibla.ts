@@ -1,3 +1,5 @@
+import { msg } from '../../i18n'
+
 /** The Kaaba in Makkah. */
 export const KAABA = { lat: 21.4225, lng: 39.8262 } as const
 
@@ -31,9 +33,9 @@ export function distanceToKaaba(lat: number, lng: number): number {
   return 2 * EARTH_RADIUS_KM * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'] as const
+const POINTS = [msg('north'), msg('north-east'), msg('east'), msg('south-east'), msg('south'), msg('south-west'), msg('west'), msg('north-west')]
 
-/** 244 -> 'south-west' (nearest of the eight compass points). */
+/** 244 -> 'south-west' (nearest of the eight compass points; English, show with t()). */
 export function compassPoint(bearing: number): string {
   return POINTS[Math.round(normalize(bearing) / 45) % 8]
 }

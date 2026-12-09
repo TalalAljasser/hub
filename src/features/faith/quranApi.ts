@@ -1,3 +1,4 @@
+import { LANG, formatNumber, msg, t } from '../../i18n'
 import { PAGE_STARTS, SURAH_DATA } from './quranData'
 
 /**
@@ -35,12 +36,38 @@ export function surahMeta(n: number): SurahMeta | undefined {
   return SURAHS[n - 1]
 }
 
+/**
+ * A surah's name as Arabic lists write it: its Arabic name without «سورة» or harakat
+ * (البقرة). The text keeps some letters as the mushaf writes them: آ comes as ا plus a
+ * madda, and سبأ and النبأ end in إ, so those are put back the usual way.
+ */
+export function arabicName(m: SurahMeta): string {
+  return bareArabic(m.arabic.replace(/^سُورَةُ\s+/, '').normalize('NFC')).replace(/إ$/, 'أ')
+}
+
+/** A surah's name in the app's language: Arabic in Arabic, else the English one (Al-Baqara). */
+export function surahName(n: number): string {
+  const m = surahMeta(n)
+  if (!m) return ''
+  return LANG === 'ar' ? arabicName(m) : m.name
+}
+
+/** Meccan or Medinan, in the app's language. */
+export function revelationName(m: SurahMeta): string {
+  return m.revelation === 'Meccan' ? t('Meccan') : t('Medinan')
+}
+
+/** "2:255", with the app's digits. */
+export function ayahRef(surah: number, ayah: number): string {
+  return `${formatNumber(surah)}:${formatNumber(ayah)}`
+}
+
 export interface Translation {
   id: string
   name: string
 }
 
-/** English translations offered ('' = Arabic only). */
+/** English translations offered ('' = Arabic only). Names are English, marked with msg(): show with t(). */
 export const TRANSLATIONS: Translation[] = [
   { id: 'en.sahih', name: 'Saheeh International' },
   { id: 'en.itani', name: 'Clear Quran (Talal Itani)' },
@@ -48,7 +75,7 @@ export const TRANSLATIONS: Translation[] = [
   { id: 'en.yusufali', name: 'Yusuf Ali' },
   { id: 'en.hilali', name: 'Hilali & Khan' },
   { id: 'en.asad', name: 'Muhammad Asad' },
-  { id: '', name: 'None (Arabic only)' },
+  { id: '', name: msg('None (Arabic only)') },
 ]
 
 export interface Reciter {
@@ -56,17 +83,18 @@ export interface Reciter {
   name: string
 }
 
+/** Names in English letters, marked with msg(): show with t() (Arabic gives them in Arabic). */
 export const RECITERS: Reciter[] = [
-  { id: 'ar.alafasy', name: 'Mishary Alafasy' },
-  { id: 'ar.husary', name: 'Mahmoud Khalil Al-Husary' },
-  { id: 'ar.abdulsamad', name: 'Abdul Basit Abdul Samad' },
-  { id: 'ar.mahermuaiqly', name: 'Maher Al-Muaiqly' },
-  { id: 'ar.abdurrahmaansudais', name: 'Abdurrahman As-Sudais' },
-  { id: 'ar.saoodshuraym', name: 'Saud Ash-Shuraim' },
-  { id: 'ar.hudhaify', name: 'Ali Al-Hudhaify' },
-  { id: 'ar.muhammadayyoub', name: 'Muhammad Ayyoub' },
-  { id: 'ar.shaatree', name: 'Abu Bakr Ash-Shatri' },
-  { id: 'ar.husarymujawwad', name: 'Al-Husary (Mujawwad)' },
+  { id: 'ar.alafasy', name: msg('Mishary Alafasy') },
+  { id: 'ar.husary', name: msg('Mahmoud Khalil Al-Husary') },
+  { id: 'ar.abdulsamad', name: msg('Abdul Basit Abdul Samad') },
+  { id: 'ar.mahermuaiqly', name: msg('Maher Al-Muaiqly') },
+  { id: 'ar.abdurrahmaansudais', name: msg('Abdurrahman As-Sudais') },
+  { id: 'ar.saoodshuraym', name: msg('Saud Ash-Shuraim') },
+  { id: 'ar.hudhaify', name: msg('Ali Al-Hudhaify') },
+  { id: 'ar.muhammadayyoub', name: msg('Muhammad Ayyoub') },
+  { id: 'ar.shaatree', name: msg('Abu Bakr Ash-Shatri') },
+  { id: 'ar.husarymujawwad', name: msg('Al-Husary (Mujawwad)') },
 ]
 
 /* ---------- Pages ---------- */
@@ -136,7 +164,7 @@ export function arabicDigits(n: number): string {
 
 export class QuranOfflineError extends Error {
   constructor() {
-    super('You’re offline, and this hasn’t been opened before. Open it once with the internet and it’ll be here offline after that.')
+    super(t('You’re offline, and this hasn’t been opened before. Open it once with the internet and it’ll be here offline after that.'))
   }
 }
 
@@ -166,13 +194,13 @@ async function getData<T>(path: string): Promise<T> {
   try {
     res = await fetch(url, { signal: ctrl.signal })
   } catch {
-    throw new Error('Couldn’t reach the Quran server. Check your internet and try again.')
+    throw new Error(t('Couldn’t reach the Quran server. Check your internet and try again.'))
   } finally {
     clearTimeout(timer)
   }
-  if (!res.ok) throw new Error('The Quran server didn’t answer properly. Try again in a minute.')
+  if (!res.ok) throw new Error(t('The Quran server didn’t answer properly. Try again in a minute.'))
   const body = (await res.clone().json()) as { code?: number; data?: T }
-  if (body.code !== 200 || !body.data) throw new Error('The Quran server didn’t answer properly. Try again in a minute.')
+  if (body.code !== 200 || !body.data) throw new Error(t('The Quran server didn’t answer properly. Try again in a minute.'))
   await cache?.put(url, res).catch(() => undefined)
   return body.data
 }

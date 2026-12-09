@@ -3,12 +3,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, IconButton, cx } from '../../components/ui'
 import { db, deleteOwn, putOwn } from '../../db'
+import { LANG, formatNumber, t, tn } from '../../i18n'
 import { todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { usePref } from '../../lib/prefs'
 import { ARABIC_FONT, ARABIC_SIZE, TRANSLATION_SIZE } from './arabic'
 import { BOOKMARKS_KEY, DEFAULT_BOOKMARKS, DEFAULT_QURAN, lastKnownPage, pagesIfReached, quranLogId, toggleBookmark, type BookmarkPrefs, type QuranPrefs } from './quran'
-import { RECITERS, arabicDigits, fetchSurah, fetchTranslation, splitBasmala, surahMeta, type Ayah } from './quranApi'
+import { RECITERS, arabicDigits, ayahRef, fetchSurah, fetchTranslation, revelationName, splitBasmala, surahMeta, surahName, type Ayah } from './quranApi'
 import { ReaderSettings } from './ReaderSettings'
 import { logQuran } from './store'
 import { useRecitation } from './useRecitation'
@@ -22,6 +23,7 @@ type Load = { state: 'loading' } | { state: 'error'; message: string } | { state
 /** A surah to read: Arabic with a translation, recitation per ayah, bookmarks and "read to here". */
 export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; ayah?: number; onClose: () => void; onOpen: (surah: number, ayah?: number) => void }) {
   const meta = surahMeta(surah)!
+  const name = surahName(surah)
   const [prefs, setPrefs] = usePref<QuranPrefs>('quran', DEFAULT_QURAN)
   const [marks, setMarks] = usePref<BookmarkPrefs>(BOOKMARKS_KEY, DEFAULT_BOOKMARKS)
   const [load, setLoad] = useState<Load>({ state: 'loading' })
@@ -32,7 +34,7 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
   const current = useRef<number>(ayah ?? 1)
 
   const reciter = RECITERS.find((r) => r.id === prefs.reciter) ?? RECITERS[0]
-  const audio = useRecitation(surah, reciter.id, reciter.name, meta.ayahs)
+  const audio = useRecitation(surah, reciter.id, t(reciter.name), meta.ayahs)
 
   // The Arabic text (from the cache when it was opened before).
   // (The parent keys the reader by surah, so it starts out loading.)
@@ -40,7 +42,7 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
     let live = true
     fetchSurah(surah)
       .then((ayahs) => live && setLoad({ state: 'ready', ayahs }))
-      .catch((e: unknown) => live && setLoad({ state: 'error', message: e instanceof Error ? e.message : 'Couldn’t open this surah.' }))
+      .catch((e: unknown) => live && setLoad({ state: 'error', message: e instanceof Error ? e.message : t('Couldn’t open this surah.') }))
     return () => {
       live = false
     }
@@ -122,7 +124,7 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
     const had = marked.has(n)
     haptic(had ? 'light' : 'success')
     await setMarks({ items: toggleBookmark(marks.items, surah, n) })
-    toast(had ? `Bookmark removed: ${meta.name} ${n}` : `Bookmarked ${meta.name} ${n}`)
+    toast(had ? t('Bookmark removed: {surah} {ayah}', { surah: name, ayah: n }) : t('Bookmarked {surah} {ayah}', { surah: name, ayah: n }))
   }
 
   async function readTo(a: Ayah) {
@@ -134,7 +136,7 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
     await logQuran(today, counted ? { reached: a.page } : { move: a.page })
     await setPrefs({ last: { surah, ayah: a.numberInSurah, at: Date.now() } })
     haptic('success')
-    toast(counted ? `Page ${a.page} reached: ${added} more ${added === 1 ? 'page' : 'pages'} today` : `Your place is now page ${a.page}`, {
+    toast(counted ? tn(added, 'Page {page} reached: {n} more page today', 'Page {page} reached: {n} more pages today', { page: a.page }) : t('Your place is now page {page}', { page: a.page }), {
       tone: 'success',
       undo: () => (before ? putOwn(db.quranLogs, before) : deleteOwn(db.quranLogs, quranLogId(today))),
     })
@@ -144,20 +146,20 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
   const transSize = TRANSLATION_SIZE[prefs.size] ?? TRANSLATION_SIZE.m
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-slate-950" role="dialog" aria-modal="true" aria-label={`${meta.name}, surah ${surah}`}>
+    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-slate-950" role="dialog" aria-modal="true" aria-label={t('{name}, surah {n}', { name, n: surah })}>
       <header className="flex items-center gap-1 border-b border-slate-100 px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 dark:border-slate-800">
-        <IconButton label="Close" onClick={close}>
+        <IconButton label={t('Close')} onClick={close}>
           <X size={20} />
         </IconButton>
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate font-semibold">
-            {surah}. {meta.name}
+            {formatNumber(surah)}. {name}
           </p>
           <p className="truncate text-xs text-slate-500 dark:text-slate-400">
-            {meta.meaning} · {meta.ayahs} ayahs
+            {LANG === 'ar' ? revelationName(meta) : meta.meaning} · {tn(meta.ayahs, '{n} ayah', '{n} ayahs')}
           </p>
         </div>
-        <IconButton label="Reading settings" onClick={() => setSettings(true)}>
+        <IconButton label={t('Reading settings')} onClick={() => setSettings(true)}>
           <Settings2 size={19} />
         </IconButton>
       </header>
@@ -169,7 +171,7 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
               {meta.arabic}
             </p>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              {meta.revelation} · {meta.ayahs} ayahs
+              {revelationName(meta)} · {tn(meta.ayahs, '{n} ayah', '{n} ayahs')}
             </p>
             {surah !== 1 && surah !== 9 && (
               <p dir="rtl" lang="ar" className="mt-5 text-2xl leading-loose text-slate-700 dark:text-slate-200" style={{ fontFamily: ARABIC_FONT }}>
@@ -182,6 +184,7 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
             <div className="space-y-6" aria-busy="true">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="space-y-2">
+                  {/* Stands in for the Arabic, which is right-aligned in either language. */}
                   <div className="ml-auto h-7 w-4/5 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
                   <div className="h-4 w-3/5 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
                 </div>
@@ -199,14 +202,14 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
                   setAttempt((n) => n + 1)
                 }}
               >
-                Try again
+                {t('Try again')}
               </Button>
             </div>
           )}
 
           {ready && (
             <>
-              {translation?.error && <p className="mb-4 text-center text-xs text-slate-500 dark:text-slate-400">The translation needs the internet the first time. Showing the Arabic only.</p>}
+              {translation?.error && <p className="mb-4 text-center text-xs text-slate-500 dark:text-slate-400">{t('The translation needs the internet the first time. Showing the Arabic only.')}</p>}
               <ol>
                 {load.ayahs.map((a, i) => {
                   const { text } = splitBasmala(a.text, surah, a.numberInSurah)
@@ -216,22 +219,22 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
                   return (
                     <li key={a.number} data-ayah={a.numberInSurah} className="scroll-mt-2">
                       {newPage && (
-                        <div className="my-2 flex items-center gap-3 text-[11px] font-medium text-slate-400 dark:text-slate-500" aria-hidden>
-                          <span className="h-px flex-1 bg-slate-100 dark:bg-slate-800" /> Page {a.page} <span className="h-px flex-1 bg-slate-100 dark:bg-slate-800" />
+                        <div className="my-2 flex items-center gap-3 text-xs font-medium text-slate-400 dark:text-slate-500" aria-hidden>
+                          <span className="h-px flex-1 bg-slate-100 dark:bg-slate-800" /> {t('Page {page}', { page: a.page })} <span className="h-px flex-1 bg-slate-100 dark:bg-slate-800" />
                         </div>
                       )}
                       <div className={cx('-mx-2 rounded-xl px-2 py-3 transition-colors', playing && 'bg-emerald-50 dark:bg-emerald-500/10')}>
-                        <p dir="rtl" lang="ar" className={cx('text-right text-slate-900 dark:text-slate-50', arabicSize)} style={{ fontFamily: ARABIC_FONT }}>
+                        <p dir="rtl" lang="ar" className={cx('text-start text-slate-900 dark:text-slate-50', arabicSize)} style={{ fontFamily: ARABIC_FONT }}>
                           {text} <span className="text-emerald-700 dark:text-emerald-400">﴿{arabicDigits(a.numberInSurah)}﴾</span>
                         </p>
                         {translation?.list?.[i] && <p className={cx('mt-2 text-slate-600 dark:text-slate-300', transSize)}>{translation.list[i]}</p>}
                         <div className="mt-2 flex items-center gap-1 text-slate-400 dark:text-slate-500">
-                          <span className="mr-auto text-xs font-medium tabular-nums">
-                            {surah}:{a.numberInSurah}
-                            {a.sajda && ' · Sajdah'}
+                          <span className="me-auto text-xs font-medium tabular-nums">
+                            {ayahRef(surah, a.numberInSurah)}
+                            {a.sajda && ` · ${t('Sajdah')}`}
                           </span>
                           <IconButton
-                            label={playing && !audio.paused ? 'Pause' : `Play ${surah}:${a.numberInSurah}`}
+                            label={playing && !audio.paused ? t('Pause') : t('Play {ref}', { ref: ayahRef(surah, a.numberInSurah) })}
                             onClick={() => {
                               haptic()
                               if (playing) audio.toggle()
@@ -241,10 +244,10 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
                           >
                             {audio.loading && !audio.playing ? <Loader2 size={16} className="animate-spin" /> : playing && !audio.paused ? <Pause size={16} /> : <Play size={16} />}
                           </IconButton>
-                          <IconButton label={isMarked ? 'Remove bookmark' : 'Bookmark'} onClick={() => void bookmark(a.numberInSurah)} className={cx('h-8 w-8', isMarked && 'text-amber-500 dark:text-amber-400')}>
+                          <IconButton label={isMarked ? t('Remove bookmark') : t('Bookmark')} onClick={() => void bookmark(a.numberInSurah)} className={cx('h-8 w-8', isMarked && 'text-amber-500 dark:text-amber-400')}>
                             {isMarked ? <BookmarkCheck size={16} /> : <Bookmark size={16} />}
                           </IconButton>
-                          <IconButton label={`I’ve read to here (page ${a.page})`} onClick={() => void readTo(a)} className="h-8 w-8">
+                          <IconButton label={t('I’ve read to here (page {page})', { page: a.page })} onClick={() => void readTo(a)} className="h-8 w-8">
                             <BookOpenCheck size={16} />
                           </IconButton>
                         </div>
@@ -257,14 +260,14 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
               <nav className="mt-8 flex items-center justify-between gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
                 {surah > 1 ? (
                   <Button variant="ghost" onClick={() => onOpen(surah - 1)}>
-                    <ChevronLeft size={16} /> {surahMeta(surah - 1)!.name}
+                    <ChevronLeft size={16} className="rtl:-scale-x-100" /> {surahName(surah - 1)}
                   </Button>
                 ) : (
                   <span />
                 )}
                 {surah < 114 && (
                   <Button variant="subtle" onClick={() => onOpen(surah + 1)}>
-                    {surahMeta(surah + 1)!.name} <ChevronRight size={16} />
+                    {surahName(surah + 1)} <ChevronRight size={16} className="rtl:-scale-x-100" />
                   </Button>
                 )}
               </nav>
@@ -278,17 +281,17 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
           <div className="mx-auto flex max-w-3xl items-center gap-2 px-4 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">
-                {meta.name} {surah}:{audio.playing}
+                {name} {ayahRef(surah, audio.playing)}
               </p>
-              <p className="truncate text-xs text-slate-500 dark:text-slate-400">{reciter.name}</p>
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">{t(reciter.name)}</p>
             </div>
-            <IconButton label={audio.paused ? 'Play' : 'Pause'} onClick={audio.toggle}>
+            <IconButton label={audio.paused ? t('Play') : t('Pause')} onClick={audio.toggle}>
               {audio.paused ? <Play size={18} /> : <Pause size={18} />}
             </IconButton>
-            <IconButton label="Next ayah" disabled={audio.playing >= meta.ayahs} onClick={() => void audio.play(audio.playing! + 1)}>
-              <ChevronRight size={18} />
+            <IconButton label={t('Next ayah')} disabled={audio.playing >= meta.ayahs} onClick={() => void audio.play(audio.playing! + 1)}>
+              <ChevronRight size={18} className="rtl:-scale-x-100" />
             </IconButton>
-            <IconButton label="Stop" onClick={audio.stop}>
+            <IconButton label={t('Stop')} onClick={audio.stop}>
               <Square size={16} />
             </IconButton>
           </div>
