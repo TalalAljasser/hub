@@ -23,6 +23,7 @@ import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { EmailCard } from '../features/mail/settings'
+import { GoogleCalendarCard } from '../features/calendar/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { PALETTES, type PaletteId } from '../lib/palette'
 import {
@@ -114,6 +115,7 @@ export function SettingsPage({
         {PUSH_URL && <SiriCard />}
         {PUSH_URL && <EmailCard />}
         {PUSH_URL && <CalendarLinksCard />}
+        {PUSH_URL && <GoogleCalendarCard />}
         {PUSH_URL && <WhoopCard go={go} />}
         <div id="settings-music" className="scroll-mt-4">
           <MusicCard />

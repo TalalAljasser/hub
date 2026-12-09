@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { guessKind, guessName, readCalendar, toEvents, toTasks, type Feed } from './feeds'
+import { googleCalendarIdFromUrl, guessKind, guessName, readCalendar, toEvents, toTasks, type Feed } from './feeds'
 
 const moodle = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -74,7 +74,7 @@ describe('calendar links', () => {
     expect(occ[0].start.toISOString()).toBe('2026-12-07T07:00:00.000Z')
     expect(occ[1].start.toISOString()).toBe('2026-12-14T09:00:00.000Z')
     const evs = toEvents(feed('events'), occ, 0)
-    expect(evs[2]).toMatchObject({ date: '2026-12-20', start: undefined, title: 'Trip (until 12/22)' })
+    expect(evs[2]).toMatchObject({ date: '2026-12-20', start: undefined, title: 'Trip', endDate: '2026-12-22' })
     expect(evs[0].location).toBe('Hall 3')
     expect(new Set(evs.map((e) => e.id)).size).toBe(4)
   })
@@ -104,5 +104,40 @@ DTEND;VALUE=DATE:20261225
 END:VEVENT`)
     const [ev] = toEvents(feed('events'), readCalendar(text, from, to), 0)
     expect(ev).toMatchObject({ title: 'Holiday', date: '2026-12-25', start: undefined })
+  })
+})
+
+describe('calendar links: events over several days', () => {
+  const cal = (body: string) => `BEGIN:VCALENDAR\nVERSION:2.0\n${body}\nEND:VCALENDAR`
+
+  it('keeps an evening that runs past midnight as one event ending the next day', () => {
+    const text = cal(`BEGIN:VEVENT
+UID:party
+SUMMARY:Party
+DTSTART:20261212T190000
+DTEND:20261213T010000
+END:VEVENT`)
+    const [ev] = toEvents(feed('events'), readCalendar(text, from, to), 0)
+    expect(ev).toMatchObject({ title: 'Party', date: '2026-12-12', start: '19:00', end: '01:00', endDate: '2026-12-13' })
+  })
+
+  it('leaves one-day events without an end date', () => {
+    const text = cal(`BEGIN:VEVENT
+UID:lunch
+SUMMARY:Lunch
+DTSTART:20261212T120000
+DTEND:20261212T130000
+END:VEVENT`)
+    const [ev] = toEvents(feed('events'), readCalendar(text, from, to), 0)
+    expect(ev).toMatchObject({ start: '12:00', end: '13:00' })
+    expect('endDate' in ev).toBe(false)
+  })
+})
+
+describe('Google Calendar links', () => {
+  it('reads the calendar id from a Google link', () => {
+    expect(googleCalendarIdFromUrl('https://calendar.google.com/calendar/ical/jo.bloggs%40gmail.com/private-abc123/basic.ics')).toBe('jo.bloggs@gmail.com')
+    expect(googleCalendarIdFromUrl('webcal://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/public/basic.ics')).toBe('abc@group.calendar.google.com')
+    expect(googleCalendarIdFromUrl('https://outlook.office365.com/owa/calendar/abc/calendar.ics')).toBeNull()
   })
 })

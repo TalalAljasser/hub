@@ -13,6 +13,7 @@ import { ackPayments, deletePayLink, getPayments, newPayLink, pay, payLinkStatus
 import { bankCallback, bankDisconnect, bankStart, bankStatus, bankTransactions } from './bank'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
 import { AI_RUN_MAX_BODY, aiDraft, aiRun } from './ai'
+import { gcalRoute } from './gcal'
 import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction } from './mail'
 import { HttpError, MINUTE, allowedOrigins, json, parseJson, readBody, sha256hex, type Env } from './util'
 import { b64uDecode, b64uEncode, sendPush, type PushSubscriptionJSON, type Vapid } from './webpush'
@@ -179,6 +180,11 @@ async function route(req: Request, env: Env): Promise<Response> {
         if (m === 'POST' && parts.length === 5 && MAIL_ACTIONS.includes(parts[4] as MailAction)) return mailAct(env, p, id, parts[4] as MailAction)
       }
     }
+  }
+  // Google Calendar: calendars, events, and allowing calendar access (gcal.ts).
+  if (parts[0] === 'gcal') {
+    const res = await gcalRoute(req, env, origin)
+    if (res) return res
   }
   if (m === 'GET' && pathname === '/bank/status') return bankStatus(env)
   if (m === 'POST' && pathname === '/bank/start') return bankStart(env, origin, parseJson(await readBody(req)))
