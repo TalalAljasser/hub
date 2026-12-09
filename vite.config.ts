@@ -2,19 +2,22 @@
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { readFileSync } from 'node:fs'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { legalPages } from './legal/vitePlugin.ts'
 
 // '/' locally; '/hub/' when published to GitHub Pages (set by the deploy workflow).
 const base = process.env.BASE_PATH ?? '/'
 const version = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base,
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
     tailwindcss(),
+    // Privacy policy, terms of use and support pages (legal/), filled in from env.
+    legalPages(loadEnv(mode, process.cwd(), 'VITE_')),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
@@ -68,4 +71,4 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 800 },
   // Vitest's own default excludes, plus .claude/ (other worktrees of this repo: their tests aren't this copy's).
   test: { environment: 'node', exclude: ['**/node_modules/**', '**/.git/**', '.claude/**'] },
-})
+}))
