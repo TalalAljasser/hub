@@ -9,7 +9,7 @@
  * env.HUB as before: forUser hands them an env whose HUB is the caller's part of the store,
  * and the few keys everyone shares go through rootEnv / rootKv.
  */
-import { getJson, putJson, sha256hex, type Env, type KVNamespace } from './util'
+import { getJson, putJson, randomToken, sha256hex, type Env, type KVNamespace } from './util'
 import { b64uDecode } from './webpush'
 
 const HEX64 = /^[0-9a-f]{64}$/
@@ -118,19 +118,75 @@ export async function linkUser(env: Env, kind: LinkKind, token: string): Promise
 
 /* ---------- Sign-ins with other services (OAuth) ---------- */
 
-/** Saved with an OAuth state (which stays in the shared part of the store), so the callback saves to the user who started. */
+/** Saved with an OAuth state (which stays in the shared part of the store): the user who started the sign-in. */
 export function stateUser(env: Env): { uid?: string } {
   return env.user ? { uid: env.user.id } : {}
 }
 
-/**
- * Where an OAuth callback saves: the user who started the sign-in, as saved with its state.
- * States saved before Hub had more users say no one: those were the owner's. Null when that
- * user isn't allowed in any more.
+/*
+ * A provider's callback doesn't save anything. Whoever approved on the provider's page needn't
+ * be the user who started: a sign-in link can be passed on, and saving at the callback would put
+ * the approver's Gmail, Whoop or bank in the account of whoever sent the link. So the callback
+ * parks what came back (the provider's one-time code) under a fresh claim code and sends the
+ * browser back to the app with it; the app there claims it with its own device sign-in, and the
+ * sign-in is finished only when that device's user is the one who started it.
  */
-export function callbackUser(env: Env, saved: { uid?: unknown }): Env | null {
-  if (saved.uid === undefined) return rootEnv(env)
-  return typeof saved.uid === 'string' && isAllowed(env, saved.uid) ? forUser(env, saved.uid) : null
+
+export type SignInKind = 'whoop' | 'mail' | 'bank'
+
+/** How long a parked sign-in waits for the app (seconds). */
+export const CLAIM_TTL = 300
+
+const claimKey = (code: string) => `claim:${code}`
+
+interface Parked {
+  kind: SignInKind
+  /** Who started it ('' when the state named no one we know). */
+  uid: string
+  at: number
+  data: unknown
+}
+
+/** What a claim tells the app: the result, and the page to show it on (hash route). */
+export interface Claimed {
+  result: string
+  hash?: string
+}
+
+/**
+ * Parks a sign-in that came back from a provider (`saved` is its state) and sends the browser
+ * back to the app at `page` (e.g. '#/mail') with the claim code. States saved before Hub had
+ * more users say no one: those were the owner's.
+ */
+export async function parkSignIn(env: Env, saved: { returnTo: string; uid?: unknown }, kind: SignInKind, page: string, data: object): Promise<Response> {
+  const code = randomToken(16)
+  const uid = saved.uid === undefined ? ownerId(env) : typeof saved.uid === 'string' ? saved.uid : ''
+  await putJson(rootEnv(env), claimKey(code), { kind, uid, at: Date.now(), data } satisfies Parked, { expirationTtl: CLAIM_TTL })
+  return Response.redirect(`${saved.returnTo}${page}${page.includes('?') ? '&' : '?'}claim=${code}`, 302)
+}
+
+const validCode = (code: unknown): code is string => typeof code === 'string' && /^[\w-]{16,64}$/.test(code)
+
+/**
+ * The parked sign-in for this device's user (`env` is theirs): 'other' when someone else
+ * started it, 'expired' when it's gone or too old. One try: the code is gone afterwards,
+ * whoever tried, so one that came back to the wrong Hub can't be claimed later.
+ */
+export async function takeSignIn(env: Env, code: unknown): Promise<{ kind: SignInKind; data: unknown } | 'expired' | 'other'> {
+  if (!validCode(code)) return 'expired'
+  const root = rootEnv(env)
+  const parked = await getJson<Parked>(root, claimKey(code))
+  if (!parked) return 'expired'
+  await root.HUB.delete(claimKey(code))
+  if (!(Date.now() - parked.at <= CLAIM_TTL * 1000)) return 'expired'
+  const me = env.user?.id ?? ownerId(env)
+  if (!parked.uid || parked.uid !== me) return 'other'
+  return { kind: parked.kind, data: parked.data }
+}
+
+/** A sign-in that came back to a Hub that can't claim it (not signed in there): dropped, so it can't be claimed anywhere else. */
+export async function dropSignIn(env: Env, code: unknown): Promise<void> {
+  if (validCode(code)) await rootKv(env).delete(claimKey(code))
 }
 
 /* ---------- Who the cron works for ---------- */

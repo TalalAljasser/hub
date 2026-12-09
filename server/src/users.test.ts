@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import ece from 'http_ece'
 import { aiDailyLimit } from './ai'
 import worker, { sendDue } from './index'
-import { friendIds, userKey } from './users'
+import { CLAIM_TTL, friendIds, userKey } from './users'
 import { MINUTE, sha256hex, type Env } from './util'
 import { b64uEncode, type Vapid } from './webpush'
 
@@ -17,13 +17,18 @@ const OWNER = 'owner@example.com'
 const FRIEND = 'friend@example.com'
 const STRANGER = 'stranger@example.com'
 const GMAIL_SCOPES = 'openid email profile https://www.googleapis.com/auth/gmail.modify'
+const CALENDAR_SCOPES = 'openid email profile https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly'
+const EB = 'https://api.enablebanking.com'
 
 const kv = new Map<string, string>()
+/** How long each key was saved for (seconds), when it was given an expiry. */
+const ttls = new Map<string, number>()
 /** Keys read, in order. */
 const reads: string[] = []
 let vapid: Vapid
 let ownerId: string
 let friendId: string
+let bankKey: string
 let env: Env
 
 /** What the server sent out. */
@@ -32,6 +37,10 @@ const pushStatus = new Map<string, number>()
 let dexieChecks = 0
 let claudeCalls = 0
 let googleEmail = ''
+/** Sign-ins finished with a provider (codes swapped for tokens, bank sessions made). */
+let tokenCalls: string[] = []
+/** The permissions Google says it gave. */
+let googleScopes = GMAIL_SCOPES
 
 function makeEnv(over: Partial<Env> = {}): Env {
   return {
@@ -40,7 +49,10 @@ function makeEnv(over: Partial<Env> = {}): Env {
         reads.push(k)
         return kv.get(k) ?? null
       },
-      put: async (k: string, v: string) => void kv.set(k, v),
+      put: async (k: string, v: string, o?: { expirationTtl?: number }) => {
+        kv.set(k, v)
+        if (o?.expirationTtl) ttls.set(k, o.expirationTtl)
+      },
       delete: async (k: string) => void kv.delete(k),
     },
     DEXIE_URL: DEXIE,
@@ -55,6 +67,8 @@ function makeEnv(over: Partial<Env> = {}): Env {
     GOOGLE_CLIENT_SECRET: 'google-secret',
     WHOOP_CLIENT_ID: 'whoop-id',
     WHOOP_CLIENT_SECRET: 'whoop-secret',
+    EB_APP_ID: 'eb-app',
+    EB_PRIVATE_KEY: bankKey,
     ANTHROPIC_API_KEY: 'test-key',
     ...over,
   }
@@ -71,9 +85,22 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
     pushes.push({ endpoint: url, body: new Uint8Array(init!.body as Uint8Array) })
     return new Response(null, { status: pushStatus.get(url) ?? 201 })
   }
-  if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'g-access', refresh_token: 'g-refresh', expires_in: 3600, scope: GMAIL_SCOPES })
+  if (url === 'https://oauth2.googleapis.com/token') {
+    tokenCalls.push('google')
+    return Response.json({ access_token: 'g-access', refresh_token: 'g-refresh', expires_in: 3600, scope: googleScopes })
+  }
   if (url.startsWith('https://openidconnect.googleapis.com/')) return Response.json({ email: googleEmail, name: 'Someone' })
-  if (url === 'https://api.prod.whoop.com/oauth/oauth2/token') return Response.json({ access_token: 'w-access', refresh_token: 'w-refresh', expires_in: 3600 })
+  if (url === 'https://api.prod.whoop.com/oauth/oauth2/token') {
+    tokenCalls.push('whoop')
+    return Response.json({ access_token: 'w-access', refresh_token: 'w-refresh', expires_in: 3600 })
+  }
+  // Enable Banking (the bank link): its sign-in page carries the state, as the real one does.
+  if (url.startsWith(`${EB}/aspsps?`)) return Response.json({ aspsps: [{ name: 'Revolut', country: 'GB', maximum_consent_validity: 90 * 86400 }] })
+  if (url === `${EB}/auth`) return Response.json({ url: `https://bank.example/auth?state=${JSON.parse(String(init!.body)).state}` })
+  if (url === `${EB}/sessions`) {
+    tokenCalls.push('bank')
+    return Response.json({ session_id: 'session-1', aspsp: { name: 'Revolut', country: 'GB' }, accounts: [{ uid: 'acc-1', name: 'Main', currency: 'gbp' }], access: { valid_until: '2027-03-01T00:00:00Z' } })
+  }
   if (url.startsWith('https://api.anthropic.com/')) {
     claudeCalls++
     return Response.json({
@@ -156,10 +183,31 @@ async function startSignIn(d: TestDevice, path: string): Promise<string> {
   return new URL(res.data.url).searchParams.get('state')!
 }
 
+/** The provider sends the browser back to the server: where it goes on to, and the claim code in that address. */
+async function comeBack(path: string): Promise<{ location: string; claim: string }> {
+  const res = await worker.fetch(new Request(`${ORIGIN}${path}`), env)
+  expect(res.status).toBe(302)
+  const location = res.headers.get('Location')!
+  return { location, claim: /[?&]claim=([\w-]+)$/.exec(location)?.[1] ?? '' }
+}
+
+/** The app that came back claims the sign-in, as device `d`. */
+async function claimAs(d: TestDevice, code: string): Promise<{ result: string; hash?: string }> {
+  const res = await call<{ result: string; hash?: string }>('POST', '/oauth/claim', { auth: d.auth, body: { code } })
+  expect(res.status).toBe(200)
+  return res.data
+}
+
 const stored = (key: string) => JSON.parse(kv.get(key) ?? 'null')
 const keysLike = (prefix: string) => [...kv.keys()].filter((k) => k.startsWith(prefix))
 
 beforeAll(async () => {
+  const rsa = (await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, [
+    'sign',
+    'verify',
+  ])) as CryptoKeyPair
+  const der = Buffer.from(await crypto.subtle.exportKey('pkcs8', rsa.privateKey)).toString('base64')
+  bankKey = `-----BEGIN PRIVATE KEY-----\n${der}\n-----END PRIVATE KEY-----`
   const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair
   vapid = {
     publicKey: b64uEncode(new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey))),
@@ -172,6 +220,9 @@ beforeAll(async () => {
 
 beforeEach(() => {
   kv.clear()
+  ttls.clear()
+  tokenCalls = []
+  googleScopes = GMAIL_SCOPES
   reads.length = 0
   pushes.length = 0
   pushStatus.clear()
@@ -387,28 +438,35 @@ describe('a second allowed user', () => {
     expect(kv.has('inbox')).toBe(false)
   })
 
-  it('saves an email or Whoop sign-in for the user who started it', async () => {
+  it('gets an email or Whoop sign-in once their own app claims it', async () => {
     const mine = await register(OWNER)
     const theirs = await register(FRIEND)
 
-    // Gmail, started by the friend: the state says whose it is, the callback saves it there.
+    // Gmail, started by the friend: the state says who started it, and the callback only parks what came back…
     const state = await startSignIn(theirs, '/mail/google/start')
     expect(stored(`mail-state:${state}`)).toMatchObject({ p: 'google', uid: friendId })
     googleEmail = 'friend@gmail.com'
-    const back = await worker.fetch(new Request(`${ORIGIN}/mail/google/callback?state=${state}&code=c&scope=${encodeURIComponent(GMAIL_SCOPES)}`), env)
-    expect(back.headers.get('Location')).toBe(`${APP}#/mail?link=google-connected`)
+    const back = await comeBack(`/mail/google/callback?state=${state}&code=c&scope=${encodeURIComponent(GMAIL_SCOPES)}`)
+    expect(back.location).toBe(`${APP}#/mail?claim=${back.claim}`)
+    expect(back.claim).not.toBe(state)
+    expect(tokenCalls).toEqual([])
+    expect([...keysLike('mail:'), ...keysLike(userKey(friendId, 'mail:'))]).toEqual([])
+    // …until the friend's app claims it.
+    expect(await claimAs(theirs, back.claim)).toEqual({ result: 'connected', hash: '#/mail?link=google-connected' })
     expect(stored(userKey(friendId, 'mail:google'))).toMatchObject({ email: 'friend@gmail.com', refresh: 'g-refresh' })
     expect(kv.has('mail:google')).toBe(false)
     expect((await call<{ google: unknown }>('GET', '/mail/status', { auth: theirs.auth })).data.google).toMatchObject({ connected: true, email: 'friend@gmail.com' })
     expect((await call<{ google: unknown }>('GET', '/mail/status', { auth: mine.auth })).data.google).toMatchObject({ connected: false, email: '' })
+    // A claim is used once.
+    expect(await claimAs(theirs, back.claim)).toEqual({ result: 'expired' })
 
     // The owner's goes to the old key, and so does one started on the older server (no user saved with it).
     kv.set('mail-state:from-before', JSON.stringify({ returnTo: APP, p: 'google' }))
     for (const s of [await startSignIn(mine, '/mail/google/start'), 'from-before']) {
       kv.delete('mail:google')
       googleEmail = 'owner@gmail.com'
-      const res = await worker.fetch(new Request(`${ORIGIN}/mail/google/callback?state=${s}&code=c&scope=${encodeURIComponent(GMAIL_SCOPES)}`), env)
-      expect(res.headers.get('Location')).toBe(`${APP}#/mail?link=google-connected`)
+      const { claim } = await comeBack(`/mail/google/callback?state=${s}&code=c&scope=${encodeURIComponent(GMAIL_SCOPES)}`)
+      expect(await claimAs(mine, claim)).toEqual({ result: 'connected', hash: '#/mail?link=google-connected' })
       expect(stored('mail:google')).toMatchObject({ email: 'owner@gmail.com' })
       expect(stored(userKey(friendId, 'mail:google'))).toMatchObject({ email: 'friend@gmail.com' })
     }
@@ -416,20 +474,24 @@ describe('a second allowed user', () => {
     // Whoop
     const ws = await startSignIn(theirs, '/whoop/start')
     expect(stored(`whoop-state:${ws}`)).toMatchObject({ returnTo: APP, uid: friendId })
-    const wb = await worker.fetch(new Request(`${ORIGIN}/whoop/callback?state=${ws}&code=c`), env)
-    expect(wb.headers.get('Location')).toBe(`${APP}#/health?tab=whoop&whoop=connected`)
+    const wb = await comeBack(`/whoop/callback?state=${ws}&code=c`)
+    expect(wb.location).toBe(`${APP}#/health?tab=whoop&claim=${wb.claim}`)
+    expect(await claimAs(theirs, wb.claim)).toEqual({ result: 'connected', hash: '#/health?tab=whoop&whoop=connected' })
     expect(stored(userKey(friendId, 'whoop'))).toMatchObject({ access: 'w-access', refresh: 'w-refresh' })
     expect(kv.has('whoop')).toBe(false)
     // A state is used once.
-    expect((await worker.fetch(new Request(`${ORIGIN}/whoop/callback?state=${ws}&code=c`), env)).headers.get('Location')).toContain('whoop=expired')
+    expect((await comeBack(`/whoop/callback?state=${ws}&code=c`)).location).toBe(`${APP}#/health?tab=whoop&whoop=expired`)
   })
 
   it('doesn’t get a sign-in saved once they’re no longer allowed in', async () => {
+    const mine = await register(OWNER)
     const theirs = await register(FRIEND)
     const state = await startSignIn(theirs, '/whoop/start')
     env = makeEnv({ ALLOWED_SUBS_SHA256: '' })
-    const res = await worker.fetch(new Request(`${ORIGIN}/whoop/callback?state=${state}&code=c`), env)
-    expect(res.headers.get('Location')).toBe(`${APP}#/health?tab=whoop&whoop=expired`)
+    const { claim } = await comeBack(`/whoop/callback?state=${state}&code=c`)
+    expect((await call('POST', '/oauth/claim', { auth: theirs.auth, body: { code: claim } })).status).toBe(401)
+    expect(await claimAs(mine, claim)).toEqual({ result: 'other' })
+    expect(tokenCalls).toEqual([])
     expect([...kv.keys()].filter((k) => k.endsWith('whoop'))).toEqual([])
   })
 
@@ -450,6 +512,117 @@ describe('a second allowed user', () => {
     kv.set(userKey(friendId, 'device-ids'), JSON.stringify([b.id]))
     expect((await call<{ name: string }[]>('GET', '/devices', { auth: a.auth })).data.map((d) => d.name)).toEqual(['Mac', 'iPhone'])
     expect(stored(userKey(friendId, 'device-ids'))).toEqual([b.id, a.id])
+  })
+})
+
+/* ---------- Sign-ins with other services ---------- */
+
+describe('signing in with another service', () => {
+  /** Each way in: what the app starts, how the provider sends the browser back, where it ends up, and the key it's saved under. */
+  const FLOWS = [
+    {
+      name: 'Gmail',
+      start: '/mail/google/start',
+      back: (s: string) => `/mail/google/callback?state=${s}&code=c&scope=${encodeURIComponent(GMAIL_SCOPES)}`,
+      scopes: GMAIL_SCOPES,
+      done: '#/mail?link=google-connected',
+      key: 'mail:google',
+    },
+    {
+      name: 'Google Calendar',
+      start: '/gcal/start',
+      back: (s: string) => `/mail/google/callback?state=${s}&code=c&scope=${encodeURIComponent(CALENDAR_SCOPES)}`,
+      scopes: CALENDAR_SCOPES,
+      done: '#/calendar?gcal=connected',
+      key: 'mail:google',
+    },
+    { name: 'Whoop', start: '/whoop/start', back: (s: string) => `/whoop/callback?state=${s}&code=c`, done: '#/health?tab=whoop&whoop=connected', key: 'whoop' },
+    { name: 'bank link', start: '/bank/start', back: (s: string) => `/bank/callback?state=${s}&code=c`, done: '#/money?tab=import&bank=connected', key: 'bank' },
+  ]
+  /** Keys a finished sign-in would be saved under, anyone's. */
+  const signInKeys = () => [...kv.keys()].filter((k) => /(^|:)(mail:|whoop$|bank$)/.test(k))
+
+  beforeEach(() => {
+    googleEmail = 'owner@gmail.com'
+  })
+
+  it.each(FLOWS)('never puts the owner’s $name in a friend’s Hub when the friend’s link is passed on', async (f) => {
+    const mine = await register(OWNER)
+    const theirs = await register(FRIEND)
+    googleScopes = f.scopes ?? GMAIL_SCOPES
+    // The friend starts, and sends the owner the provider's page; the owner approves there and
+    // comes back to their own Hub, which claims it.
+    const state = await startSignIn(theirs, f.start)
+    const { claim } = await comeBack(f.back(state))
+    expect(claim).toMatch(/^[\w-]{22}$/)
+    expect(await claimAs(mine, claim)).toEqual({ result: 'other' })
+    // Nothing was fetched with the owner's approval, and nothing saved for either of them.
+    expect(tokenCalls).toEqual([])
+    expect(signInKeys()).toEqual([])
+    // The friend can't claim it afterwards, nor with the state from the link they sent.
+    expect(await claimAs(theirs, claim)).toEqual({ result: 'expired' })
+    expect(await claimAs(theirs, state)).toEqual({ result: 'expired' })
+    expect(signInKeys()).toEqual([])
+    expect(keysLike('claim:')).toEqual([])
+  })
+
+  it.each(FLOWS)('finishes a friend’s own $name in their part of the store', async (f) => {
+    const theirs = await register(FRIEND)
+    googleScopes = f.scopes ?? GMAIL_SCOPES
+    const { claim } = await comeBack(f.back(await startSignIn(theirs, f.start)))
+    expect(await claimAs(theirs, claim)).toEqual({ result: 'connected', hash: f.done })
+    expect(stored(userKey(friendId, f.key))).not.toBeNull()
+    expect(kv.has(f.key)).toBe(false)
+  })
+
+  it.each(FLOWS)('works as before for the owner’s $name while nobody else is allowed in', async (f) => {
+    env = makeEnv({ ALLOWED_SUBS_SHA256: '' })
+    const mine = await register(OWNER)
+    googleScopes = f.scopes ?? GMAIL_SCOPES
+    const { location, claim } = await comeBack(f.back(await startSignIn(mine, f.start)))
+    expect(location).toBe(`${APP}${f.done.split('?')[0]}${f.name === 'Whoop' ? '?tab=whoop&' : f.name === 'bank link' ? '?tab=import&' : '?'}claim=${claim}`)
+    expect(await claimAs(mine, claim)).toEqual({ result: 'connected', hash: f.done })
+    expect(stored(f.key)).not.toBeNull()
+    expect(keysLike('u:')).toEqual([])
+    expect(keysLike('claim:')).toEqual([])
+  })
+
+  it('forgets a sign-in nobody claims within minutes', async () => {
+    const theirs = await register(FRIEND)
+    const first = await comeBack(`/whoop/callback?state=${await startSignIn(theirs, '/whoop/start')}&code=c`)
+    const second = await comeBack(`/whoop/callback?state=${await startSignIn(theirs, '/whoop/start')}&code=c`)
+    // The store lets it go after a few minutes…
+    expect(ttls.get(`claim:${first.claim}`)).toBe(CLAIM_TTL)
+    expect(CLAIM_TTL).toBeLessThanOrEqual(10 * 60)
+    // …and should it still be there, it isn't taken any later.
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + CLAIM_TTL * 1000 + 1000)
+    expect(await claimAs(theirs, first.claim)).toEqual({ result: 'expired' })
+    expect(tokenCalls).toEqual([])
+    expect(kv.has(userKey(friendId, 'whoop'))).toBe(false)
+    vi.spyOn(Date, 'now').mockReturnValue(now + CLAIM_TTL * 1000 - 5000)
+    expect(await claimAs(theirs, second.claim)).toMatchObject({ result: 'connected' })
+  })
+
+  it('drops a sign-in that comes back to a Hub that isn’t signed in', async () => {
+    const theirs = await register(FRIEND)
+    const { claim } = await comeBack(`/whoop/callback?state=${await startSignIn(theirs, '/whoop/start')}&code=c`)
+    // Claiming needs a device sign-in; dropping doesn't.
+    expect((await call('POST', '/oauth/claim', { body: { code: claim } })).status).toBe(401)
+    expect((await post(`${ORIGIN}/oauth/drop`, { code: claim })).status).toBe(200)
+    expect(await claimAs(theirs, claim)).toEqual({ result: 'expired' })
+    expect(tokenCalls).toEqual([])
+  })
+
+  it('sends a refusal straight back, with nothing to claim', async () => {
+    const theirs = await register(FRIEND)
+    const ws = await startSignIn(theirs, '/whoop/start')
+    expect((await comeBack(`/whoop/callback?state=${ws}&error=access_denied`)).location).toBe(`${APP}#/health?tab=whoop&whoop=denied`)
+    const ms = await startSignIn(theirs, '/mail/google/start')
+    expect((await comeBack(`/mail/google/callback?state=${ms}&code=c&scope=openid`)).location).toBe(`${APP}#/mail?link=google-scopes`)
+    expect(keysLike('claim:')).toEqual([])
+    expect(await claimAs(theirs, 'made-up-code-made-up-code')).toEqual({ result: 'expired' })
+    expect(await claimAs(theirs, '../whoop')).toEqual({ result: 'expired' })
   })
 })
 

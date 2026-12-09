@@ -11,7 +11,8 @@ import {
   validTimeZone,
   zonedToUtc,
 } from './gcal'
-import { GCAL_EVENTS_SCOPE, GCAL_READ_SCOPE, calendarAccess, hasGmail, mailCallback, mailList, mailStatus } from './mail'
+import { GCAL_EVENTS_SCOPE, GCAL_READ_SCOPE, calendarAccess, hasGmail, mailCallback, mailClaim, mailList, mailStatus, type MailSignIn } from './mail'
+import { takeSignIn } from './users'
 import { HttpError, type Env } from './util'
 
 const GMAIL = 'https://www.googleapis.com/auth/gmail.modify'
@@ -167,6 +168,7 @@ describe('Google sign-in scopes', () => {
     },
     APP_URL: 'https://app.example',
     ALLOWED_ORIGINS: 'https://app.example',
+    OWNER_SUB_SHA256: 'a'.repeat(64),
     GOOGLE_CLIENT_ID: 'cid',
     GOOGLE_CLIENT_SECRET: 'secret',
   } as unknown as Env
@@ -212,7 +214,14 @@ describe('Google sign-in scopes', () => {
       throw new Error(`unexpected fetch ${url}`)
     })
     const res = await mailCallback(new Request(`https://hub.example/mail/google/callback?state=s1&code=c&scope=${encodeURIComponent(scope)}`), env, 'google')
-    return res.headers.get('Location')
+    const location = res.headers.get('Location')!
+    // Back in the app, which claims it (users.ts): the owner's, as the state names no one.
+    const claim = /[?&]claim=([\w-]+)$/.exec(location)?.[1]
+    if (!claim) return location
+    expect(location).toBe(`https://app.example/#/calendar?claim=${claim}`)
+    const taken = await takeSignIn(env, claim)
+    if (typeof taken === 'string') return taken
+    return `https://app.example/${(await mailClaim(env, taken.data as MailSignIn)).hash}`
   }
 
   it('comes back to the Calendar and keeps Gmail and Calendar on one sign-in', async () => {
