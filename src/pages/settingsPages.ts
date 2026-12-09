@@ -23,7 +23,7 @@ export interface SettingsPageInfo {
 /** In the order the list shows them; a gap goes before each `id` in SETTINGS_BREAKS. */
 export const SETTINGS_PAGES: SettingsPageInfo[] = [
   { id: 'you', title: 'You', desc: 'Name, location, currency, what’s in Hub', icon: UserRound, tone: 'bg-accent-600' },
-  { id: 'appearance', title: 'Appearance', desc: 'Theme, colours, feel and your hub', icon: Palette, tone: 'bg-fuchsia-600' },
+  { id: 'appearance', title: 'Appearance', desc: 'Language, theme, colours, feel and your hub', icon: Palette, tone: 'bg-fuchsia-600' },
   { id: 'notifications', title: 'Notifications', desc: 'Reminders and alerts, all in one place', icon: Bell, tone: 'bg-rose-600' },
   { id: 'sync', title: 'Sync & account', desc: 'Keep Hub the same on all your devices', icon: Cloud, tone: 'bg-sky-600' },
   { id: 'connections', title: 'Connections', desc: 'Email, calendars, Siri, music and more', icon: Plug, tone: 'bg-emerald-600' },
@@ -44,6 +44,7 @@ const FOCUS_PAGE = new Map<string, SettingsPageId>([
   ['profile', 'you'],
   ['location', 'you'],
   ['appearance', 'appearance'],
+  ['language', 'appearance'],
   ['edit-hub', 'appearance'],
   ['feel', 'appearance'],
   ['notifications', 'notifications'],

@@ -42,20 +42,5 @@ export function swipeDir(dx: number, dy: number, ms: number, startX: number): 1 
   return dx < 0 ? 1 : -1
 }
 
-const SUNDAY_FIRST = new Set(['US', 'CA', 'MX', 'BR', 'JP', 'KR', 'TW', 'HK', 'IL', 'SA', 'PH', 'IN', 'ZA', 'AR', 'CO', 'PE', 'VE', 'GT', 'PK', 'TH', 'ID'])
-const SATURDAY_FIRST = new Set(['AF', 'BH', 'DZ', 'EG', 'IQ', 'IR', 'JO', 'KW', 'LY', 'OM', 'QA', 'SD', 'SY'])
-
-/** The first day of the week where you are (0 = Sunday … 6 = Saturday), from the device's language and region. */
-export function weekStartFor(locale: string): Day {
-  try {
-    const loc = new Intl.Locale(locale) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } }
-    const info = loc.getWeekInfo?.() ?? loc.weekInfo
-    if (info?.firstDay) return (info.firstDay % 7) as Day
-    const region = loc.maximize().region ?? ''
-    if (SUNDAY_FIRST.has(region)) return 0
-    if (SATURDAY_FIRST.has(region)) return 6
-  } catch {
-    /* unknown locale */
-  }
-  return 1
-}
+/** The first day of the week where you are (moved to lib/dates, with the setting). */
+export { weekStartFor } from '../../lib/dates'

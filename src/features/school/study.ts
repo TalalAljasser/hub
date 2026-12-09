@@ -1,7 +1,7 @@
 import { addDays, addWeeks, startOfWeek, subDays } from 'date-fns'
 import { fromKey, toKey } from '../../lib/dates'
 import type { StudySession } from '../../types'
-import { WEEK_STARTS_ON } from './schedule'
+import { weekStart as firstDayOfWeek } from '../../lib/dates'
 
 /** Per-device setting key for the running focus timer. */
 export const TIMER_KEY = 'study-timer'
@@ -76,7 +76,7 @@ export interface StudyStats {
 
 export function studyStats(sessions: Pick<StudySession, 'start' | 'minutes' | 'courseId'>[], now: Date): StudyStats {
   const today = toKey(now)
-  const weekStart = startOfWeek(now, { weekStartsOn: WEEK_STARTS_ON }).getTime()
+  const weekStart = startOfWeek(now, { weekStartsOn: firstDayOfWeek() }).getTime()
   let todayMin = 0
   let week = 0
   const per = new Map<string | null, number>()
@@ -102,7 +102,7 @@ export interface WeekTotal {
 
 /** Focus minutes per week (and per course) for the last `weeks` weeks, oldest first, this week last. */
 export function weeklyTotals(sessions: Pick<StudySession, 'start' | 'minutes' | 'courseId'>[], now: Date, weeks = 8): WeekTotal[] {
-  const thisWeek = startOfWeek(now, { weekStartsOn: WEEK_STARTS_ON })
+  const thisWeek = startOfWeek(now, { weekStartsOn: firstDayOfWeek() })
   const starts = Array.from({ length: weeks }, (_, i) => addWeeks(thisWeek, i - weeks + 1))
   const out = starts.map((d) => ({ start: toKey(d), at: d.getTime(), minutes: 0, per: new Map<string | null, number>() }))
   const end = addWeeks(thisWeek, 1).getTime()

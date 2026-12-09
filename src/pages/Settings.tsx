@@ -15,6 +15,7 @@ import { FeelCard } from '../features/hub/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { AboutCard } from '../features/profile/About'
 import { useFeatures } from '../features/profile/hooks'
+import { LanguageCard } from '../features/profile/LanguageCard'
 import { LocationCard } from '../features/profile/LocationCard'
 import { WhatsInHubCard, YouCard } from '../features/profile/ProfileCards'
 import { ServerGated, ServerNote, ServerUnavailableCard } from '../features/profile/ServerNote'
@@ -163,6 +164,9 @@ function SettingsPageBody({ page, theme, setTheme, palette, setPalette, go }: Se
     case 'appearance':
       return (
         <Cards>
+          <Spot id="language">
+            <LanguageCard />
+          </Spot>
           <Spot id="appearance">
             <Card title="Theme" icon={<Palette size={16} className="text-accent-500" />}>
               <ThemePicker theme={theme} setTheme={setTheme} palette={palette} setPalette={setPalette} />

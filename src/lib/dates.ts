@@ -11,6 +11,7 @@ import {
   isValid,
   parse,
 } from 'date-fns'
+import { LANG, LOCALE, t } from '../i18n'
 import type { CalEvent, Repeat } from '../types'
 
 /** Date -> 'yyyy-MM-dd' in local time. */
@@ -53,14 +54,14 @@ export function addMinutesToTime(t: string, minutes: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+const timeFmt = new Intl.DateTimeFormat(LOCALE, { hour: 'numeric', minute: '2-digit' })
 
 /** 'HH:mm' -> '3:00 PM' (or '15:00', depending on the device's locale). Bad input is shown as is rather than throwing. */
-export function formatTime(t: string): string {
-  const [h, m] = t.split(':').map(Number)
+export function formatTime(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number)
   const d = new Date()
   d.setHours(h, m, 0, 0)
-  return isValid(d) ? timeFmt.format(d) : t
+  return isValid(d) ? timeFmt.format(d) : hhmm
 }
 
 /** A time of day; '' for an invalid date (formatting one would throw and take the screen down). */
@@ -79,7 +80,7 @@ export function formatDate(d: Date, opts: Intl.DateTimeFormatOptions): string {
   const key = JSON.stringify(opts)
   let fmt = dateFmts.get(key)
   if (!fmt) {
-    fmt = new Intl.DateTimeFormat(undefined, opts)
+    fmt = new Intl.DateTimeFormat(LOCALE, opts)
     dateFmts.set(key, fmt)
   }
   return fmt.format(d)
@@ -91,10 +92,10 @@ export function relativeDay(key: string, now: Date = new Date()): string {
   // A bad date shouldn't take the screen down with it.
   if (!isValid(d)) return ''
   const diff = differenceInCalendarDays(d, now)
-  if (diff === 0) return 'Today'
-  if (diff === 1) return 'Tomorrow'
-  if (diff === -1) return 'Yesterday'
-  if (diff > 1 && diff < 7) return format(d, 'EEEE')
+  if (diff === 0) return t('Today')
+  if (diff === 1) return t('Tomorrow')
+  if (diff === -1) return t('Yesterday')
+  if (diff > 1 && diff < 7) return formatDate(d, { weekday: 'long' })
   if (d.getFullYear() === now.getFullYear()) return formatDate(d, { weekday: 'short', day: 'numeric', month: 'short' })
   return formatDate(d, { day: 'numeric', month: 'short', year: 'numeric' })
 }
@@ -222,7 +223,8 @@ export function eventsOn(events: CalEvent[], key: string): CalEvent[] {
 
 const hijriFmt = (() => {
   try {
-    return new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' })
+    // Arabic shows the Arabic month names; English keeps the usual transliteration.
+    return new Intl.DateTimeFormat(LANG === 'ar' ? LOCALE.replace('-ca-gregory', '-ca-islamic-umalqura') : 'en-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' })
   } catch {
     return null
   }
@@ -242,4 +244,51 @@ export function hijriMonth(d: Date): number | null {
   } catch {
     return null
   }
+}
+
+export type WeekDay = 0 | 1 | 2 | 3 | 4 | 5 | 6
+const WEEK_KEY = 'hub-week-start'
+
+const SUNDAY_FIRST = new Set(['US', 'CA', 'MX', 'BR', 'JP', 'KR', 'TW', 'HK', 'IL', 'SA', 'PH', 'IN', 'ZA', 'AR', 'CO', 'PE', 'VE', 'GT', 'PK', 'TH', 'ID'])
+const SATURDAY_FIRST = new Set(['AF', 'BH', 'DZ', 'EG', 'IQ', 'IR', 'JO', 'KW', 'LY', 'OM', 'QA', 'SD', 'SY'])
+
+/** The first day of the week where you are (0 = Sunday … 6 = Saturday), from the device's language and region. */
+export function weekStartFor(locale: string): WeekDay {
+  try {
+    const loc = new Intl.Locale(locale) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } }
+    const info = loc.getWeekInfo?.() ?? loc.weekInfo
+    if (info?.firstDay) return (info.firstDay % 7) as WeekDay
+    const region = loc.maximize().region ?? ''
+    if (SUNDAY_FIRST.has(region)) return 0
+    if (SATURDAY_FIRST.has(region)) return 6
+  } catch {
+    /* unknown locale */
+  }
+  return 1
+}
+
+/** The week-start choice in Settings → Appearance: 'auto' follows the device's region. Per device. */
+export function weekStartSetting(): 'auto' | WeekDay {
+  try {
+    const v = localStorage.getItem(WEEK_KEY)
+    if (v !== null && /^[0-6]$/.test(v)) return Number(v) as WeekDay
+  } catch {
+    /* private mode */
+  }
+  return 'auto'
+}
+
+export function setWeekStartSetting(v: 'auto' | WeekDay): void {
+  try {
+    if (v === 'auto') localStorage.removeItem(WEEK_KEY)
+    else localStorage.setItem(WEEK_KEY, String(v))
+  } catch {
+    /* ignore */
+  }
+}
+
+/** The first day of the week for calendars, timetables and weekly totals. */
+export function weekStart(): WeekDay {
+  const v = weekStartSetting()
+  return v === 'auto' ? weekStartFor(typeof navigator === 'undefined' ? 'en-GB' : navigator.language) : v
 }

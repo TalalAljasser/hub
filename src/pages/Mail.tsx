@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Button, Card, Empty, IconButton, PageHeader, Segmented, Sheet, cx } from '../components/ui'
 import type { Go } from '../lib/hooks'
 import { useOnline } from '../lib/hooks'
-import { formatClock, formatDate } from '../lib/dates'
+import { formatClock, formatDate, weekStart } from '../lib/dates'
 import {
   DEFAULT_MAIL,
   PROVIDERS,
@@ -338,7 +338,7 @@ function ConnectCard({ status, error }: { status: MailStatus; error: string }) {
 function shortDate(iso: string): string {
   const d = new Date(iso)
   if (isToday(d)) return formatClock(d)
-  if (isThisWeek(d, { weekStartsOn: 1 })) return formatDate(d, { weekday: 'short' })
+  if (isThisWeek(d, { weekStartsOn: weekStart() })) return formatDate(d, { weekday: 'short' })
   return formatDate(d, isThisYear(d) ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' })
 }
 

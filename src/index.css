@@ -233,6 +233,15 @@
   [role='button'] {
     cursor: pointer;
   }
+  /* Arabic letters join up: letter spacing (tracking-*) would pull them apart. Capitals
+     don't exist in Arabic, so uppercase labels just stay as they are. */
+  html:lang(ar) * {
+    letter-spacing: normal !important;
+  }
+  /* Arabic script needs a little more line height to stay readable at small sizes. */
+  html:lang(ar) body {
+    line-height: 1.6;
+  }
   /* iOS zooms into inputs under 16px; keep them at 16px on phones. */
   input,
   textarea,

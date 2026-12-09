@@ -7,7 +7,7 @@ import { TaskEditor, useLists } from '../components/tasks'
 import { toast } from '../components/Toast'
 import { Button, IconButton, PageHeader, Segmented } from '../components/ui'
 import { removeFeed } from '../lib/connect'
-import { dayKeyOf, formatTime, fromKey, hijriDate, todayKey } from '../lib/dates'
+import { dayKeyOf, formatTime, fromKey, hijriDate, todayKey, weekStart } from '../lib/dates'
 import { DEFAULT_FEEDS, type FeedPrefs } from '../lib/feeds'
 import { haptic } from '../lib/haptics'
 import { useNow, useOnline, useSetting } from '../lib/hooks'
@@ -32,7 +32,7 @@ import {
 import { duplicateFeeds, hideDuplicates, isGoogleEvent } from '../features/calendar/gcalMap'
 import { useMedia, useSwipe } from '../features/calendar/hooks'
 import { MonthGrid } from '../features/calendar/MonthGrid'
-import { daysFor, stepAnchor, weekStartFor, type View } from '../features/calendar/nav'
+import { daysFor, stepAnchor, type View } from '../features/calendar/nav'
 import { shortDay, timingFromAbs, toMin, withTiming, type Timing } from '../features/calendar/time'
 import { WeekGrid, type MoveKind } from '../features/calendar/WeekGrid'
 
@@ -84,7 +84,7 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
 
   const islam = profile.faith === 'islam'
   const prayer = islam && hasLocation(prayerSettings) ? prayerSettings : null
-  const weekStartsOn = useMemo(() => weekStartFor(navigator.language), [])
+  const weekStartsOn = useMemo(() => weekStart(), [])
   const days = useMemo(() => daysFor(view, anchor, wide, weekStartsOn), [view, anchor, wide, weekStartsOn])
   const first = days[0]
   const last = days[days.length - 1]

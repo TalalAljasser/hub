@@ -5,6 +5,7 @@ import { startPrivateIds } from './db'
 import { startConnections } from './lib/connect'
 import { startReminderSync } from './lib/push'
 import { startAfterSignIn } from './features/connect/signin'
+import { DIR, LANG, loadCatalogue, t } from './i18n'
 import './index.css'
 import App from './App.tsx'
 import { AppCrashed, ErrorBoundary } from './components/ErrorBoundary'
@@ -17,8 +18,12 @@ void startPrivateIds().catch((e: unknown) => console.warn('Private ids:', e))
 
 const root = createRoot(document.getElementById('root')!)
 
+// The language (index.html set it before the first paint too) and, for Arabic, its text.
+document.documentElement.lang = LANG
+document.documentElement.dir = DIR
+
 // Back from connecting Whoop, email, Google Calendar or the bank: claim it first (features/connect/signin.ts).
-startAfterSignIn(
+const start = () => startAfterSignIn(
   () => {
     // Keep push reminders up to date (only does anything once reminders are on).
     startReminderSync()
@@ -31,5 +36,10 @@ startAfterSignIn(
       </StrictMode>,
     )
   },
-  () => root.render(<p className="grid min-h-dvh place-items-center text-sm text-slate-500 dark:text-slate-400">Finishing connecting…</p>),
+  () => root.render(<p className="grid min-h-dvh place-items-center text-sm text-slate-500 dark:text-slate-400">{t('Finishing connecting…')}</p>),
 )
+
+// Without its catalogue (offline on a first Arabic visit), the app still opens, in English.
+void loadCatalogue()
+  .catch((e: unknown) => console.warn('Language:', e))
+  .finally(start)

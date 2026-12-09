@@ -91,7 +91,7 @@ export function appLocale(lang: Lang = LANG, device: string = typeof navigator =
   } catch {
     /* bad tag */
   }
-  if (lang === 'ar') return `ar${region ? `-${region}` : ''}-u-nu-${arab ? 'arab' : 'latn'}`
+  if (lang === 'ar') return `ar${region ? `-${region}` : ''}-u-ca-gregory-nu-${arab ? 'arab' : 'latn'}`
   if (device.toLowerCase().startsWith('en')) return device
   return region ? `en-${region}` : 'en'
 }
@@ -100,6 +100,7 @@ export const LOCALE = appLocale()
 
 let catalogue: Catalogue = {}
 let dateLocale: Locale | undefined
+let loaded = LANG === 'en'
 
 /** Loads the current language's catalogue and date names. Call (and wait) before the first render. */
 export async function loadCatalogue(): Promise<void> {
@@ -107,6 +108,16 @@ export async function loadCatalogue(): Promise<void> {
   const [cat, dates] = await Promise.all([import('./ar'), import('date-fns/locale/ar')])
   catalogue = cat.AR
   dateLocale = dates.ar
+  loaded = true
+}
+
+/**
+ * Marks English text to be translated later, where t() can't run yet: in lists and
+ * tables made when a file first loads (before the catalogue has arrived). Show it with
+ * t(item.label). Returns the text unchanged.
+ */
+export function msg(text: string): string {
+  return text
 }
 
 /** For tests: use a catalogue without loading files. */
@@ -122,6 +133,7 @@ function fill(s: string, vars?: Vars): string {
 /** Translates `text` (the English) and fills in {placeholders}. */
 export function t(text: string, vars?: Vars, lang: Lang = LANG): string {
   if (lang === 'en') return fill(text, vars)
+  if (!loaded && import.meta.env.DEV) console.warn('t() ran before the catalogue loaded (use msg() for lists made when a file loads):', text)
   const found = catalogue[text]
   return fill(typeof found === 'string' ? found : (found?.other ?? text), vars)
 }

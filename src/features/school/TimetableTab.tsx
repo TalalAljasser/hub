@@ -4,9 +4,9 @@ import { useMemo, useState } from 'react'
 import { Button, Card, Empty, cx } from '../../components/ui'
 import { eventTimeLabel } from '../../components/events'
 import { BAR, DOT, SOFT, asColor } from '../../lib/colors'
-import { eventsOn, formatDate, formatTime, fromKey, relativeDay, toKey } from '../../lib/dates'
+import { eventsOn, formatDate, formatTime, fromKey, relativeDay, toKey, weekStart as firstDayOfWeek } from '../../lib/dates'
 import type { CalEvent, Course } from '../../types'
-import { WEEK_STARTS_ON, isOver, nowAndNext, sessionSummary, type ClassSlot } from './schedule'
+import { isOver, nowAndNext, sessionSummary, type ClassSlot } from './schedule'
 
 type SlotStatus = 'now' | 'next' | 'over' | undefined
 
@@ -56,7 +56,7 @@ export function TimetableTab({
     .filter((d) => d.events.length > 0)
 
   // Laptop: this week, Sunday to Saturday.
-  const weekStart = startOfWeek(now, { weekStartsOn: WEEK_STARTS_ON })
+  const weekStart = startOfWeek(now, { weekStartsOn: firstDayOfWeek() })
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(weekStart, i)
     const key = toKey(d)

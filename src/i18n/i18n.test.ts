@@ -13,8 +13,8 @@ describe('i18n', () => {
   it('keeps the device region for English and picks digits for Arabic', () => {
     expect(appLocale('en', 'en-GB')).toBe('en-GB')
     expect(appLocale('en', 'de-DE')).toBe('en-DE')
-    expect(appLocale('ar', 'ar-SA', false)).toBe('ar-SA-u-nu-latn')
-    expect(appLocale('ar', 'en-GB', true)).toBe('ar-GB-u-nu-arab')
+    expect(appLocale('ar', 'ar-SA', false)).toBe('ar-SA-u-ca-gregory-nu-latn')
+    expect(appLocale('ar', 'en-GB', true)).toBe('ar-GB-u-ca-gregory-nu-arab')
   })
 
   it('translates, fills placeholders and falls back to English', () => {

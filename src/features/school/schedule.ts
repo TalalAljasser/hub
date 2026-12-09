@@ -7,7 +7,6 @@ import { DAY_MIN, daysBetween, durationMin, toMin } from '../calendar/time'
  * School's week (the timetable's "This week" and study stats) runs Sunday to Saturday.
  * The Calendar starts its weeks on the device's usual first day instead.
  */
-export const WEEK_STARTS_ON = 0
 
 export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 export const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
