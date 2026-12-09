@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CalEvent, Task } from '../types'
+import { nextRepeat } from '../features/tasks/logic'
 import { DEFAULT_REMINDER_PREFS } from './prefs'
 import { buildPrayerSchedule, buildSchedule, fingerprint, isBirthday, nextRenewal } from './reminders'
 
@@ -175,6 +176,82 @@ describe('buildSchedule extras', () => {
     const people = [{ id: 'm', name: 'Mona', birthday: '12-08', ...stamp }]
     const items = buildSchedule({ ...base, people }, now, 3, { ...DEFAULT_REMINDER_PREFS, birthdays: false })
     expect(items.some((i) => i.tag.startsWith('bday'))).toBe(false)
+  })
+})
+
+describe('buildSchedule tasks', () => {
+  const base = { events: [], lists: [] }
+
+  it('leaves steps out of reminders and the morning summary', () => {
+    const items = buildSchedule(
+      { ...base, tasks: [task({ id: 'p', title: 'Move flat', due: '2026-12-07' }), task({ id: 's', title: 'Book van', parentId: 'p', due: '2026-12-07', dueTime: '09:00' })] },
+      now,
+      1,
+    )
+    expect(items.some((i) => i.tag === 'task-s')).toBe(false)
+    expect(items.find((i) => i.tag === 'day-2026-12-07')?.body).toBe('Task: Move flat')
+  })
+
+  it('sends an early reminder before a timed task', () => {
+    const items = buildSchedule({ ...base, tasks: [task({ id: 'a', title: 'Essay', due: '2026-12-11', dueTime: '17:00', remindBefore: 2880 })] }, now)
+    expect(items.find((i) => i.tag === 'task-early-a')).toMatchObject({ at: at(2026, 11, 9, 17), title: 'Essay', body: expect.stringMatching(/^Due in 2 days · .*5/) })
+    // The usual reminder at the due time still goes.
+    expect(items.find((i) => i.tag === 'task-a')?.at).toBe(at(2026, 11, 11, 17))
+    const hour = buildSchedule({ ...base, tasks: [task({ id: 'b', due: '2026-12-08', dueTime: '10:30', remindBefore: 60 })] }, now)
+    expect(hour.find((i) => i.tag === 'task-early-b')).toMatchObject({ at: at(2026, 11, 8, 9, 30), body: expect.stringMatching(/^Due in 1 hour · /) })
+  })
+
+  it('reminds early about a task with no time at the morning time, whole days before', () => {
+    const tasks = [
+      task({ id: 'w', due: '2026-12-17', remindBefore: 10080 }),
+      task({ id: 'h', due: '2026-12-09', remindBefore: 60 }),
+    ]
+    const items = buildSchedule({ ...base, tasks }, now, 14, { ...DEFAULT_REMINDER_PREFS, morning: '07:30' })
+    expect(items.find((i) => i.tag === 'task-early-w')).toMatchObject({ at: at(2026, 11, 10, 7, 30), body: 'Due in 7 days' })
+    // "1 hour before" a task without a time: the morning before.
+    expect(items.find((i) => i.tag === 'task-early-h')).toMatchObject({ at: at(2026, 11, 8, 7, 30), body: 'Due tomorrow' })
+  })
+
+  it('sends early reminders for tasks due after the planning window, but none already past', () => {
+    const tasks = [
+      task({ id: 'far', due: '2026-12-25', dueTime: '09:00', remindBefore: 10080 }),
+      task({ id: 'past', due: '2026-12-08', dueTime: '09:00', remindBefore: 2880 }),
+      task({ id: 'too-far', due: '2027-01-30', remindBefore: 10080 }),
+    ]
+    const items = buildSchedule({ ...base, tasks }, now, 14)
+    expect(items.find((i) => i.tag === 'task-early-far')?.at).toBe(at(2026, 11, 18, 9))
+    expect(items.some((i) => i.tag === 'task-early-past' || i.tag === 'task-early-too-far')).toBe(false)
+  })
+
+  it('counts a snoozed task on the day it comes back, not before', () => {
+    const tasks = [
+      task({ id: 'm', title: 'Moodle quiz', due: '2026-12-07', dueTime: '12:00', feedId: 'f', snoozedUntil: '2026-12-09' }),
+      task({ id: 'u', title: 'Sort photos', snoozedUntil: '2026-12-08' }),
+    ]
+    const items = buildSchedule({ ...base, tasks }, now, 3)
+    expect(items.find((i) => i.tag === 'day-2026-12-07')).toBeUndefined()
+    expect(items.find((i) => i.tag === 'day-2026-12-08')?.body).toBe('Task: Sort photos')
+    expect(items.find((i) => i.tag === 'day-2026-12-09')?.body).toMatch(/^Task: Moodle quiz/)
+    // Snoozed past its time on purpose: no "Due now", and it isn't counted as overdue.
+    expect(items.some((i) => i.tag === 'task-m')).toBe(false)
+    expect(items.find((i) => i.tag === 'day-2026-12-09')?.body).not.toMatch(/overdue/)
+  })
+
+  it('keeps a monthly task on the 31st through completing it and its reminders', () => {
+    // Due 31 January at 9am; ticked off on the day, then again on 28 February.
+    let t = task({ id: 'rent', title: 'Rent', due: '2027-01-31', dueTime: '09:00', repeat: 'monthly' })
+    t = { ...t, ...nextRepeat(t, new Date(2027, 0, 31, 10)) }
+    expect(t).toMatchObject({ due: '2027-02-28', repeatDay: 31 })
+    t = { ...t, ...nextRepeat(t, new Date(2027, 1, 28, 10)) }
+    expect(t.due).toBe('2027-03-31')
+    const items = buildSchedule({ ...base, tasks: [t] }, new Date(2027, 2, 20, 12), 14)
+    expect(items.find((i) => i.tag === 'task-rent')?.at).toBe(at(2027, 2, 31, 9))
+  })
+
+  it('keeps an older monthly task (no repeatDay) on the day it is on now', () => {
+    const t = task({ due: '2026-12-15', repeat: 'monthly' })
+    expect(nextRepeat(t, new Date(2026, 11, 15, 10))).toEqual({ due: '2027-01-15', repeatDay: 15 })
+    expect(nextRepeat(task({ due: '2026-12-15', repeat: 'weekly' }), new Date(2026, 11, 15, 10))).toEqual({ due: '2026-12-22' })
   })
 })
 

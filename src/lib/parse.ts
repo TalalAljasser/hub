@@ -10,6 +10,26 @@ export interface ParsedTask {
   repeat?: Repeat
   /** Name after a #, e.g. "#school" -> "school" */
   listName?: string
+  /** An early reminder, minutes before it's due: "remind 2d" -> 2880 */
+  remindBefore?: number
+  /** "~easy" -> 'low', "~hard" -> 'high' */
+  energy?: 'low' | 'high'
+}
+
+const UNIT_MINUTES: Record<string, number> = { m: 1, h: 60, d: 1440, w: 10080 }
+
+/** "remind 2d", "remind 1 hour", "remind me 1 week before": minutes, up to 60 days. */
+function takeRemind(text: string): { text: string; minutes?: number } {
+  let minutes: number | undefined
+  const out = text.replace(
+    /(\s)remind(?:\s+me)?\s+(\d{1,3})\s*(m|mins?|minutes?|h|hrs?|hours?|d|days?|w|wks?|weeks?)(?:\s+(?:before|early))?(?=\s)/i,
+    (_m, sp: string, n: string, unit: string) => {
+      const value = Number(n) * UNIT_MINUTES[unit[0].toLowerCase()]
+      if (value > 0) minutes = Math.min(value, 60 * 1440)
+      return sp
+    },
+  )
+  return minutes ? { text: out, minutes } : { text }
 }
 
 const WEEKDAY = '(mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(day)?'
@@ -35,12 +55,24 @@ function cutDatePhrase(text: string, index: number, phrase: string): string {
  *   "call dentist friday 3pm !high #personal"
  *   "gym every weekday 6am"
  *   "submit essay by dec 12 #school p1"
+ *   "essay due fri 5pm remind 2d ~hard" (an early reminder and how much energy it takes)
  */
 export function parseTask(input: string, now: Date = new Date()): ParsedTask {
   let text = ` ${input} `
   let priority: Priority = 0
   let repeat: Repeat | undefined
   let listName: string | undefined
+  let energy: 'low' | 'high' | undefined
+
+  // remind 2d (before the date parser, so "2 days" isn't read as a date)
+  const remind = takeRemind(text)
+  text = remind.text
+
+  // ~easy / ~hard
+  text = text.replace(/(\s)~(easy|low|hard|high)(?=\s)/i, (_m, sp: string, word: string) => {
+    energy = /easy|low/i.test(word) ? 'low' : 'high'
+    return sp
+  })
 
   // #list
   text = text.replace(/(\s)#([\p{L}\p{N}_-]+)/u, (_m, sp: string, name: string) => {
@@ -76,7 +108,7 @@ export function parseTask(input: string, now: Date = new Date()): ParsedTask {
   if (repeat === 'weekdays' && due) due = onWeekday(due)
 
   const title = squash(text) || squash(input)
-  return { title, due, dueTime, priority, repeat, listName }
+  return { title, due, dueTime, priority, repeat, listName, remindBefore: remind.minutes, energy }
 }
 
 export interface ParsedEvent {

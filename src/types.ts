@@ -360,6 +360,8 @@ export interface Goal {
   current?: number
   goal?: number
   unit?: string
+  /** measure 'number': where you started (missing = 0), so goals that go down (e.g. weight) work too */
+  start?: number
   done: 0 | 1
   order: number
   createdAt: number
