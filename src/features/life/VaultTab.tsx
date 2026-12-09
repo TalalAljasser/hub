@@ -10,6 +10,7 @@ import type { VaultItem } from '../../types'
 import { VAULT_PREF, addFile, changePassphrase, eraseVault, holdOpen, lockVault, readTitle, setUpVault, sizeWords, touchVault, unlock, useVaultKey } from './vault'
 import { passphraseProblem } from './vaultCrypto'
 import { VaultFileSheet, VaultNoteSheet } from './VaultSheets'
+import { TabSkeleton } from '../help/Loading'
 
 /** Life → Vault: encrypted notes and files behind a passphrase only you know. */
 export function VaultTab() {
@@ -17,7 +18,7 @@ export function VaultTab() {
   const count = useLiveQuery(() => db.vault.count(), [])
   const key = useVaultKey()
 
-  if (header === undefined || count === undefined) return null
+  if (header === undefined || count === undefined) return <TabSkeleton rows={2} header={false} />
   if (!header) return <SetUp />
   if (!key) return <Unlock count={count} />
   return <Unlocked vaultKey={key} />
@@ -227,7 +228,7 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
     }
   }
 
-  if (!items) return null
+  if (!items) return <TabSkeleton rows={3} />
   const sorted = [...items].sort((a, b) => b.updatedAt - a.updatedAt)
   const titleOf = (i: VaultItem) => titles[`${i.id}:${i.updatedAt}`]
   const current = open && open !== 'new-note' ? items.find((i) => i.id === open.id) : undefined

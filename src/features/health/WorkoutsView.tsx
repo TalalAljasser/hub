@@ -21,7 +21,7 @@ import { useNow } from '../../lib/hooks'
 import { useProfile } from '../../lib/profile'
 import { useWhoop, type WhoopWorkout } from '../../lib/whoop'
 import type { Workout, WorkoutSet, WorkoutTemplate } from '../../types'
-import { useDraft, useTemplates, useWorkouts } from './data'
+import { changeDraft, useDraft, useTemplates, useWorkouts } from './data'
 import { PlatesSheet } from './PlatesSheet'
 import { newRecords } from './progress'
 import { RecordsCard } from './RecordsCard'
@@ -405,6 +405,27 @@ function Logger({
     setAdding('')
   }
 
+  /** Discards the workout at once; Undo brings it back (unless another was started since). */
+  function discard() {
+    const before = draft
+    setDraft(null)
+    haptic('warning')
+    toast('Workout discarded.', { undo: () => changeDraft((cur) => cur ?? before) })
+  }
+
+  /** Removes an exercise; one with sets logged can be put back with Undo. */
+  function removeExercise(i: number) {
+    const ex = draft.exercises[i]
+    const startedAt = draft.startedAt
+    patch((d) => ({ ...d, exercises: d.exercises.filter((_, k) => k !== i) }))
+    if (!ex?.sets.length) return
+    haptic('warning')
+    toast(ex.name ? `${ex.name} removed.` : 'Exercise removed.', {
+      undo: () =>
+        changeDraft((cur) => (cur && cur.startedAt === startedAt ? { ...cur, exercises: [...cur.exercises.slice(0, i), ex, ...cur.exercises.slice(i)] } : cur)),
+    })
+  }
+
   async function finish() {
     if (sets.length === 0 || saving) return
     setSaving(true)
@@ -454,7 +475,7 @@ function Logger({
           focus={focus}
           onChange={(fn) => patchEx(i, fn)}
           onFocusSet={setFocus}
-          onRemove={() => patch((d) => ({ ...d, exercises: d.exercises.filter((_, k) => k !== i) }))}
+          onRemove={() => removeExercise(i)}
         />
       ))}
 
@@ -481,13 +502,7 @@ function Logger({
       </form>
 
       <div className="flex items-center justify-between gap-2 pt-1">
-        <Button
-          variant="danger"
-          size="sm"
-          onClick={() => {
-            if (sets.length === 0 || confirm('Discard this workout? The sets you logged will be lost.')) setDraft(null)
-          }}
-        >
+        <Button variant="danger" size="sm" onClick={discard}>
           <Trash2 size={14} /> Discard
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setPlates(true)}>
@@ -543,9 +558,7 @@ function ExerciseCard({
         <IconButton
           label={`Remove ${ex.name || 'exercise'}`}
           className="-mr-2 h-8 w-8 shrink-0"
-          onClick={() => {
-            if (ex.sets.length === 0 || confirm(`Remove ${ex.name || 'this exercise'} and its sets?`)) onRemove()
-          }}
+          onClick={onRemove}
         >
           <X size={16} />
         </IconButton>

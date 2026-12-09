@@ -11,6 +11,7 @@ import type { Expiry, ExpiryKind, Subscription } from '../../types'
 import { CYCLE_SHORT, EXPIRY_KINDS, EXPIRY_KIND_ORDER, formatMoney } from './kinds'
 import { daysBetween, expiryStatus, expiryWords, nextRenewal, whenWords, type ExpiryStatus } from './logic'
 import { saveExpiry } from './store'
+import { TabSkeleton } from '../help/Loading'
 
 const NO_SUBS: Subscription[] = []
 
@@ -61,7 +62,7 @@ export function RenewalsTab({ today, go }: { today: string; go: Go }) {
     [subs, today],
   )
 
-  if (!expiries) return null
+  if (!expiries) return <TabSkeleton />
   const expired = rows.filter((r) => r.status === 'expired').length
   const soon = rows.filter((r) => r.status === 'soon').length
   const summary =

@@ -16,7 +16,13 @@ export function RecordsCard({ workouts }: { workouts: Workout[] }) {
   const records = useMemo(() => personalRecords(workouts), [workouts])
   const [shown, setShown] = useState(6)
   const [open, setOpen] = useState<ExerciseRecord | null>(null)
-  if (records.length === 0) return null
+  if (records.length === 0) {
+    return (
+      <Card title="Records" icon={<Trophy size={16} className="text-amber-500" />}>
+        <p className="text-sm text-slate-500 dark:text-slate-400">Once you’ve logged a workout, your best set for each exercise shows here, with a chart of your progress.</p>
+      </Card>
+    )
+  }
   return (
     <Card title="Records" icon={<Trophy size={16} className="text-amber-500" />}>
       <ul className="-my-1 divide-y divide-slate-100 dark:divide-slate-800">

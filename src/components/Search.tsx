@@ -64,6 +64,7 @@ const SHORTCUTS: { words: string; title: string; route: Route; params?: Record<s
   { words: 'exams midterm final revision', title: 'Exams', route: 'school', params: { tab: 'exams' } },
   { words: 'grades gpa marks', title: 'Grades & GPA', route: 'school', params: { tab: 'grades' } },
   { words: 'study focus timer pomodoro', title: 'Study timer', route: 'school', params: { tab: 'study' } },
+  { words: 'applications apply university college ucas common app jobs internships scholarships offers deadlines', title: 'Applications', route: 'school', params: { tab: 'applications' } },
   { words: 'health today coach bedtime sleep wind', title: 'Health today', route: 'health', params: { tab: 'today' } },
   { words: 'habits streak', title: 'Habits', route: 'health', params: { tab: 'habits' } },
   { words: 'food meals calories protein water drink', title: 'Food & water', route: 'health', params: { tab: 'food' } },

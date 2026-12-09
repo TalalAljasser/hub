@@ -6,15 +6,28 @@ import { cx } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
 import { useProfile } from '../../lib/profile'
 import type { Person } from '../../types'
+import { HintCard } from '../help/Hint'
+import { useHint } from '../help/useHelp'
 import { avatarTone, initials } from './avatar'
 import { cadenceWords, dueWords, getInTouch, sinceWords, telNumber, whatsappNumber, type TouchState } from './nudges'
 import { markTalked, setLastContact } from './store'
 
-/** People you want to keep in touch with, most overdue first, with call, WhatsApp and "Talked today". */
+/**
+ * People you want to keep in touch with, most overdue first, with call, WhatsApp and
+ * "Talked today". While no one has a "keep in touch" setting yet, a tip about it.
+ */
 export function GetInTouch({ people, today, onOpen }: { people: Person[]; today: string; onOpen: (p: Person) => void }) {
   const [profile] = useProfile()
+  const [tip, closeTip] = useHint('get-in-touch')
   const list = getInTouch(people, today)
-  if (!list.length) return null
+  if (!list.length) {
+    if (!tip || people.length === 0 || people.some((p) => p.contactEvery)) return null
+    return (
+      <HintCard icon={<HeartHandshake size={16} strokeWidth={2.25} />} tone="bg-rose-500" title="Keep in touch" onClose={closeTip}>
+        Open someone and choose how often you’d like to talk. Hub nudges you when it’s been a while, with call and WhatsApp buttons.
+      </HintCard>
+    )
+  }
   const due = list.filter((s) => s.overdue >= 0).length
 
   return (

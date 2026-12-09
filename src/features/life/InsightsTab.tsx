@@ -1,6 +1,8 @@
 import { Lightbulb, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { Empty, PageHeader, Segmented, cx } from '../../components/ui'
+import { loggedProgress } from '../help/hints'
+import { TabSkeleton } from '../help/Loading'
 import { formatMoney } from '../money/format'
 import { MIN_DAYS, allInsights, type Compare, type Insight, type Weekdays } from './insights'
 import { useInsightData, useRecordWhoopDays } from './insightsData'
@@ -16,7 +18,7 @@ export function InsightsTab({ today }: { today: string }) {
   const [range, setRange] = useState('90')
   useRecordWhoopDays()
   const data = useInsightData(today, Number(range))
-  if (!data) return null
+  if (!data) return <TabSkeleton rows={2} grid />
   const money = (n: number) => formatMoney(n, data.currency, { whole: true })
   const insights = allInsights(data.days, money, today)
 
@@ -27,8 +29,8 @@ export function InsightsTab({ today }: { today: string }) {
         <div className="card">
           <Empty icon={<Lightbulb size={40} />} title="Not enough to go on yet">
             Insights appear once there’s enough to compare: about {MIN_DAYS} days with a mood in your journal, plus sleep, study or spending on those days.
-            {data.moods > 0 && data.moods < MIN_DAYS && ` You’ve logged ${data.moods} so far in this period.`}
           </Empty>
+          <MoodProgress logged={data.moods} />
         </div>
       ) : (
         <>
@@ -40,6 +42,28 @@ export function InsightsTab({ today }: { today: string }) {
           <p className="mt-4 text-center text-xs text-slate-400 dark:text-slate-500">These are patterns, not proof: lots of things affect each day. More days make them more reliable.</p>
         </>
       )}
+    </div>
+  )
+}
+
+/** "3 of 10 days logged", with a bar: how close the journal is to the first insights. */
+function MoodProgress({ logged }: { logged: number }) {
+  const p = loggedProgress(logged, MIN_DAYS)
+  return (
+    <div className="mx-auto -mt-5 max-w-xs px-4 pb-8">
+      <div
+        className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+        role="progressbar"
+        aria-label="Days with a mood logged"
+        aria-valuemin={0}
+        aria-valuemax={p.needed}
+        aria-valuenow={p.logged}
+      >
+        <div className="h-full rounded-full bg-accent-500 transition-[width] duration-500" style={{ width: `${Math.max(p.ratio * 100, p.logged ? 4 : 0)}%` }} />
+      </div>
+      <p className="mt-1.5 text-center text-xs text-slate-500 tabular-nums dark:text-slate-400">
+        {p.logged === 1 ? `1 of ${p.needed} days logged` : `${p.logged} of ${p.needed} days logged`}
+      </p>
     </div>
   )
 }

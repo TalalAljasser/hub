@@ -1,5 +1,6 @@
 import { db, newId } from '../../db'
 import type { Habit, Workout, WorkoutSet, WorkoutTemplate } from '../../types'
+import { removeGroupWithUndo } from '../school/undo'
 import { logId, moveInOrder, sortHabits } from './habits'
 import { STARTER_SPLIT } from './workouts'
 
@@ -55,12 +56,16 @@ export async function setHabitArchived(id: string, archived: boolean) {
   })
 }
 
-/** Deletes a habit and its whole history. */
-export async function deleteHabit(id: string) {
-  await db.transaction('rw', db.habits, db.habitLogs, async () => {
-    await db.habitLogs.where('habitId').equals(id).delete()
-    await db.habits.delete(id)
-  })
+/** Deletes a habit and its whole history, with Undo (which puts both back). */
+export async function removeHabit(habit: Pick<Habit, 'id' | 'name'>) {
+  const logs = await db.habitLogs.where('habitId').equals(habit.id).primaryKeys()
+  await removeGroupWithUndo(
+    [
+      { table: 'habits', ids: [habit.id] },
+      { table: 'habitLogs', ids: logs },
+    ],
+    `“${habit.name}” deleted`,
+  )
 }
 
 /** Moves a habit up (-1) or down (+1) among the active ones, renumbering them all. */
