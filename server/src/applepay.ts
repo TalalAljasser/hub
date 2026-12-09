@@ -8,9 +8,11 @@ import { HttpError, getJson, json, putJson, randomToken, readBody, sameHex, sha2
 export interface Payment {
   id: string
   merchant: string
-  /** As the iPhone sent it, e.g. "£4.20" or "SAR 18.00"; the app reads it. */
+  /** As the iPhone sent it, e.g. "£4.20", "SAR 18.00" or "-£3.10" (a refund); the app reads it. */
   amount: string
   card?: string
+  /** The transaction type if the Shortcut sends one, e.g. "Refund"; the app counts refunds as money in. */
+  type?: string
   at: number
 }
 
@@ -74,9 +76,12 @@ export async function pay(req: Request, env: Env, token: string): Promise<Respon
   if (!/\d/.test(amount) && !named) throw new HttpError(400, 'Nothing to log.')
   const merchant = (named || 'Apple Pay').replace(/\s+/g, ' ').slice(0, 120)
   const card = pick(fields, ['card', 'Card', 'pass', 'Pass', 'cardOrPass']).replace(/\s+/g, ' ').slice(0, 60)
+  // Refunds: the Shortcut may send a type ("Refund") or a refund flag; a minus amount is kept as it is.
+  const flagged = fields.refund === true || (typeof fields.refund === 'string' && /^(true|yes|1)$/i.test(fields.refund.trim()))
+  const type = (pick(fields, ['type', 'Type', 'transactionType', 'Transaction Type', 'kind']) || (flagged ? 'Refund' : '')).replace(/\s+/g, ' ').slice(0, 40)
 
   const queue = (await getJson<Payment[]>(env, QUEUE)) ?? []
-  queue.push({ id: randomToken(9), merchant, amount, ...(card ? { card } : {}), at: Date.now() })
+  queue.push({ id: randomToken(9), merchant, amount, ...(card ? { card } : {}), ...(type ? { type } : {}), at: Date.now() })
   await putJson(env, QUEUE, queue.slice(-MAX_QUEUE))
   return new Response(`Logged in Hub: ${amount || 'payment'} at ${merchant}`, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })
 }

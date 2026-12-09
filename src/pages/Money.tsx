@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Segmented } from '../components/ui'
 import { BudgetTab } from '../features/money/BudgetTab'
 import { ImportTab } from '../features/money/ImportTab'
+import { IousTab } from '../features/money/IousTab'
 import { QuickAdd } from '../features/money/QuickAdd'
+import { SavingsTab } from '../features/money/SavingsTab'
 import { SettingsSheet } from '../features/money/SettingsSheet'
 import { SpendingTab } from '../features/money/SpendingTab'
 import { SubscriptionsTab } from '../features/money/SubscriptionsTab'
@@ -12,8 +14,8 @@ import type { PageProps } from '../features/types'
 import { todayKey } from '../lib/dates'
 import { useNow } from '../lib/hooks'
 
-type Tab = 'spending' | 'budget' | 'subscriptions' | 'import'
-const TABS: Tab[] = ['spending', 'budget', 'subscriptions', 'import']
+type Tab = 'spending' | 'budget' | 'savings' | 'ious' | 'subscriptions' | 'import'
+const TABS: Tab[] = ['spending', 'budget', 'savings', 'ious', 'subscriptions', 'import']
 
 function asTab(v: string | null): Tab {
   return TABS.includes(v as Tab) ? (v as Tab) : 'spending'
@@ -57,6 +59,8 @@ export function MoneyPage({ go, params }: PageProps) {
           options={[
             { value: 'spending', label: 'Spending' },
             { value: 'budget', label: 'Budget' },
+            { value: 'savings', label: 'Savings' },
+            { value: 'ious', label: 'IOUs' },
             {
               value: 'subscriptions',
               label: (
@@ -72,7 +76,14 @@ export function MoneyPage({ go, params }: PageProps) {
       </div>
 
       {tab === 'spending' && (
-        <SpendingTab prefs={prefs} month={month} setMonth={setMonth} now={now} onSettings={() => setSettings(true)} />
+        <SpendingTab
+          prefs={prefs}
+          month={month}
+          setMonth={setMonth}
+          now={now}
+          onSettings={() => setSettings(true)}
+          onBudget={() => setTab('budget')}
+        />
       )}
       {tab === 'budget' && (
         <BudgetTab
@@ -84,6 +95,8 @@ export function MoneyPage({ go, params }: PageProps) {
           onSettings={() => setSettings(true)}
         />
       )}
+      {tab === 'savings' && <SavingsTab prefs={prefs} now={now} />}
+      {tab === 'ious' && <IousTab prefs={prefs} now={now} />}
       {tab === 'subscriptions' && <SubscriptionsTab prefs={prefs} now={now} go={go} />}
       {tab === 'import' && (
         <ImportTab

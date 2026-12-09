@@ -22,6 +22,7 @@ import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup, 
 import { Button, Card, Field, Segmented, Sheet, Toggle, cx } from '../components/ui'
 import { formatClock } from '../lib/dates'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
+import { FaithRemindersCard } from '../features/faith/settings'
 import { EmailCard } from '../features/mail/settings'
 import { CalendarLinksCard, HubTilesCard, MusicCard, ReminderTimesCard, SiriCard, WhoopCard, useFocusCard } from '../features/connect/settings'
 import { PALETTES, type PaletteId } from '../lib/palette'
@@ -111,6 +112,7 @@ export function SettingsPage({
         {PUSH_CONFIGURED && <RemindersCard />}
         {PUSH_CONFIGURED && <ReminderTimesCard />}
         <PrayerSettingsCard />
+        {PUSH_CONFIGURED && <FaithRemindersCard go={go} />}
         {PUSH_URL && <SiriCard />}
         {PUSH_URL && <EmailCard />}
         {PUSH_URL && <CalendarLinksCard />}

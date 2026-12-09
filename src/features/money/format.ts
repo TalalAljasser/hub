@@ -64,3 +64,25 @@ export function formatNumber(n: number, digits = 2): string {
 export function round(n: number): number {
   return Math.round(n * 1000) / 1000
 }
+
+/** Decimal places the currency uses: 2 for GBP, 3 for KWD, 0 for JPY. */
+export function minorUnits(currency: string): number {
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
+  } catch {
+    return 2
+  }
+}
+
+/** Round to the currency's smallest unit (pennies, fils, yen). */
+export function roundMoney(amount: number, currency: string): number {
+  const f = 10 ** minorUnits(currency)
+  return Math.round(round(amount) * f) / f
+}
+
+/** Round up to the currency's smallest unit (so "save £4.17 a week" is never short). */
+export function ceilMoney(amount: number, currency: string): number {
+  const f = 10 ** minorUnits(currency)
+  // Float noise (4.1700000001) shouldn't push it up a whole penny.
+  return Math.ceil(Math.round(amount * f * 1000) / 1000) / f
+}

@@ -167,6 +167,9 @@ export interface Expense {
   via?: string
   /** 1 = kept but not counted in totals (e.g. a transfer between your own accounts). */
   excluded?: 0 | 1
+  /** Typed in another currency (e.g. the second currency) and converted: what was typed. */
+  originalAmount?: number
+  originalCurrency?: string
   createdAt: number
   updatedAt: number
 }
@@ -390,6 +393,8 @@ export interface SavingsGoal {
   /** yyyy-MM-dd */
   deadline?: string
   color: ColorName
+  /** Money put in (positive) or taken out (negative), oldest first. */
+  deposits?: { date: string; amount: number }[]
   archived: 0 | 1
   createdAt: number
   updatedAt: number

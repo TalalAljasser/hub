@@ -2,6 +2,7 @@ import { Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Field, IconButton, Sheet } from '../../components/ui'
 import type { MoneyPrefs } from '../../lib/prefs'
+import { useProfile } from '../../lib/profile'
 import { findCategory } from './categories'
 import { currencyOptions } from './format'
 import { CategoryIcon } from './ui'
@@ -19,6 +20,8 @@ export function SettingsSheet({
   onClose: () => void
 }) {
   const [name, setName] = useState('')
+  const [profile, setProfile] = useProfile()
+  const second = profile.secondCurrency?.toUpperCase() ?? ''
   const clean = name.trim().replace(/\s+/g, ' ')
   const exists = !!clean && !!findCategory(clean, prefs.categories)
 
@@ -50,7 +53,7 @@ export function SettingsSheet({
       <div className="space-y-5">
         <Field
           label="Main currency"
-          hint="Totals and budgets use this. Anything in another currency is shown in its own currency, never converted."
+          hint="Totals and budgets use this. Anything saved in another currency is kept in it and shown separately."
         >
           <select className="field" value={prefs.currency} onChange={(e) => void update({ currency: e.target.value })}>
             {currencyOptions(prefs.currency).map((c) => (
@@ -58,6 +61,22 @@ export function SettingsSheet({
                 {c}
               </option>
             ))}
+          </select>
+        </Field>
+
+        <Field
+          label="Second currency"
+          hint="Shows totals in it too (at today’s rate, saved for offline), and lets you type amounts in it: they’re converted to your main currency."
+        >
+          <select className="field" value={second} onChange={(e) => void setProfile({ secondCurrency: e.target.value })}>
+            <option value="">None</option>
+            {currencyOptions(second || undefined)
+              .filter((c) => c !== prefs.currency)
+              .map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
           </select>
         </Field>
 

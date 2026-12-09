@@ -10,6 +10,8 @@ export interface Payment {
   /** As the iPhone wrote it: "£4.20", "SAR 18.00", "4,20 €", or just "4.2" */
   amount: string
   card?: string
+  /** The transaction type, if the Shortcut sends one (e.g. "Refund"). */
+  type?: string
   /** ms */
   at: number
 }
@@ -26,8 +28,23 @@ const SYMBOLS: [RegExp, string][] = [
   [/\$/, 'USD'],
 ]
 
-/** "£4.20" → { amount: 4.2, currency: 'GBP' }; unknown currency → `fallback`. */
-export function readAmount(raw: string, fallback: string): { amount: number; currency: string } | null {
+/**
+ * A minus amount is money coming back: "-£3.10", "£-3.10", "−3.10", "3.10-", "(£3.10)"
+ * or "£3.10 CR" (credit).
+ */
+export function isNegativeAmount(raw: string): boolean {
+  const t = raw.trim()
+  if (/^\(.*\d.*\)$/.test(t)) return true
+  if (/^[^\d]*[-−–]/.test(t)) return true
+  if (/\d[\d.,\s]*[-−–]\s*$/.test(t)) return true
+  return /\b(CR|credit)\b/i.test(t)
+}
+
+/**
+ * "£4.20" → { amount: 4.2, currency: 'GBP', negative: false }; unknown currency →
+ * `fallback`. `amount` is always positive; `negative` says it was a minus (a refund).
+ */
+export function readAmount(raw: string, fallback: string): { amount: number; currency: string; negative: boolean } | null {
   const text = raw.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/٫/g, '.').replace(/٬/g, ',')
   const code = text.match(/\b([A-Z]{3})\b/)?.[1]
   const currency = code ?? SYMBOLS.find(([re]) => re.test(text))?.[1] ?? fallback
@@ -45,7 +62,23 @@ export function readAmount(raw: string, fallback: string): { amount: number; cur
   }
   const amount = Math.abs(Number(num))
   if (!Number.isFinite(amount) || amount === 0) return null
-  return { amount: round(amount), currency }
+  return { amount: round(amount), currency, negative: isNegativeAmount(text) }
+}
+
+const REFUND_WORDS = /\b(refund(ed)?|return(ed)?|revers(al|ed)|chargeback)\b/i
+
+/** A refund: the type says so, or the shop text does ("Refund: Amazon"). */
+export function isRefund(p: Pick<Payment, 'merchant' | 'type'>): boolean {
+  return (!!p.type && (REFUND_WORDS.test(p.type) || /\bcredit\b/i.test(p.type))) || REFUND_WORDS.test(p.merchant)
+}
+
+/** "Refund: Amazon" → "Amazon" */
+function withoutRefundWords(merchant: string): string {
+  return merchant
+    .replace(new RegExp(REFUND_WORDS.source, 'gi'), ' ')
+    .replace(/^[\s:·\-–—|]+|[\s:·\-–—|]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /** "Revolut", "Mada ••1234" → a short name for where it was paid from. */
@@ -58,21 +91,27 @@ export function cardName(card: string | undefined): string {
 
 export const AMOUNT_MISSING = 'amount missing'
 
+export const REFUND = 'Refund'
+
 /**
- * Payments → rows to add. The iPhone sometimes sends an amount of 0; those are kept
- * at 0 with "amount missing" in the note, so you can fill it in.
+ * Payments → rows to add. Refunds (a minus amount, a refund type, or "refund" in the
+ * shop's name) are money in. The iPhone sometimes sends an amount of 0; those are
+ * kept at 0 with "amount missing" in the note, so you can fill it in.
  */
 export function readPayments(payments: Payment[], opts: { categories: string[]; fallbackCurrency: string }): (ImportRow & { via: string })[] {
   const rows: (ImportRow & { via: string })[] = []
   for (const p of payments) {
     const money = readAmount(p.amount, opts.fallbackCurrency)
-    const merchant = p.merchant.trim() || 'Apple Pay'
+    const refund = !!money?.negative || isRefund(p)
+    const merchant = (refund ? withoutRefundWords(p.merchant) : p.merchant.trim()) || 'Apple Pay'
+    const label = refund ? `${REFUND} · ${merchant}` : merchant
+    const amount = money?.amount ?? 0
     rows.push({
       id: `pay-${p.id}`,
       date: todayKey(new Date(p.at)),
-      amount: money?.amount ?? 0,
+      amount: refund && amount ? -amount : amount,
       currency: money?.currency ?? opts.fallbackCurrency,
-      description: money ? merchant : `${merchant} · ${AMOUNT_MISSING}`,
+      description: money ? label : `${label} · ${AMOUNT_MISSING}`,
       category: guessCategory(merchant, opts.categories),
       via: cardName(p.card),
     })

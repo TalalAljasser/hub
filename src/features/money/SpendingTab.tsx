@@ -1,16 +1,25 @@
-import { Check, CheckSquare, EyeOff, Plus, Receipt, Settings2, Trash2, X } from 'lucide-react'
+import { BarChart3, Check, CheckSquare, EyeOff, Loader2, Plus, Receipt, Settings2, Sparkles, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { toast } from '../../components/Toast'
 import { Button, Card, Empty, cx } from '../../components/ui'
 import { newId } from '../../db'
+import { AI_CONFIGURED } from '../../lib/ai'
 import { relativeDay, todayKey } from '../../lib/dates'
+import { haptic } from '../../lib/haptics'
+import { useOnline } from '../../lib/hooks'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { Expense } from '../../types'
-import { groupByDay, monthBounds, monthLabel, monthOf, summarize } from './calc'
+import { sortOthers } from './aiCategories'
+import { groupByDay, monthBounds, monthLabel, monthOf, shiftMonth, summarize } from './calc'
 import { INCOME, OTHER, findCategory } from './categories'
 import { ExpenseEditor } from './ExpenseEditor'
-import { deleteExpense, setCategory, setExcluded } from './store'
+import { removeExpenses, setCategory, setExcluded } from './store'
 import { formatExpense, formatMoney } from './format'
+import { convert, useRates } from './fx'
 import { useMonthExpenses } from './hooks'
+import { ReportBanner, ReportSheet } from './ReportSheet'
+import { SafeCard } from './SafeCard'
+import { Approx } from './second'
 import { Bar, CategoryIcon, MonthSwitcher } from './ui'
 
 const NONE: Expense[] = []
@@ -21,19 +30,42 @@ export function SpendingTab({
   setMonth,
   now,
   onSettings,
+  onBudget,
 }: {
   prefs: MoneyPrefs
   month: string
   setMonth: (m: string) => void
   now: Date
   onSettings: () => void
+  /** Open the Budget tab (to set a budget) */
+  onBudget: () => void
 }) {
   const cur = prefs.currency
   const expenses = useMonthExpenses(month)
   const all = expenses ?? NONE
+  const rates = useRates(cur)
+  const online = useOnline()
   const [filter, setFilter] = useState<string | null>(null)
   const [showOthers, setShowOthers] = useState(false)
   const [editing, setEditing] = useState<Expense | null>(null)
+  const [report, setReport] = useState<string | null>(null)
+  const [sorting, setSorting] = useState(false)
+  const current = monthOf(now)
+  const other = findCategory(OTHER, prefs.categories) ?? OTHER
+  const unsorted = all.filter((e) => e.source === 'import' && e.category === other && e.note && !e.excluded && e.amount > 0)
+
+  async function sortWithAi() {
+    haptic()
+    setSorting(true)
+    try {
+      const n = await sortOthers(unsorted)
+      toast(n ? `Filed ${n} ${n === 1 ? 'payment' : 'payments'} in better categories` : 'Claude couldn’t place any of them better', { tone: n ? 'success' : 'default' })
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Couldn’t sort them just now.', { tone: 'error' })
+    } finally {
+      setSorting(false)
+    }
+  }
   // Select mode: tick several transactions, then delete them, stop counting them or re-file them.
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
@@ -55,8 +87,8 @@ export function SpendingTab({
   const pickedIds = pickedRows.map((e) => e.id)
   const allExcluded = pickedRows.length > 0 && pickedRows.every((e) => e.excluded)
   async function bulkDelete() {
-    if (!confirm(`Delete ${pickedIds.length} ${pickedIds.length === 1 ? 'transaction' : 'transactions'}?`)) return
-    await deleteExpense(pickedIds)
+    const n = pickedIds.length
+    await removeExpenses(pickedIds, `Deleted ${n} ${n === 1 ? 'transaction' : 'transactions'}`)
     stopSelecting()
   }
   const days = useMemo(() => groupByDay(shown, cur), [shown, cur])
@@ -80,7 +112,10 @@ export function SpendingTab({
 
   return (
     <div className="space-y-4">
-      <MonthSwitcher month={month} current={monthOf(now)} onChange={(m) => {
+      <ReportBanner now={now} prefs={prefs} onOpen={setReport} />
+      {month === current && <SafeCard now={now} onSetBudget={onBudget} />}
+
+      <MonthSwitcher month={month} current={current} onChange={(m) => {
           setMonth(m)
           setFilter(null)
         }} />
@@ -90,6 +125,7 @@ export function SpendingTab({
           <div className="min-w-0">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Spent</p>
             <p className="text-3xl leading-tight font-bold tracking-tight tabular-nums">{formatMoney(summary.spent, cur)}</p>
+            <Approx amount={summary.spent} currency={cur} />
           </div>
           <button
             type="button"
@@ -121,18 +157,34 @@ export function SpendingTab({
         </div>
         {showOthers && summary.others.length > 0 && (
           <ul className="mt-2 space-y-0.5 border-t border-slate-100 pt-2 text-sm dark:border-slate-800">
-            {summary.others.map((o) => (
-              <li key={o.currency} className="flex justify-between gap-3 text-slate-600 tabular-nums dark:text-slate-300">
-                <span>{o.currency}</span>
-                <span>
-                  {formatMoney(o.spent, o.currency)} spent
-                  {o.income > 0 && <span className="text-emerald-700 dark:text-emerald-400"> · {formatMoney(o.income, o.currency)} in</span>}
-                </span>
-              </li>
-            ))}
-            <li className="pt-1 text-xs text-slate-400 dark:text-slate-500">Shown in their own currency, not converted.</li>
+            {summary.others.map((o) => {
+              const approx = o.spent > 0 ? convert(o.spent, o.currency, cur, rates) : null
+              return (
+                <li key={o.currency} className="flex justify-between gap-3 text-slate-600 tabular-nums dark:text-slate-300">
+                  <span>{o.currency}</span>
+                  <span className="text-right">
+                    {formatMoney(o.spent, o.currency)} spent
+                    {approx !== null && <span className="text-xs text-slate-400 dark:text-slate-500"> ≈ {formatMoney(approx, cur)}</span>}
+                    {o.income > 0 && <span className="text-emerald-700 dark:text-emerald-400"> · {formatMoney(o.income, o.currency)} in</span>}
+                  </span>
+                </li>
+              )
+            })}
+            <li className="pt-1 text-xs text-slate-400 dark:text-slate-500">
+              Kept in their own currency and left out of totals{rates ? `; ≈ at the ${rates.date} rate` : ''}.
+            </li>
           </ul>
         )}
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <Button size="sm" variant="ghost" className="-ml-2" onClick={() => setReport(month === current ? shiftMonth(month, -1) : month)}>
+            <BarChart3 size={14} /> {month === current ? 'Monthly reports' : `${monthLabel(month).split(' ')[0]} report`}
+          </Button>
+          {AI_CONFIGURED && unsorted.length > 0 && (
+            <Button size="sm" variant="ghost" disabled={sorting || !online} onClick={() => void sortWithAi()}>
+              {sorting ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Sort {unsorted.length} in {other} with AI
+            </Button>
+          )}
+        </div>
       </section>
 
       {summary.byCategory.length > 0 && (
@@ -256,6 +308,7 @@ export function SpendingTab({
       )}
 
       <ExpenseEditor expense={editing} prefs={prefs} onClose={() => setEditing(null)} />
+      {report && <ReportSheet month={report} now={now} prefs={prefs} onClose={() => setReport(null)} />}
     </div>
   )
 }
@@ -300,7 +353,10 @@ function ExpenseRow({ e, onOpen, selecting, picked }: { e: Expense; onOpen: () =
             income ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-900 dark:text-slate-100',
           )}
         >
-          <span className={cx(e.excluded && 'line-through')}>{formatExpense(e.amount, e.currency)}</span>
+          <span className={cx('block', e.excluded && 'line-through')}>{formatExpense(e.amount, e.currency)}</span>
+          {e.originalCurrency && e.originalAmount !== undefined && (
+            <span className="block text-xs font-normal text-slate-400 dark:text-slate-500">{formatExpense(e.originalAmount, e.originalCurrency)}</span>
+          )}
         </span>
         </span>
       </button>
