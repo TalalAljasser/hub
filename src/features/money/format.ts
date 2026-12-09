@@ -59,8 +59,29 @@ export function formatMoney(value: number, currency: string, opts: { whole?: boo
   }
   return f
     .formatToParts(v)
-    .map((p) => (p.type === 'minusSign' ? p.value.replace('-', '−') : p.value))
+    .map((p) => (p.type === 'minusSign' ? p.value.replace('-', '−') : p.type === 'currency' ? plainSymbol(currency, p.value) : p.value))
     .join('')
+}
+
+const plainSymbols = new Map<string, string>()
+
+/**
+ * Arabic gives some currencies a country prefix in Latin letters ("UK£", "US$"), which
+ * reads backwards in right-to-left text ("£UK"). Use the plain sign (£, $) instead, the
+ * way Arabic apps show them; signs that are Arabic already (ر.س.) are kept.
+ */
+function plainSymbol(currency: string, symbol: string): string {
+  if (!/[A-Za-z]/.test(symbol) || !/[^A-Za-z\s.]/.test(symbol)) return symbol
+  let plain = plainSymbols.get(currency)
+  if (plain === undefined) {
+    try {
+      plain = new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).formatToParts(1).find((x) => x.type === 'currency')?.value ?? symbol
+    } catch {
+      plain = symbol
+    }
+    plainSymbols.set(currency, plain)
+  }
+  return plain
 }
 
 /** An expense as shown in lists: spending plain, money in with a plus ("+SAR 5,000"). */
