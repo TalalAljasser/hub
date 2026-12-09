@@ -1,14 +1,15 @@
-import { format, parse } from 'date-fns'
+import { parse } from 'date-fns'
 import { MapPin, Plane, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Field, Sheet, cx } from '../../components/ui'
+import { formatDateFns, t } from '../../i18n'
 import { formatTime } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import type { Trip, TripStop } from '../../types'
 import { setPlan } from './tripStore'
 import { flightTitle, sortFlights, tripDays } from './trips'
 
-const dayLabel = (key: string) => format(parse(key, 'yyyy-MM-dd', new Date()), 'EEE d MMM')
+const dayLabel = (key: string) => formatDateFns(parse(key, 'yyyy-MM-dd', new Date()), 'EEE d MMM')
 
 /** The trip day by day: what's planned (and the flights) on each day. */
 export function TripPlan({ trip, today }: { trip: Trip; today: string }) {
@@ -27,19 +28,19 @@ export function TripPlan({ trip, today }: { trip: Trip; today: string }) {
             <li key={day} className={cx('rounded-xl border px-3 py-2', day === today ? 'border-accent-300 bg-accent-50/50 dark:border-accent-500/40 dark:bg-accent-500/10' : 'border-slate-100 dark:border-slate-800')}>
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-sm font-semibold">
-                  {dayLabel(day)} <span className="font-normal text-slate-400">· Day {n + 1}</span>
+                  {dayLabel(day)} <span className="font-normal text-slate-400">· {t('Day {n}', { n: n + 1 })}</span>
                 </h4>
                 <button
                   type="button"
                   onClick={() => setEditing({ index: null, date: day })}
                   className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-accent-600 hover:bg-accent-50 dark:text-accent-400 dark:hover:bg-accent-500/10"
-                  aria-label={`Add to ${dayLabel(day)}`}
+                  aria-label={t('Add to {day}', { day: dayLabel(day) })}
                 >
-                  <Plus size={13} /> Add
+                  <Plus size={13} /> {t('Add')}
                 </button>
               </div>
               {flightsToday.length === 0 && stops.length === 0 ? (
-                <p className="pb-1 text-xs text-slate-400 dark:text-slate-500">Nothing planned yet.</p>
+                <p className="pb-1 text-xs text-slate-400 dark:text-slate-500">{t('Nothing planned yet.')}</p>
               ) : (
                 <ul className="mt-1 space-y-0.5 pb-1">
                   {flightsToday.map((f, i) => (
@@ -51,7 +52,7 @@ export function TripPlan({ trip, today }: { trip: Trip; today: string }) {
                   ))}
                   {stops.map(({ s, index }) => (
                     <li key={index}>
-                      <button type="button" onClick={() => setEditing({ index, date: day })} className="-mx-1 flex w-full items-baseline gap-2 rounded-md px-1 py-0.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                      <button type="button" onClick={() => setEditing({ index, date: day })} className="-mx-1 flex w-full items-baseline gap-2 rounded-md px-1 py-0.5 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
                         <span className="w-14 shrink-0 text-xs text-slate-400 tabular-nums">{s.time ? formatTime(s.time) : ''}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block">{s.title}</span>
@@ -59,7 +60,7 @@ export function TripPlan({ trip, today }: { trip: Trip; today: string }) {
                             <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
                               {s.place && (
                                 <>
-                                  <MapPin size={11} className="mr-0.5 inline" />
+                                  <MapPin size={11} className="me-0.5 inline" />
                                   {s.place}
                                 </>
                               )}
@@ -79,12 +80,12 @@ export function TripPlan({ trip, today }: { trip: Trip; today: string }) {
       </ol>
       {plan.some((s) => !days.includes(s.date)) && (
         <div className="mt-3 rounded-xl border border-dashed border-slate-200 px-3 py-2 dark:border-slate-700">
-          <h4 className="text-sm font-semibold">Outside the trip’s dates</h4>
+          <h4 className="text-sm font-semibold">{t('Outside the trip’s dates')}</h4>
           <ul className="mt-1 pb-1">
             {plan.map((s, index) =>
               days.includes(s.date) ? null : (
                 <li key={index}>
-                  <button type="button" onClick={() => setEditing({ index, date: days[0] })} className="-mx-1 flex w-full items-baseline gap-2 rounded-md px-1 py-0.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                  <button type="button" onClick={() => setEditing({ index, date: days[0] })} className="-mx-1 flex w-full items-baseline gap-2 rounded-md px-1 py-0.5 text-start text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60">
                     <span className="w-14 shrink-0 text-xs text-slate-400">{dayLabel(s.date)}</span>
                     <span className="min-w-0 flex-1 truncate">{s.title}</span>
                   </button>
@@ -142,7 +143,7 @@ function StopSheet({ stop, date, days, onSave, onDelete, onClose }: { stop: Trip
     <Sheet
       open
       onClose={onClose}
-      title={stop ? 'Edit plan' : 'Add to the plan'}
+      title={stop ? t('Edit plan') : t('Add to the plan')}
       footer={
         <>
           {onDelete ? (
@@ -153,13 +154,13 @@ function StopSheet({ stop, date, days, onSave, onDelete, onClose }: { stop: Trip
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Remove
+              <Trash2 size={16} /> {t('Remove')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" disabled={!title.trim()} onClick={save}>
-            {stop ? 'Save' : 'Add'}
+            {stop ? t('Save') : t('Add')}
           </Button>
         </>
       }
@@ -171,28 +172,28 @@ function StopSheet({ stop, date, days, onSave, onDelete, onClose }: { stop: Trip
           save()
         }}
       >
-        <Field label="What">
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Louvre, dinner with Alex" autoFocus={!stop} />
+        <Field label={t('What')}>
+          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Louvre, dinner with Alex')} autoFocus={!stop} />
         </Field>
         <div className="grid grid-cols-[1fr_8rem] gap-3">
-          <Field label="Day">
+          <Field label={t('Day')}>
             <select className="field" value={day} onChange={(e) => setDay(e.target.value)}>
               {days.map((d, i) => (
                 <option key={d} value={d}>
-                  {dayLabel(d)} · Day {i + 1}
+                  {dayLabel(d)} · {t('Day {n}', { n: i + 1 })}
                 </option>
               ))}
             </select>
           </Field>
-          <Field label="Time">
+          <Field label={t('Time')}>
             <input className="field" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
           </Field>
         </div>
-        <Field label="Where">
-          <input className="field" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="Address or place (optional)" />
+        <Field label={t('Where')}>
+          <input className="field" value={place} onChange={(e) => setPlace(e.target.value)} placeholder={t('Address or place (optional)')} />
         </Field>
-        <Field label="Notes">
-          <textarea className="field min-h-16 resize-y" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Tickets, opening hours… (optional)" />
+        <Field label={t('Notes')}>
+          <textarea className="field min-h-16 resize-y" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('Tickets, opening hours… (optional)')} />
         </Field>
       </form>
     </Sheet>

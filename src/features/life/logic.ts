@@ -1,4 +1,5 @@
 import { addDays, addMonths, addYears, differenceInCalendarDays } from 'date-fns'
+import { t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import { privateId } from '../../lib/privateId'
 import type { ChecklistItem, Cycle, Exam, Expiry, ExpiryKind, JournalEntry, Person, Subscription, Trip } from '../../types'
@@ -10,23 +11,51 @@ export function daysBetween(from: string, to: string): number {
   return differenceInCalendarDays(fromKey(to), fromKey(from))
 }
 
+type Unit = 'day' | 'week' | 'month' | 'year'
+
+/** A length of time as a count of the friendliest unit: days, then weeks, months, years. */
+function span(days: number): { n: number; unit: Unit } {
+  const n = Math.abs(days)
+  if (n < 14) return { n, unit: 'day' }
+  if (n < 56) return { n: Math.round(n / 7), unit: 'week' }
+  const months = Math.round(n / 30.44)
+  if (months < 24) return { n: months, unit: 'month' }
+  return { n: Math.round(n / 365.25), unit: 'year' }
+}
+
 /** A length of time in friendly words: "3 days", "2 weeks", "5 months", "7 years". */
 export function spanWords(days: number): string {
-  const n = Math.abs(days)
-  const unit = (v: number, w: string) => `${v} ${w}${v === 1 ? '' : 's'}`
-  if (n < 14) return unit(n, 'day')
-  if (n < 56) return unit(Math.round(n / 7), 'week')
-  const months = Math.round(n / 30.44)
-  if (months < 24) return unit(months, 'month')
-  return unit(Math.round(n / 365.25), 'year')
+  const { n, unit } = span(days)
+  if (unit === 'day') return tn(n, '{n} day', '{n} days')
+  if (unit === 'week') return tn(n, '{n} week', '{n} weeks')
+  if (unit === 'month') return tn(n, '{n} month', '{n} months')
+  return tn(n, '{n} year', '{n} years')
+}
+
+/** "in 3 days", "in 2 months" (whole phrases, so each language can word them its own way). */
+function inWords(days: number): string {
+  const { n, unit } = span(days)
+  if (unit === 'day') return tn(n, 'in {n} day', 'in {n} days')
+  if (unit === 'week') return tn(n, 'in {n} week', 'in {n} weeks')
+  if (unit === 'month') return tn(n, 'in {n} month', 'in {n} months')
+  return tn(n, 'in {n} year', 'in {n} years')
+}
+
+/** "3 days ago", "2 months ago". */
+function agoWords(days: number): string {
+  const { n, unit } = span(days)
+  if (unit === 'day') return tn(n, '{n} day ago', '{n} days ago')
+  if (unit === 'week') return tn(n, '{n} week ago', '{n} weeks ago')
+  if (unit === 'month') return tn(n, '{n} month ago', '{n} months ago')
+  return tn(n, '{n} year ago', '{n} years ago')
 }
 
 /** "Today", "Tomorrow", "in 3 days", "in 2 months"; past: "Yesterday", "3 days ago". */
 export function whenWords(days: number): string {
-  if (days === 0) return 'Today'
-  if (days === 1) return 'Tomorrow'
-  if (days === -1) return 'Yesterday'
-  return days > 0 ? `in ${spanWords(days)}` : `${spanWords(days)} ago`
+  if (days === 0) return t('Today')
+  if (days === 1) return t('Tomorrow')
+  if (days === -1) return t('Yesterday')
+  return days > 0 ? inWords(days) : agoWords(days)
 }
 
 /* ---------- Birthdays ---------- */
@@ -88,7 +117,7 @@ export function nextBirthday(person: Pick<Person, 'birthday' | 'birthYear'>, tod
 
 /** "Today 🎉", "Tomorrow", "in 3 days". */
 export function birthdayWords(days: number): string {
-  return days === 0 ? 'Today 🎉' : whenWords(days)
+  return days === 0 ? t('Today 🎉') : whenWords(days)
 }
 
 /** People with a birthday, soonest first (ties by name). */
@@ -117,11 +146,11 @@ export function expiryStatus(days: number, remindDays = 30): ExpiryStatus {
 
 /** "Expired 3 days ago", "Expires today", "Expires tomorrow", "Expires in 2 months". */
 export function expiryWords(days: number): string {
-  if (days < -1) return `Expired ${spanWords(days)} ago`
-  if (days === -1) return 'Expired yesterday'
-  if (days === 0) return 'Expires today'
-  if (days === 1) return 'Expires tomorrow'
-  return `Expires in ${spanWords(days)}`
+  if (days < -1) return t('Expired {when}', { when: agoWords(days) })
+  if (days === -1) return t('Expired yesterday')
+  if (days === 0) return t('Expires today')
+  if (days === 1) return t('Expires tomorrow')
+  return t('Expires {when}', { when: inWords(days) })
 }
 
 /** Moves a date on by `n` cycles (months and years counted from the start, so the 31st stays put where it can). */
@@ -231,12 +260,12 @@ export function onThisDay<E extends Pick<JournalEntry, 'date'>>(entries: E[], to
 /** "1 month ago", "3 months ago", "1 year ago", "2 years ago" for an on-this-day entry. */
 export function agoLabel(date: string, today: string): string {
   const months = (Number(today.slice(0, 4)) - Number(date.slice(0, 4))) * 12 + Number(today.slice(5, 7)) - Number(date.slice(5, 7))
-  if (months > 0 && months % 12 === 0) return months === 12 ? '1 year ago' : `${months / 12} years ago`
+  if (months > 0 && months % 12 === 0) return tn(months / 12, '{n} year ago', '{n} years ago')
   if (months >= 12) {
     const y = Math.floor(months / 12)
-    return `${y} year${y > 1 ? 's' : ''}, ${months % 12} month${months % 12 > 1 ? 's' : ''} ago`
+    return t('{years}, {months} ago', { years: tn(y, '{n} year', '{n} years'), months: tn(months % 12, '{n} month', '{n} months') })
   }
-  return months === 1 ? '1 month ago' : `${months} months ago`
+  return tn(months, '{n} month ago', '{n} months ago')
 }
 
 /** The last `n` days ending today, oldest first, with that day's entry if there is one. */

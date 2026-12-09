@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, format, parse } from 'date-fns'
+import { LOCALE, t, tn } from '../../i18n'
 import type { Flight, Trip } from '../../types'
 
 /**
@@ -29,16 +30,21 @@ export function tripPhase(trip: Pick<Trip, 'start' | 'end'>, today: string): Tri
 
 /** "in 12 days", "Tomorrow", "Day 3 of 7", "Back 2 days ago". */
 export function phaseWords(p: TripPhase): string {
-  if (p.phase === 'upcoming') return p.days === 1 ? 'Tomorrow' : p.days < 14 ? `in ${p.days} days` : p.days < 60 ? `in ${Math.round(p.days / 7)} weeks` : `in ${Math.round(p.days / 30.44)} months`
-  if (p.phase === 'now') return p.length === 1 ? 'Today' : `Day ${p.days} of ${p.length}`
-  return p.days === 1 ? 'Back yesterday' : p.days < 14 ? `Back ${p.days} days ago` : 'Done'
+  if (p.phase === 'upcoming') {
+    if (p.days === 1) return t('Tomorrow')
+    if (p.days < 14) return tn(p.days, 'in {n} day', 'in {n} days')
+    if (p.days < 60) return tn(Math.round(p.days / 7), 'in {n} week', 'in {n} weeks')
+    return tn(Math.round(p.days / 30.44), 'in {n} month', 'in {n} months')
+  }
+  if (p.phase === 'now') return p.length === 1 ? t('Today') : t('Day {day} of {total}', { day: p.days, total: p.length })
+  return p.days === 1 ? t('Back yesterday') : p.days < 14 ? tn(p.days, 'Back {n} day ago', 'Back {n} days ago') : t('Done')
 }
 
 /**
  * "12–19 Dec", "28 Nov – 3 Dec", "30 Dec 2026 – 4 Jan 2027" (years only when not this
- * year), in the device's own date order ("Dec 12–19" in the US). `locale` is for tests.
+ * year), in the app's own date order ("Dec 12–19" in the US). `locale` is for tests.
  */
-export function tripDates(trip: Pick<Trip, 'start' | 'end'>, thisYear: number, locale?: string): string {
+export function tripDates(trip: Pick<Trip, 'start' | 'end'>, thisYear: number, locale: string = LOCALE): string {
   const s = dayOf(trip.start)
   const e = dayOf(trip.end >= trip.start ? trip.end : trip.start)
   if (isNaN(s.getTime()) || isNaN(e.getTime())) return ''
@@ -108,23 +114,23 @@ export function zoneDiff(tz: string, home: string, at: Date): number {
 
 /** "Same time as here", "3h ahead", "5h 30m behind". */
 export function zoneDiffWords(minutes: number): string {
-  if (minutes === 0) return 'Same time as here'
+  if (minutes === 0) return t('Same time as here')
   const m = Math.abs(minutes)
   const h = Math.floor(m / 60)
   const rest = m % 60
-  const span = h && rest ? `${h}h ${rest}m` : h ? `${h}h` : `${rest}m`
-  return `${span} ${minutes > 0 ? 'ahead' : 'behind'}`
+  if (minutes > 0) return h && rest ? t('{h}h {m}m ahead', { h, m: rest }) : h ? t('{h}h ahead', { h }) : t('{m}m ahead', { m: rest })
+  return h && rest ? t('{h}h {m}m behind', { h, m: rest }) : h ? t('{h}h behind', { h }) : t('{m}m behind', { m: rest })
 }
 
-/** The local clock in a zone right now, e.g. "14:05" or "2:05 pm" (the device's style). */
+/** The local clock in a zone right now, e.g. "14:05" or "2:05 pm" (the app's style). */
 export function timeIn(tz: string, at: Date): string {
-  return new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(at)
+  return new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(at)
 }
 
 /** The weekday there, if it isn't the same day as here ("Thu"). */
 export function otherDay(tz: string, home: string, at: Date): string | null {
   const day = (zone: string) => new Intl.DateTimeFormat(PARTS_LOCALE, { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
-  return day(tz) === day(home) ? null : new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: 'short' }).format(at)
+  return day(tz) === day(home) ? null : new Intl.DateTimeFormat(LOCALE, { timeZone: tz, weekday: 'short' }).format(at)
 }
 
 /** A wall-clock time in a zone ('yyyy-MM-ddTHH:mm') as ms since epoch; NaN if it can't be read. */
@@ -159,8 +165,8 @@ export function flightTime(f: Flight, which: 'departs' | 'arrives', zone: string
 
 /** "UA 917 · JFK → NRT" */
 export function flightTitle(f: Flight): string {
-  const route = f.from && f.to ? `${f.from} → ${f.to}` : f.to ? `to ${f.to}` : f.from ? `from ${f.from}` : ''
-  return [f.number, route].filter(Boolean).join(' · ') || 'Flight'
+  const route = f.from && f.to ? `${f.from} → ${f.to}` : f.to ? t('to {place}', { place: f.to }) : f.from ? t('from {place}', { place: f.from }) : ''
+  return [f.number, route].filter(Boolean).join(' · ') || t('Flight')
 }
 
 /** Flights in the order they leave (ones without a time last). */
@@ -178,19 +184,27 @@ export interface PackingOptions {
   muslim?: boolean
 }
 
-/** A sensible list to start from, sized to the trip. */
+/** A sensible list to start from, sized to the trip (in the app's language: it becomes your list). */
 export function defaultPacking(o: PackingOptions): string[] {
   const days = Math.max(1, Math.min(o.nights + 1, 7))
   const tops = Math.max(1, Math.ceil(days * 0.75))
   const out: string[] = []
-  if (o.abroad) out.push('Passport', 'Travel adapter', 'Travel insurance details', 'Bank card that works abroad')
-  if (o.flying) out.push('Boarding passes', 'Liquids in a clear bag (100 ml each)')
-  out.push('Phone charger', 'Wallet and keys', 'Headphones', 'Medication')
-  out.push(`${days} × underwear`, `${days} × socks`, `${tops} × tops`, o.nights >= 3 ? '2 × trousers or skirts' : 'Trousers or skirt', 'Pyjamas', 'Comfortable shoes', 'Jumper or jacket')
-  out.push('Toothbrush and toothpaste', 'Deodorant', 'Shampoo and shower gel', 'Hairbrush or comb')
-  if (o.nights >= 6) out.push('Laundry bag')
-  if (o.flying || o.nights >= 2) out.push('Something to read or watch')
-  if (o.muslim) out.push('Prayer mat')
+  if (o.abroad) out.push(t('Passport'), t('Travel adapter'), t('Travel insurance details'), t('Bank card that works abroad'))
+  if (o.flying) out.push(t('Boarding passes'), t('Liquids in a clear bag (100 ml each)'))
+  out.push(t('Phone charger'), t('Wallet and keys'), t('Headphones'), t('Medication'))
+  out.push(
+    t('{n} × underwear', { n: days }),
+    t('{n} × socks', { n: days }),
+    t('{n} × tops', { n: tops }),
+    o.nights >= 3 ? t('{n} × trousers or skirts', { n: 2 }) : t('Trousers or skirt'),
+    t('Pyjamas'),
+    t('Comfortable shoes'),
+    t('Jumper or jacket'),
+  )
+  out.push(t('Toothbrush and toothpaste'), t('Deodorant'), t('Shampoo and shower gel'), t('Hairbrush or comb'))
+  if (o.nights >= 6) out.push(t('Laundry bag'))
+  if (o.flying || o.nights >= 2) out.push(t('Something to read or watch'))
+  if (o.muslim) out.push(t('Prayer mat'))
   return out
 }
 
@@ -204,7 +218,7 @@ export interface TripReminder {
   tag: string
 }
 
-const clockOf = (ms: number, tz: string) => new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(new Date(ms))
+const clockOf = (ms: number, tz: string) => new Intl.DateTimeFormat(LOCALE, { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(new Date(ms))
 
 /**
  * For each trip: the evening before it starts, "pack"; a day before each flight, "check
@@ -220,45 +234,57 @@ export function tripReminders(trips: Trip[], now: Date, days: number, home: stri
   }
   const at = (key: string, time: string) => zonedTime(`${key}T${time}`, home)
 
-  for (const t of trips) {
-    const place = t.destination || t.name
-    const url = `#/life?tab=trips&trip=${t.id}`
-    const flights = sortFlights(t.flights ?? [])
+  for (const trip of trips) {
+    const place = trip.destination || trip.name
+    const url = `#/life?tab=trips&trip=${trip.id}`
+    const flights = sortFlights(trip.flights ?? [])
     const first = flights.find((f) => f.departs)
-    const dayBefore = keyOf(addDays(dayOf(t.start), -1))
+    const dayBefore = keyOf(addDays(dayOf(trip.start), -1))
     add({
       at: at(dayBefore, evening),
-      title: `Pack for ${place}`,
-      body: first?.departs ? `You leave tomorrow${first.number ? ` on ${first.number}` : ''}. Time to pack.` : 'You leave tomorrow. Time to pack.',
+      title: t('Pack for {place}', { place }),
+      body: first?.number ? t('You leave tomorrow on {flight}. Time to pack.', { flight: first.number }) : t('You leave tomorrow. Time to pack.'),
       url,
-      tag: `trip-pack:${t.id}`,
+      tag: `trip-pack:${trip.id}`,
     })
 
     flights.forEach((f, i) => {
       if (!f.departs) return
-      const zones = flightZones(t, f, home)
+      const zones = flightZones(trip, f, home)
       const leaves = flightTime(f, 'departs', zones.depart)
       if (!Number.isFinite(leaves)) return
-      const name = f.number || (f.to ? `your flight to ${f.to}` : 'your flight')
       const clock = clockOf(leaves, zones.depart)
       add({
         at: leaves - 24 * 3_600_000,
-        title: `Check in for ${name}`,
-        body: `Online check-in is usually open now. It leaves tomorrow at ${clock}${f.from ? ` from ${f.from}` : ''}.`,
+        title: f.number
+          ? t('Check in for {flight}', { flight: f.number })
+          : f.to
+            ? t('Check in for your flight to {place}', { place: f.to })
+            : t('Check in for your flight'),
+        body: f.from
+          ? t('Online check-in is usually open now. It leaves tomorrow at {time} from {place}.', { time: clock, place: f.from })
+          : t('Online check-in is usually open now. It leaves tomorrow at {time}.', { time: clock }),
         url,
-        tag: `trip-checkin:${t.id}:${i}`,
+        tag: `trip-checkin:${trip.id}:${i}`,
       })
       add({
         at: leaves - 3 * 3_600_000,
-        title: `Flight today: ${f.number ? `${f.number} at ${clock}` : `${clock}${f.to ? ` to ${f.to}` : ''}`}`,
-        body: [f.from && f.to ? `${f.from} → ${f.to}` : '', f.seat ? `Seat ${f.seat}` : '', f.booking ? `Booking ${f.booking}` : ''].filter(Boolean).join(' · ') || 'Leave in good time.',
+        title: f.number
+          ? t('Flight today: {flight} at {time}', { flight: f.number, time: clock })
+          : f.to
+            ? t('Flight today: {time} to {place}', { time: clock, place: f.to })
+            : t('Flight today: {time}', { time: clock }),
+        body:
+          [f.from && f.to ? `${f.from} → ${f.to}` : '', f.seat ? t('Seat {seat}', { seat: f.seat }) : '', f.booking ? t('Booking {code}', { code: f.booking }) : '']
+            .filter(Boolean)
+            .join(' · ') || t('Leave in good time.'),
         url,
-        tag: `trip-flight:${t.id}:${i}`,
+        tag: `trip-flight:${trip.id}:${i}`,
       })
     })
 
     if (!first) {
-      add({ at: at(t.start, morning), title: `Off to ${place} today`, body: 'Have a great trip.', url, tag: `trip-start:${t.id}` })
+      add({ at: at(trip.start, morning), title: t('Off to {place} today', { place }), body: t('Have a great trip.'), url, tag: `trip-start:${trip.id}` })
     }
   }
   return out

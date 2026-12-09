@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getOwn } from '../../db'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
+import { t, tn } from '../../i18n'
+import { tx } from '../../i18n/react'
 import { fromKey, toKey, todayKey } from '../../lib/dates'
 import type { SquareProps } from '../types'
 import { MOODS, moodOf } from './kinds'
@@ -13,15 +15,15 @@ import { saveJournal } from './store'
 function note(item: ComingItem): string {
   switch (item.kind) {
     case 'birthday':
-      return item.turning ? `turns ${item.turning}` : 'birthday'
+      return item.turning ? tn(item.turning, 'turns {n}', 'turns {n}') : t('birthday')
     case 'expiry':
-      return 'expires'
+      return t('expires')
     case 'subscription':
-      return 'renews'
+      return t('renews')
     case 'exam':
-      return 'exam'
+      return t('exam')
     case 'trip':
-      return 'trip'
+      return t('trip')
   }
 }
 
@@ -48,16 +50,16 @@ export function LifeSquare({ go, now, size = 'small' }: SquareProps) {
   return (
     <Square section="life" go={go} size={size} params={first?.kind === 'birthday' ? { tab: 'people' } : first?.kind === 'trip' ? { tab: 'trips', trip: first.id } : first ? { tab: 'renewals' } : undefined}>
       {!items ? null : items.length === 0 ? (
-        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">Nothing coming up in the next 30 days.</p>
+        <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">{t('Nothing coming up in the next 30 days.')}</p>
       ) : (
         <ul className="-mt-0.5 space-y-1.5">
           {items.slice(0, size === 'large' ? 7 : 3).map((item, i) => (
             <li key={`${item.kind}-${item.id}`} className={cx('min-w-0', i === 2 && size !== 'large' && 'hidden md:block')}>
               <p className="truncate text-[13px] leading-snug font-medium">{item.name}</p>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                 {note(item)} ·{' '}
                 <span className={cx(item.days <= 3 && 'font-semibold text-orange-600 dark:text-orange-400')}>
-                  {item.days === 0 && item.kind === 'birthday' ? 'today 🎉' : whenWords(item.days)}
+                  {item.days === 0 && item.kind === 'birthday' ? t('today 🎉') : whenWords(item.days)}
                 </span>
               </p>
             </li>
@@ -70,16 +72,16 @@ export function LifeSquare({ go, now, size = 'small' }: SquareProps) {
             <span className="text-base leading-none" aria-hidden>
               {mood.emoji}
             </span>
-            Today: <span className="font-medium text-slate-700 dark:text-slate-200">{mood.label}</span>
+            <span>{tx('Today: {mood}', { mood: <span className="font-medium text-slate-700 dark:text-slate-200">{t(mood.label)}</span> })}</span>
           </p>
         ) : (
-          <div className="-mx-1 flex" role="group" aria-label="Today’s mood">
+          <div className="-mx-1 flex" role="group" aria-label={t('Today’s mood')}>
             {MOODS.map((m) => (
               <button
                 key={m.value}
                 type="button"
-                aria-label={`Today was ${m.label.toLowerCase()}`}
-                title={m.label}
+                aria-label={t(m.aria)}
+                title={t(m.label)}
                 onClick={(e) => {
                   e.stopPropagation()
                   void saveJournal(today, { mood: m.value })

@@ -3,6 +3,8 @@
  * in its time zone. Fails with a message fit to show.
  */
 
+import { t } from '../../i18n'
+
 export interface Place {
   name: string
   country?: string
@@ -40,6 +42,6 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
   const q = query.trim()
   if (q.length < 2) return []
   const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`, { signal })
-  if (!res.ok) throw new Error(`Couldn’t look that up (${res.status}).`)
+  if (!res.ok) throw new Error(t('Couldn’t look that up ({status}).', { status: String(res.status) }))
   return parsePlaces(await res.json())
 }

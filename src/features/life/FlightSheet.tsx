@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Field, Sheet } from '../../components/ui'
+import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { Flight } from '../../types'
 
@@ -38,7 +39,7 @@ export function FlightSheet({ flight, onSave, onDelete, onClose }: { flight: Fli
     <Sheet
       open
       onClose={onClose}
-      title={flight ? 'Edit flight' : 'Add a flight'}
+      title={flight ? t('Edit flight') : t('Add a flight')}
       footer={
         <>
           {flight && onDelete ? (
@@ -49,13 +50,13 @@ export function FlightSheet({ flight, onSave, onDelete, onClose }: { flight: Fli
                 onClose()
               }}
             >
-              <Trash2 size={16} /> Remove
+              <Trash2 size={16} /> {t('Remove')}
             </Button>
           ) : (
             <span />
           )}
           <Button variant="primary" disabled={!canSave} onClick={save}>
-            {flight ? 'Save' : 'Add'}
+            {flight ? t('Save') : t('Add')}
           </Button>
         </>
       }
@@ -67,32 +68,32 @@ export function FlightSheet({ flight, onSave, onDelete, onClose }: { flight: Fli
           save()
         }}
       >
-        <Field label="Flight number">
-          <input className="field" value={number} onChange={(e) => setNumber(e.target.value)} placeholder="e.g. UA 917" autoCapitalize="characters" autoComplete="off" />
+        <Field label={t('Flight number')}>
+          <input className="field" value={number} onChange={(e) => setNumber(e.target.value)} placeholder={t('e.g. {example}', { example: 'UA 917' })} autoCapitalize="characters" autoComplete="off" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="From">
-            <input className="field" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="e.g. JFK" autoCapitalize="characters" autoComplete="off" />
+          <Field label={t('From')}>
+            <input className="field" value={from} onChange={(e) => setFrom(e.target.value)} placeholder={t('e.g. {example}', { example: 'JFK' })} autoCapitalize="characters" autoComplete="off" />
           </Field>
-          <Field label="To">
-            <input className="field" value={to} onChange={(e) => setTo(e.target.value)} placeholder="e.g. NRT" autoCapitalize="characters" autoComplete="off" />
+          <Field label={t('To')}>
+            <input className="field" value={to} onChange={(e) => setTo(e.target.value)} placeholder={t('e.g. {example}', { example: 'NRT' })} autoCapitalize="characters" autoComplete="off" />
           </Field>
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Departs (local time)">
+          <Field label={t('Departs (local time)')}>
             <input className="field" type="datetime-local" value={valid(departs) ? departs.slice(0, 16) : ''} onChange={(e) => setDeparts(e.target.value)} />
           </Field>
-          <Field label="Lands (local time)">
+          <Field label={t('Lands (local time)')}>
             <input className="field" type="datetime-local" value={valid(arrives) ? arrives.slice(0, 16) : ''} min={valid(departs) ? departs.slice(0, 16) : undefined} onChange={(e) => setArrives(e.target.value)} />
           </Field>
         </div>
-        <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">Use the times on your booking: each is local to its airport.</p>
+        <p className="-mt-2 text-xs text-slate-400 dark:text-slate-500">{t('Use the times on your booking: each is local to its airport.')}</p>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Booking reference">
-            <input className="field" value={booking} onChange={(e) => setBooking(e.target.value)} placeholder="e.g. XYZ123" autoCapitalize="characters" autoComplete="off" />
+          <Field label={t('Booking reference')}>
+            <input className="field" value={booking} onChange={(e) => setBooking(e.target.value)} placeholder={t('e.g. {example}', { example: 'XYZ123' })} autoCapitalize="characters" autoComplete="off" />
           </Field>
-          <Field label="Seat">
-            <input className="field" value={seat} onChange={(e) => setSeat(e.target.value)} placeholder="e.g. 12A" autoCapitalize="characters" autoComplete="off" />
+          <Field label={t('Seat')}>
+            <input className="field" value={seat} onChange={(e) => setSeat(e.target.value)} placeholder={t('e.g. {example}', { example: '12A' })} autoCapitalize="characters" autoComplete="off" />
           </Field>
         </div>
       </form>

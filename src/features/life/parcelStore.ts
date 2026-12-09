@@ -1,7 +1,8 @@
 import { db, newId } from '../../db'
+import { t } from '../../i18n'
 import { getProfile } from '../../lib/profile'
 import type { Parcel } from '../../types'
-import { CARRIER_NAMES, cleanTracking, trackingUrl, type CarrierId } from './parcels'
+import { CARRIER_NAMES, carrierLabel, cleanTracking, trackingUrl, type CarrierId } from './parcels'
 
 export interface ParcelDraft {
   name: string
@@ -14,14 +15,14 @@ export interface ParcelDraft {
 
 /** The carrier's display name for a stored carrier (ids are stored, older rows may hold names). */
 export function carrierName(c: string | undefined): string {
-  return c ? (CARRIER_NAMES[c as CarrierId] ?? c) : ''
+  return c ? (c in CARRIER_NAMES ? carrierLabel(c as CarrierId) : c) : ''
 }
 
 export async function saveParcel(id: string | null, d: ParcelDraft): Promise<string> {
   const now = Date.now()
   const tracking = d.tracking ? cleanTracking(d.tracking) || undefined : undefined
   const clean = {
-    name: d.name.trim() || (d.carrier ? `${carrierName(d.carrier)} parcel` : 'Parcel'),
+    name: d.name.trim() || (d.carrier ? t('{carrier} parcel', { carrier: carrierName(d.carrier) }) : t('Parcel')),
     carrier: d.carrier,
     tracking,
     // Where you live picks the right site for carriers with one per country (else the device's region).

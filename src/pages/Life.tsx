@@ -10,22 +10,23 @@ import { RenewalsTab } from '../features/life/Renewals'
 import { TripsTab } from '../features/life/TripsTab'
 import { VaultTab } from '../features/life/VaultTab'
 import { GettingAround } from '../features/world/GettingAround'
+import { msg, t } from '../i18n'
 import { todayKey } from '../lib/dates'
 import { useNow } from '../lib/hooks'
 import { inLondon, useProfile } from '../lib/profile'
 
 type Tab = 'journal' | 'people' | 'lists' | 'trips' | 'transit' | 'media' | 'parcels' | 'renewals' | 'vault' | 'insights'
 const TABS: TabItem<Tab>[] = [
-  { value: 'journal', label: 'Journal' },
-  { value: 'people', label: 'People' },
-  { value: 'lists', label: 'Lists' },
-  { value: 'trips', label: 'Trips' },
-  { value: 'transit', label: 'Getting around' },
-  { value: 'media', label: 'Watch & read' },
-  { value: 'parcels', label: 'Parcels' },
-  { value: 'renewals', label: 'Renewals' },
-  { value: 'vault', label: 'Vault' },
-  { value: 'insights', label: 'Insights' },
+  { value: 'journal', label: msg('Journal') },
+  { value: 'people', label: msg('People') },
+  { value: 'lists', label: msg('Lists') },
+  { value: 'trips', label: msg('Trips') },
+  { value: 'transit', label: msg('Getting around') },
+  { value: 'media', label: msg('Watch & read') },
+  { value: 'parcels', label: msg('Parcels') },
+  { value: 'renewals', label: msg('Renewals') },
+  { value: 'vault', label: msg('Vault') },
+  { value: 'insights', label: msg('Insights') },
 ]
 
 export function LifePage({ go, params }: PageProps) {
@@ -33,16 +34,16 @@ export function LifePage({ go, params }: PageProps) {
   const today = todayKey(now)
   const [profile] = useProfile()
   const raw = params.get('tab')
-  const tab: Tab = TABS.some((t) => t.value === raw) ? (raw as Tab) : 'journal'
+  const tab: Tab = TABS.some((x) => x.value === raw) ? (raw as Tab) : 'journal'
   // Getting around is London's TfL; it shows only there (or when linked to directly).
-  const tabs = TABS.filter((t) => t.value !== 'transit' || inLondon(profile) || tab === 'transit')
+  const tabs = TABS.filter((x) => x.value !== 'transit' || inLondon(profile) || tab === 'transit').map((x) => ({ ...x, label: t(x.label) }))
   const listId = params.get('list')
   const tripId = params.get('trip')
 
   return (
     <div>
       {/* The tab (and open list or trip) live in the address, so tiles and reminders can link straight to them. */}
-      <TabBar label="Life sections" className="mb-4" tabs={tabs} value={tab} onChange={(t) => go('life', { tab: t })} />
+      <TabBar label={t('Life sections')} className="mb-4" tabs={tabs} value={tab} onChange={(v) => go('life', { tab: v })} />
       {tab === 'journal' && <JournalTab key={today} today={today} />}
       {tab === 'people' && <PeopleTab today={today} />}
       {tab === 'lists' && <ListsTab listId={listId} onOpen={(id) => go('life', id ? { tab: 'lists', list: id } : { tab: 'lists' })} />}

@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, format, parse } from 'date-fns'
+import { formatNumber, msg, t } from '../../i18n'
 
 /**
  * Life insights: simple patterns across your own data (mood, sleep, study, spending,
@@ -60,10 +61,10 @@ export function pearson(xs: number[], ys: number[]): number | null {
 /** How strong a correlation looks, in words. */
 export function strengthWords(r: number | null): string {
   const a = Math.abs(r ?? 0)
-  if (a < 0.1) return 'No real link yet'
-  if (a < 0.3) return 'A weak link'
-  if (a < 0.5) return 'A moderate link'
-  return 'A strong link'
+  if (a < 0.1) return t('No real link yet')
+  if (a < 0.3) return t('A weak link')
+  if (a < 0.5) return t('A moderate link')
+  return t('A strong link')
 }
 
 export interface Group {
@@ -79,7 +80,10 @@ export function split(pairs: [number, number][], test: (x: number) => boolean): 
 }
 
 const enough = (s: { yes: Group; no: Group }) => s.yes.n >= MIN_GROUP && s.no.n >= MIN_GROUP
-const one = (x: number) => (Math.round(x * 10) / 10).toFixed(1)
+/** A mood average with one decimal: "4.5", "3.0". */
+const one = (x: number) => formatNumber(Math.round(x * 10) / 10, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+/** A whole percentage: "75%". */
+const percent = (x: number) => formatNumber(Math.round(x) / 100, { style: 'percent' })
 
 /* ---------- Insights ---------- */
 
@@ -112,32 +116,33 @@ export interface Insight {
   chart: Compare | Weekdays
 }
 
-const hoursWords = (h: number) => (Number.isInteger(h) ? `${h}h` : `${Math.floor(h)}h ${Math.round((h % 1) * 60)}m`)
-const minutesWords = (m: number) => (m >= 60 && m % 60 === 0 ? `${m / 60}h` : m > 60 ? `${hoursWords(m / 60)}` : `${m} min`)
+const hoursWords = (h: number) => (Number.isInteger(h) ? t('{h}h', { h }) : t('{h}h {m}m', { h: Math.floor(h), m: Math.round((h % 1) * 60) }))
+const minutesWords = (m: number) => (m >= 60 && m % 60 === 0 ? t('{h}h', { h: m / 60 }) : m > 60 ? hoursWords(m / 60) : t('{m} min', { m }))
 
 export function sleepVsMood(days: DayData[]): Insight | null {
   const pairs = days.filter((d) => d.mood !== undefined && d.sleep !== undefined && d.sleep > 0).map((d) => [d.sleep!, d.mood!] as [number, number])
   if (pairs.length < MIN_DAYS) return null
-  for (const t of [7, 6.5, 7.5, 6, 8]) {
-    const s = split(pairs, (h) => h >= t)
+  for (const cut of [7, 6.5, 7.5, 6, 8]) {
+    const s = split(pairs, (h) => h >= cut)
     if (!enough(s)) continue
     const r = pearson(
       pairs.map(([x]) => x),
       pairs.map(([, y]) => y),
     )
     const diff = s.yes.mean - s.no.mean
+    const vars = { hours: hoursWords(cut), a: one(s.yes.mean), b: one(s.no.mean) }
     const sentence =
       Math.abs(diff) < 0.15
-        ? `Your mood was about the same whether you slept ${hoursWords(t)}+ or less (${one(s.yes.mean)} vs ${one(s.no.mean)}).`
-        : `On days you slept ${hoursWords(t)}+, your mood averaged ${one(s.yes.mean)} vs ${one(s.no.mean)} after shorter nights.`
+        ? t('Your mood was about the same whether you slept {hours}+ or less ({a} vs {b}).', vars)
+        : t('On days you slept {hours}+, your mood averaged {a} vs {b} after shorter nights.', vars)
     return {
       id: 'sleep-mood',
-      title: 'Sleep and mood',
+      title: t('Sleep and mood'),
       sentence,
       strength: strengthWords(r),
       r,
       n: pairs.length,
-      chart: { kind: 'compare', a: { label: `${hoursWords(t)}+ sleep`, value: s.yes.mean, n: s.yes.n }, b: { label: 'Less', value: s.no.mean, n: s.no.n }, max: 5, format: 'mood' },
+      chart: { kind: 'compare', a: { label: t('{hours}+ sleep', { hours: hoursWords(cut) }), value: s.yes.mean, n: s.yes.n }, b: { label: t('Less'), value: s.no.mean, n: s.no.n }, max: 5, format: 'mood' },
     }
   }
   return null
@@ -148,33 +153,45 @@ export function studyVsMood(days: DayData[]): Insight | null {
   // Days with a mood; no study logged that day counts as none.
   const pairs = days.filter((d) => d.mood !== undefined).map((d) => [d.study ?? 0, d.mood!] as [number, number])
   if (pairs.length < MIN_DAYS) return null
-  for (const t of [60, 120, 30, 1]) {
-    const s = split(pairs, (m) => m >= t)
+  for (const cut of [60, 120, 30, 1]) {
+    const s = split(pairs, (m) => m >= cut)
     if (!enough(s)) continue
     const r = pearson(
       pairs.map(([x]) => x),
       pairs.map(([, y]) => y),
     )
-    const what = t === 1 ? 'studied at all' : `studied ${minutesWords(t)} or more`
     const diff = s.yes.mean - s.no.mean
+    const same = Math.abs(diff) < 0.15
+    const vars = { time: minutesWords(cut), a: one(s.yes.mean), b: one(s.no.mean) }
     const sentence =
-      Math.abs(diff) < 0.15
-        ? `Your mood was about the same on days you ${what} and other days (${one(s.yes.mean)} vs ${one(s.no.mean)}).`
-        : `On days you ${what}, your mood averaged ${one(s.yes.mean)} vs ${one(s.no.mean)} on other days.`
+      cut === 1
+        ? same
+          ? t('Your mood was about the same on days you studied at all and other days ({a} vs {b}).', vars)
+          : t('On days you studied at all, your mood averaged {a} vs {b} on other days.', vars)
+        : same
+          ? t('Your mood was about the same on days you studied {time} or more and other days ({a} vs {b}).', vars)
+          : t('On days you studied {time} or more, your mood averaged {a} vs {b} on other days.', vars)
     return {
       id: 'study-mood',
-      title: 'Study and mood',
+      title: t('Study and mood'),
       sentence,
       strength: strengthWords(r),
       r,
       n: pairs.length,
-      chart: { kind: 'compare', a: { label: t === 1 ? 'Studied' : `${minutesWords(t)}+ study`, value: s.yes.mean, n: s.yes.n }, b: { label: 'Other days', value: s.no.mean, n: s.no.n }, max: 5, format: 'mood' },
+      chart: {
+        kind: 'compare',
+        a: { label: cut === 1 ? t('Studied') : t('{time}+ study', { time: minutesWords(cut) }), value: s.yes.mean, n: s.yes.n },
+        b: { label: t('Other days'), value: s.no.mean, n: s.no.n },
+        max: 5,
+        format: 'mood',
+      },
     }
   }
   return null
 }
 
-const WEEKDAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays']
+/** Marked with msg(): shown with t(). Monday first. */
+const WEEKDAYS = [msg('Mondays'), msg('Tuesdays'), msg('Wednesdays'), msg('Thursdays'), msg('Fridays'), msg('Saturdays'), msg('Sundays')]
 
 /**
  * Average spent on each day of the week, counting days with nothing spent as zero, from
@@ -202,9 +219,9 @@ export function spendByWeekday(days: DayData[], money: (n: number) => string, to
   if (high[0] <= 0) return null
   const sentence =
     high[0] - low[0] < Math.max(1, high[0] * 0.15)
-      ? `Your spending is fairly even through the week (about ${money(mean(known.map(([v]) => v)))} a day).`
-      : `You spend most on ${WEEKDAYS[high[1]]} (about ${money(high[0])}) and least on ${WEEKDAYS[low[1]]} (${money(low[0])}).`
-  return { id: 'spend-weekday', title: 'Spending through the week', sentence, n: span, chart: { kind: 'weekdays', values, high: high[1], low: low[1] } }
+      ? t('Your spending is fairly even through the week (about {amount} a day).', { amount: money(mean(known.map(([v]) => v))) })
+      : t('You spend most on {high} (about {most}) and least on {low} ({least}).', { high: t(WEEKDAYS[high[1]]), most: money(high[0]), low: t(WEEKDAYS[low[1]]), least: money(low[0]) })
+  return { id: 'spend-weekday', title: t('Spending through the week'), sentence, n: span, chart: { kind: 'weekdays', values, high: high[1], low: low[1] } }
 }
 
 export function spendVsMood(days: DayData[], money: (n: number) => string): Insight | null {
@@ -218,17 +235,18 @@ export function spendVsMood(days: DayData[], money: (n: number) => string): Insi
     pairs.map(([, y]) => y),
   )
   const close = Math.abs(s.yes.mean - s.no.mean) < Math.max(1, Math.max(s.yes.mean, s.no.mean) * 0.1)
+  const vars = { a: money(s.yes.mean), b: money(s.no.mean) }
   const sentence = close
-    ? `You spend about the same on good days and harder ones (${money(s.yes.mean)} vs ${money(s.no.mean)}).`
-    : `On good days (mood 4–5) you spent ${money(s.yes.mean)} on average, vs ${money(s.no.mean)} on other days.`
+    ? t('You spend about the same on good days and harder ones ({a} vs {b}).', vars)
+    : t('On good days (mood 4–5) you spent {a} on average, vs {b} on other days.', vars)
   return {
     id: 'spend-mood',
-    title: 'Spending and mood',
+    title: t('Spending and mood'),
     sentence,
     strength: strengthWords(r),
     r,
     n: pairs.length,
-    chart: { kind: 'compare', a: { label: 'Good days', value: s.yes.mean, n: s.yes.n }, b: { label: 'Other days', value: s.no.mean, n: s.no.n }, max: Math.max(s.yes.mean, s.no.mean) * 1.15 || 1, format: 'money' },
+    chart: { kind: 'compare', a: { label: t('Good days'), value: s.yes.mean, n: s.yes.n }, b: { label: t('Other days'), value: s.no.mean, n: s.no.n }, max: Math.max(s.yes.mean, s.no.mean) * 1.15 || 1, format: 'money' },
   }
 }
 
@@ -246,25 +264,28 @@ export function habitsVsRecovery(days: DayData[]): Insight | null {
     pairs.map(([x]) => x),
     pairs.map(([, y]) => y),
   )
-  for (const [t, what, label] of [
-    [1, 'finished all your habits', 'All habits'],
-    [0.5, 'did at least half your habits', 'Half or more'],
-  ] as const) {
-    const s = split(pairs, (x) => x >= t - 1e-9)
+  for (const cut of [1, 0.5]) {
+    const s = split(pairs, (x) => x >= cut - 1e-9)
     if (!enough(s)) continue
     const diff = s.yes.mean - s.no.mean
+    const same = Math.abs(diff) < 2
+    const vars = { a: percent(s.yes.mean), b: percent(s.no.mean) }
     const sentence =
-      Math.abs(diff) < 2
-        ? `Your recovery was about the same the morning after you ${what} (${Math.round(s.yes.mean)}% vs ${Math.round(s.no.mean)}%).`
-        : `The morning after you ${what}, recovery averaged ${Math.round(s.yes.mean)}% vs ${Math.round(s.no.mean)}%.`
+      cut === 1
+        ? same
+          ? t('Your recovery was about the same the morning after you finished all your habits ({a} vs {b}).', vars)
+          : t('The morning after you finished all your habits, recovery averaged {a} vs {b}.', vars)
+        : same
+          ? t('Your recovery was about the same the morning after you did at least half your habits ({a} vs {b}).', vars)
+          : t('The morning after you did at least half your habits, recovery averaged {a} vs {b}.', vars)
     return {
       id: 'habits-recovery',
-      title: 'Habits and recovery',
+      title: t('Habits and recovery'),
       sentence,
       strength: strengthWords(r),
       r,
       n: pairs.length,
-      chart: { kind: 'compare', a: { label, value: s.yes.mean, n: s.yes.n }, b: { label: 'Fewer', value: s.no.mean, n: s.no.n }, max: 100, format: 'percent' },
+      chart: { kind: 'compare', a: { label: cut === 1 ? t('All habits') : t('Half or more'), value: s.yes.mean, n: s.yes.n }, b: { label: t('Fewer'), value: s.no.mean, n: s.no.n }, max: 100, format: 'percent' },
     }
   }
   return null

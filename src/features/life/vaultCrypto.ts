@@ -6,6 +6,8 @@
  * "check" value, encrypted with the same key, tells a right passphrase from a wrong one.
  */
 
+import { t } from '../../i18n'
+
 export const ITERATIONS = 600_000
 const CHECK_TEXT = 'hub-vault-check-v1'
 const enc = new TextEncoder()
@@ -105,7 +107,7 @@ export async function unlockVault(passphrase: string, header: VaultHeader): Prom
 
 /** Plain-language strength hint; null when it's fine. */
 export function passphraseProblem(p: string): string | null {
-  if (p.length < 8) return 'Use at least 8 characters.'
-  if (/^(.)\1+$/.test(p) || /^(?:0123|1234|abcd|pass|qwer)/i.test(p)) return 'Too easy to guess. A few random words work well.'
+  if (p.length < 8) return t('Use at least 8 characters.')
+  if (/^(.)\1+$/.test(p) || /^(?:0123|1234|abcd|pass|qwer)/i.test(p)) return t('Too easy to guess. A few random words work well.')
   return null
 }

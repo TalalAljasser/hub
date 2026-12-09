@@ -5,6 +5,10 @@ import { db } from '../../db'
 import { readPref } from '../../lib/prefs'
 import { toast } from '../../components/Toast'
 import { Button, Card, Empty, Field, PageHeader, Sheet, cx } from '../../components/ui'
+import { APP_NAME } from '../../config'
+import { t, tn } from '../../i18n'
+import { tx } from '../../i18n/react'
+import { formatDate } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import type { VaultItem } from '../../types'
 import { VAULT_PREF, addFile, changePassphrase, eraseVault, holdOpen, lockVault, readTitle, setUpVault, sizeWords, touchVault, unlock, useVaultKey } from './vault'
@@ -29,7 +33,7 @@ function Warning() {
     <div className="flex gap-2.5 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-100">
       <ShieldAlert size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
       <p>
-        <strong>A forgotten passphrase can’t be recovered.</strong> Not by you, not by Hub, not by anyone: that’s what keeps it private. Write it down somewhere safe.
+        {tx('{warning} Not by you, not by {app}, not by anyone: that’s what keeps it private. Write it down somewhere safe.', { warning: <strong>{t('A forgotten passphrase can’t be recovered.')}</strong> }, { app: APP_NAME })}
       </p>
     </div>
   )
@@ -52,9 +56,9 @@ function SetUp() {
     try {
       await setUpVault(pass)
       haptic('success')
-      toast('Vault ready', { tone: 'success' })
+      toast(t('Vault ready'), { tone: 'success' })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t set up the vault.')
+      setError(e instanceof Error ? e.message : t('Couldn’t set up the vault.'))
       setBusy(false)
     }
   }
@@ -67,12 +71,12 @@ function SetUp() {
             <KeyRound size={20} />
           </span>
           <div>
-            <h2 className="text-lg leading-tight font-semibold">Set up your vault</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">For passport scans, insurance details, codes and other private things.</p>
+            <h2 className="text-lg leading-tight font-semibold">{t('Set up your vault')}</h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{t('For passport scans, insurance details, codes and other private things.')}</p>
           </div>
         </div>
         <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
-          Everything in it is encrypted on this device with a passphrase only you know, before it’s saved or synced. Hub never stores the passphrase.
+          {t('Everything in it is encrypted on this device with a passphrase only you know, before it’s saved or synced. {app} never stores the passphrase.', { app: APP_NAME })}
         </p>
         <form
           className="space-y-4"
@@ -81,20 +85,20 @@ function SetUp() {
             void create()
           }}
         >
-          <Field label="Passphrase" hint={problem ?? 'A few random words are strong and easy to remember.'}>
+          <Field label={t('Passphrase')} hint={problem ?? t('A few random words are strong and easy to remember.')}>
             <input className="field" type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" autoFocus />
           </Field>
-          <Field label="Type it again" hint={mismatch ? 'These don’t match yet.' : undefined}>
+          <Field label={t('Type it again')} hint={mismatch ? t('These don’t match yet.') : undefined}>
             <input className="field" type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" />
           </Field>
           <Warning />
           <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-accent-600" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-            I understand that if I forget it, what’s inside is gone for good.
+            {t('I understand that if I forget it, what’s inside is gone for good.')}
           </label>
           {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
           <Button type="submit" variant="primary" className="w-full" disabled={!canCreate}>
-            {busy ? 'Setting up…' : 'Create vault'}
+            {busy ? t('Setting up…') : t('Create vault')}
           </Button>
         </form>
       </div>
@@ -119,7 +123,7 @@ function Unlock({ count }: { count: number }) {
       setPass('')
     } else {
       haptic('warning')
-      setError('That passphrase doesn’t open this vault.')
+      setError(t('That passphrase doesn’t open this vault.'))
     }
   }
 
@@ -129,9 +133,9 @@ function Unlock({ count }: { count: number }) {
         <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
           <Lock size={22} />
         </span>
-        <h2 className="text-lg font-semibold">Vault locked</h2>
+        <h2 className="text-lg font-semibold">{t('Vault locked')}</h2>
         <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
-          {count ? `${count} ${count === 1 ? 'item' : 'items'} inside.` : 'Nothing inside yet.'} Enter your passphrase to open it.
+          {count ? tn(count, '{n} item inside. Enter your passphrase to open it.', '{n} items inside. Enter your passphrase to open it.') : t('Nothing inside yet. Enter your passphrase to open it.')}
         </p>
         <form
           className="space-y-3"
@@ -140,14 +144,14 @@ function Unlock({ count }: { count: number }) {
             void go()
           }}
         >
-          <input className="field text-center" type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Passphrase" aria-label="Vault passphrase" autoComplete="current-password" autoFocus />
+          <input className="field text-center" type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder={t('Passphrase')} aria-label={t('Vault passphrase')} autoComplete="current-password" autoFocus />
           {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
           <Button type="submit" variant="primary" className="w-full" disabled={!pass || busy}>
-            {busy ? 'Unlocking…' : 'Unlock'}
+            {busy ? t('Unlocking…') : t('Unlock')}
           </Button>
         </form>
         <button type="button" onClick={() => setForgot(true)} className="mt-4 text-xs text-slate-400 underline-offset-2 hover:underline">
-          Forgot your passphrase?
+          {t('Forgot your passphrase?')}
         </button>
       </div>
       {forgot && <EraseSheet count={count} onClose={() => setForgot(false)} />}
@@ -161,11 +165,11 @@ function EraseSheet({ count, onClose }: { count: number; onClose: () => void }) 
     <Sheet
       open
       onClose={onClose}
-      title="Start the vault again"
+      title={t('Start the vault again')}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Keep it
+            {t('Keep it')}
           </Button>
           <Button
             variant="danger"
@@ -173,19 +177,21 @@ function EraseSheet({ count, onClose }: { count: number; onClose: () => void }) 
             onClick={async () => {
               await eraseVault()
               haptic('warning')
-              toast('Vault erased. You can set up a new one.')
+              toast(t('Vault erased. You can set up a new one.'))
               onClose()
             }}
           >
-            Erase vault
+            {t('Erase vault')}
           </Button>
         </>
       }
     >
       <p className="mb-3 text-sm text-slate-600 dark:text-slate-300">
-        Without the passphrase, nothing can open what’s inside. The only way forward is to erase {count ? `the ${count} ${count === 1 ? 'item' : 'items'} in it` : 'it'} and set up a new vault. This can’t be undone, on any of your devices.
+        {count
+          ? tn(count, 'Without the passphrase, nothing can open what’s inside. The only way forward is to erase the {n} item in it and set up a new vault. This can’t be undone, on any of your devices.', 'Without the passphrase, nothing can open what’s inside. The only way forward is to erase the {n} items in it and set up a new vault. This can’t be undone, on any of your devices.')
+          : t('Without the passphrase, nothing can open what’s inside. The only way forward is to erase it and set up a new vault. This can’t be undone, on any of your devices.')}
       </p>
-      <Field label="Type ERASE to confirm">
+      <Field label={t('Type {word} to confirm', { word: 'ERASE' })}>
         <input className="field" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" />
       </Field>
     </Sheet>
@@ -219,9 +225,9 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
     try {
       await addFile(vaultKey, file)
       haptic('success')
-      toast(`Added ${file.name || 'file'} to the vault`, { tone: 'success' })
+      toast(t('Added {name} to the vault', { name: file.name || t('file') }), { tone: 'success' })
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Couldn’t add that file.', { tone: 'error' })
+      toast(e instanceof Error ? e.message : t('Couldn’t add that file.'), { tone: 'error' })
     } finally {
       setAdding(false)
       if (fileInput.current) fileInput.current.value = ''
@@ -238,7 +244,7 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
       <PageHeader
         subtitle={
           <span className="flex items-center gap-1.5">
-            <LockOpen size={14} className="text-emerald-500" /> Open · locks after 5 minutes or when you leave Hub
+            <LockOpen size={14} className="text-emerald-500" /> {t('Open · locks after 5 minutes or when you leave {app}', { app: APP_NAME })}
           </span>
         }
         action={
@@ -249,14 +255,14 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
               lockVault()
             }}
           >
-            <Lock size={14} /> Lock
+            <Lock size={14} /> {t('Lock')}
           </Button>
         }
       />
 
       <div className="mb-4 flex flex-wrap gap-2">
         <Button variant="primary" size="sm" onClick={() => setOpen('new-note')}>
-          <Plus size={15} /> Note
+          <Plus size={15} /> {t('Note')}
         </Button>
         <Button
           size="sm"
@@ -268,33 +274,33 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
             fileInput.current?.click()
           }}
         >
-          <Paperclip size={15} /> {adding ? 'Encrypting…' : 'Photo or PDF'}
+          <Paperclip size={15} /> {adding ? t('Encrypting…') : t('Photo or PDF')}
         </Button>
         <input ref={fileInput} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
-        <span className="ml-auto" />
+        <span className="ms-auto" />
         <Button size="sm" variant="ghost" onClick={() => setChanging(true)}>
-          <KeyRound size={14} /> Change passphrase
+          <KeyRound size={14} /> {t('Change passphrase')}
         </Button>
       </div>
 
       {sorted.length === 0 ? (
         <div className="card">
-          <Empty icon={<Lock size={40} />} title="Your vault is empty">
-            Add a note (codes, account details) or a photo or PDF up to 2 MB (passport, insurance). Photos are shrunk to save space.
+          <Empty icon={<Lock size={40} />} title={t('Your vault is empty')}>
+            {t('Add a note (codes, account details) or a photo or PDF up to 2 MB (passport, insurance). Photos are shrunk to save space.')}
           </Empty>
         </div>
       ) : (
         <ul className="card divide-y divide-slate-100 p-0 dark:divide-slate-800">
           {sorted.map((i) => (
             <li key={i.id}>
-              <button type="button" onClick={() => setOpen(i)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60">
+              <button type="button" onClick={() => setOpen(i)} className="flex w-full items-center gap-3 px-4 py-3 text-start transition hover:bg-slate-50 dark:hover:bg-slate-800/60">
                 <span className={cx('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', i.kind === 'note' ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300' : 'bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300')}>
                   {i.kind === 'note' ? <StickyNote size={17} /> : i.mime?.startsWith('image/') ? <ImageIcon size={17} /> : <FileText size={17} />}
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{titleOf(i) ?? '…'}</span>
                   <span className="block text-xs text-slate-500 dark:text-slate-400">
-                    {i.kind === 'note' ? 'Note' : i.mime === 'application/pdf' ? 'PDF' : 'Photo'} · {sizeWords(i.size)} · {new Date(i.updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}
+                    {i.kind === 'note' ? t('Note') : i.mime === 'application/pdf' ? 'PDF' : t('Photo')} · {sizeWords(i.size)} · {formatDate(new Date(i.updatedAt), { day: 'numeric', month: 'short', year: 'numeric' })}
                   </span>
                 </span>
               </button>
@@ -305,7 +311,7 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
 
       {open === 'new-note' && <VaultNoteSheet vaultKey={vaultKey} item={null} title="" onClose={() => setOpen(null)} />}
       {current?.kind === 'note' && <VaultNoteSheet vaultKey={vaultKey} item={current} title={titleOf(current) ?? ''} onClose={() => setOpen(null)} />}
-      {current?.kind === 'file' && <VaultFileSheet vaultKey={vaultKey} item={current} title={titleOf(current) ?? 'File'} onClose={() => setOpen(null)} />}
+      {current?.kind === 'file' && <VaultFileSheet vaultKey={vaultKey} item={current} title={titleOf(current) ?? t('File')} onClose={() => setOpen(null)} />}
       {changing && <ChangeSheet vaultKey={vaultKey} onClose={() => setChanging(false)} />}
     </div>
   )
@@ -326,10 +332,10 @@ function ChangeSheet({ vaultKey, onClose }: { vaultKey: CryptoKey; onClose: () =
     try {
       await changePassphrase(vaultKey, pass)
       haptic('success')
-      toast('Passphrase changed', { tone: 'success' })
+      toast(t('Passphrase changed'), { tone: 'success' })
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Couldn’t change it. Nothing was changed.')
+      setError(e instanceof Error ? e.message : t('Couldn’t change it. Nothing was changed.'))
       setBusy(false)
     }
   }
@@ -338,18 +344,18 @@ function ChangeSheet({ vaultKey, onClose }: { vaultKey: CryptoKey; onClose: () =
     <Sheet
       open
       onClose={busy ? () => undefined : onClose}
-      title="Change passphrase"
+      title={t('Change passphrase')}
       footer={
         <>
           <span />
           <Button variant="primary" disabled={!can} onClick={() => void save()}>
-            {busy ? 'Re-encrypting…' : 'Change'}
+            {busy ? t('Re-encrypting…') : t('Change')}
           </Button>
         </>
       }
     >
       <Card className="mb-4 border-0 bg-slate-50 p-3 shadow-none dark:bg-slate-800/60">
-        <p className="text-sm text-slate-600 dark:text-slate-300">Everything in the vault is encrypted again with the new passphrase. Your other devices will need the new one too.</p>
+        <p className="text-sm text-slate-600 dark:text-slate-300">{t('Everything in the vault is encrypted again with the new passphrase. Your other devices will need the new one too.')}</p>
       </Card>
       <form
         className="space-y-4"
@@ -358,10 +364,10 @@ function ChangeSheet({ vaultKey, onClose }: { vaultKey: CryptoKey; onClose: () =
           void save()
         }}
       >
-        <Field label="New passphrase" hint={problem ?? undefined}>
+        <Field label={t('New passphrase')} hint={problem ?? undefined}>
           <input className="field" type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete="new-password" autoFocus />
         </Field>
-        <Field label="Type it again" hint={again && again !== pass ? 'These don’t match yet.' : undefined}>
+        <Field label={t('Type it again')} hint={again && again !== pass ? t('These don’t match yet.') : undefined}>
           <input className="field" type="password" value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" />
         </Field>
         <Warning />

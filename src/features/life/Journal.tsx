@@ -1,9 +1,10 @@
-import { addDays, format } from 'date-fns'
+import { addDays } from 'date-fns'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, ChevronLeft, ChevronRight, History, NotebookPen, Search } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { db, getOwn } from '../../db'
 import { Button, Card, Empty, IconButton, cx } from '../../components/ui'
+import { formatDateFns, formatNumber, t, tn } from '../../i18n'
 import { fromKey, relativeDay, toKey } from '../../lib/dates'
 import type { JournalEntry } from '../../types'
 import { MOODS, moodOf, type Mood } from './kinds'
@@ -15,7 +16,9 @@ const PAGE = 30
 
 function longDate(key: string, today: string): string {
   const d = fromKey(key)
-  return format(d, key.slice(0, 4) === today.slice(0, 4) ? 'EEE d MMM' : 'EEE d MMM yyyy')
+  return key.slice(0, 4) === today.slice(0, 4)
+    ? formatDateFns(d, 'EEE d MMM')
+    : formatDateFns(d, 'EEE d MMM yyyy')
 }
 
 export function JournalTab({ today }: { today: string }) {
@@ -34,7 +37,10 @@ export function JournalTab({ today }: { today: string }) {
   const past = useMemo(
     () =>
       q
-        ? entries.filter((e) => e.text.toLowerCase().includes(q) || (moodOf(e.mood)?.label.toLowerCase() ?? '') === q)
+        ? entries.filter((e) => {
+            const mood = moodOf(e.mood)
+            return e.text.toLowerCase().includes(q) || (mood ? t(mood.label).toLowerCase() : '') === q
+          })
         : entries.filter((e) => e.date < today),
     [entries, q, today],
   )
@@ -49,30 +55,30 @@ export function JournalTab({ today }: { today: string }) {
 
         <Card
           className="order-3"
-          title="Past entries"
+          title={t('Past entries')}
           icon={<NotebookPen size={15} className="text-slate-400" />}
-          action={past.length > 0 && <span className="text-xs text-slate-400">{past.length}</span>}
+          action={past.length > 0 && <span className="text-xs text-slate-400">{formatNumber(past.length)}</span>}
         >
           <div className="relative mb-2">
-            <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-slate-400" />
+            <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
-              className="field pl-9"
+              className="field ps-9"
               type="search"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value)
                 setLimit(PAGE)
               }}
-              placeholder="Search your journal"
-              aria-label="Search your journal"
+              placeholder={t('Search your journal')}
+              aria-label={t('Search your journal')}
             />
           </div>
           {past.length === 0 ? (
             q ? (
-              <p className="py-6 text-center text-sm text-slate-400">Nothing matches “{query.trim()}”.</p>
+              <p className="py-6 text-center text-sm text-slate-400">{t('Nothing matches “{query}”.', { query: query.trim() })}</p>
             ) : (
-              <Empty icon={<NotebookPen size={36} />} title="No past entries yet">
-                Write a few lines each day; they’ll collect here.
+              <Empty icon={<NotebookPen size={36} />} title={t('No past entries yet')}>
+                {t('Write a few lines each day; they’ll collect here.')}
               </Empty>
             )
           ) : (
@@ -87,7 +93,7 @@ export function JournalTab({ today }: { today: string }) {
           {past.length > limit && (
             <div className="mt-2 flex justify-center">
               <Button size="sm" variant="ghost" onClick={() => setLimit((n) => n + PAGE)}>
-                Show more
+                {t('Show more')}
               </Button>
             </div>
           )}
@@ -97,7 +103,7 @@ export function JournalTab({ today }: { today: string }) {
       <aside className="order-2 flex flex-col gap-4 md:order-none md:w-[300px] md:shrink-0">
         <MoodStrip entries={entries} today={today} selected={date} onOpen={open} />
         {memories.length > 0 && (
-          <Card title="On this day" icon={<History size={15} className="text-slate-400" />}>
+          <Card title={t('On this day')} icon={<History size={15} className="text-slate-400" />}>
             <ul className="-mx-2 divide-y divide-slate-100 dark:divide-slate-800">
               {memories.slice(0, 6).map((e) => (
                 <li key={e.id}>
@@ -119,11 +125,11 @@ function EntryRow({ entry, label, active, onOpen }: { entry: JournalEntry; label
       type="button"
       onClick={onOpen}
       className={cx(
-        'flex w-full items-start gap-3 rounded-lg px-2 py-2.5 text-left transition hover:bg-slate-50 dark:hover:bg-slate-800/60',
+        'flex w-full items-start gap-3 rounded-lg px-2 py-2.5 text-start transition hover:bg-slate-50 dark:hover:bg-slate-800/60',
         active && 'bg-accent-50 dark:bg-accent-500/10',
       )}
     >
-      <span className="w-7 shrink-0 text-center text-xl leading-6" aria-label={mood ? mood.label : 'No mood'} role="img">
+      <span className="w-7 shrink-0 text-center text-xl leading-6" aria-label={mood ? t(mood.label) : t('No mood')} role="img">
         {mood ? mood.emoji : <span className="inline-block h-2 w-2 rounded-full bg-slate-300 align-middle dark:bg-slate-600" />}
       </span>
       <span className="min-w-0 flex-1">
@@ -131,7 +137,7 @@ function EntryRow({ entry, label, active, onOpen }: { entry: JournalEntry; label
         {entry.text.trim() ? (
           <span className="line-clamp-2 text-sm text-slate-500 dark:text-slate-400">{entry.text.trim()}</span>
         ) : (
-          <span className="text-sm text-slate-400 italic dark:text-slate-500">Mood only</span>
+          <span className="text-sm text-slate-400 italic dark:text-slate-500">{t('Mood only')}</span>
         )}
       </span>
     </button>
@@ -150,21 +156,21 @@ function JournalDay({ date, today, onDate }: { date: string; today: string; onDa
     <section className="card p-4">
       <header className="mb-3 flex items-center gap-1">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate font-semibold">{isToday ? 'Today' : relativeDay(date, fromKey(today))}</h2>
+          <h2 className="truncate font-semibold">{isToday ? t('Today') : relativeDay(date, fromKey(today))}</h2>
           {isToday ? (
-            <p className="truncate text-xs text-slate-500 dark:text-slate-400">{format(fromKey(date), 'EEEE d MMMM')}</p>
+            <p className="truncate text-xs text-slate-500 dark:text-slate-400">{formatDateFns(fromKey(date), 'EEEE d MMMM')}</p>
           ) : (
             <button
               type="button"
               onClick={() => onDate(today)}
               className="text-xs font-medium text-accent-600 hover:underline dark:text-accent-400"
             >
-              Back to today
+              {t('Back to today')}
             </button>
           )}
         </div>
-        <IconButton label="Previous day" onClick={() => shift(-1)}>
-          <ChevronLeft size={18} />
+        <IconButton label={t('Previous day')} onClick={() => shift(-1)}>
+          <ChevronLeft size={18} className="rtl:-scale-x-100" />
         </IconButton>
         <input
           type="date"
@@ -172,10 +178,10 @@ function JournalDay({ date, today, onDate }: { date: string; today: string; onDa
           value={date}
           max={today}
           onChange={(e) => e.target.value && onDate(e.target.value > today ? today : e.target.value)}
-          aria-label="Pick a day"
+          aria-label={t('Pick a day')}
         />
-        <IconButton label="Next day" onClick={() => shift(1)} disabled={date >= today} className="disabled:opacity-30">
-          <ChevronRight size={18} />
+        <IconButton label={t('Next day')} onClick={() => shift(1)} disabled={date >= today} className="disabled:opacity-30">
+          <ChevronRight size={18} className="rtl:-scale-x-100" />
         </IconButton>
       </header>
       {res && res.date === date ? (
@@ -242,7 +248,7 @@ function DayEditor({ date, entry, isToday }: { date: string; entry: JournalEntry
 
   return (
     <>
-      <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Mood">
+      <div className="grid grid-cols-5 gap-1.5" role="group" aria-label={t('Mood')}>
         {MOODS.map((m) => {
           const on = entry?.mood === m.value
           return (
@@ -264,11 +270,11 @@ function DayEditor({ date, entry, isToday }: { date: string; entry: JournalEntry
               </span>
               <span
                 className={cx(
-                  'text-[11px] font-medium',
+                  'text-xs font-medium',
                   on ? 'text-accent-700 dark:text-accent-300' : 'text-slate-500 dark:text-slate-400',
                 )}
               >
-                {m.label}
+                {t(m.label)}
               </span>
             </button>
           )
@@ -280,16 +286,16 @@ function DayEditor({ date, entry, isToday }: { date: string; entry: JournalEntry
         value={text}
         onChange={(e) => change(e.target.value)}
         onBlur={flush}
-        placeholder={isToday ? 'How was today? What happened, what are you grateful for?' : 'What happened that day?'}
-        aria-label={`Journal entry for ${format(fromKey(date), 'EEEE d MMMM yyyy')}`}
+        placeholder={isToday ? t('How was today? What happened, what are you grateful for?') : t('What happened that day?')}
+        aria-label={t('Journal entry for {date}', { date: formatDateFns(fromKey(date), 'EEEE d MMMM yyyy') })}
       />
       <div className="mt-1.5 flex h-4 items-center justify-between text-xs text-slate-400 dark:text-slate-500">
-        <span>{words > 0 ? `${words} word${words === 1 ? '' : 's'}` : ''}</span>
+        <span>{words > 0 ? tn(words, '{n} word', '{n} words') : ''}</span>
         <span aria-live="polite">
-          {status === 'dirty' && 'Saving…'}
+          {status === 'dirty' && t('Saving…')}
           {status === 'saved' && (
             <span className="inline-flex items-center gap-1">
-              <Check size={12} /> Saved
+              <Check size={12} /> {t('Saved')}
             </span>
           )}
         </span>
@@ -315,19 +321,20 @@ function MoodStrip({
   const written = days.filter((d) => d.entry).length
   return (
     <Card
-      title="Last 30 days"
-      action={<span className="text-xs text-slate-400">{written === 0 ? 'No entries' : `${written} of 30 days`}</span>}
+      title={t('Last 30 days')}
+      action={<span className="text-xs text-slate-400">{written === 0 ? t('No entries') : t('{n} of 30 days', { n: written })}</span>}
     >
       <div className="grid grid-cols-15 gap-1.5">
         {days.map(({ date, entry }) => {
           const mood = moodOf(entry?.mood)
+          const d = fromKey(date)
           return (
             <button
               key={date}
               type="button"
               onClick={() => onOpen(date)}
-              title={`${format(fromKey(date), 'EEE d MMM')}${mood ? ` · ${mood.label}` : entry ? ' · written' : ''}`}
-              aria-label={`${format(fromKey(date), 'EEEE d MMMM')}: ${mood ? mood.label : entry ? 'no mood' : 'no entry'}`}
+              title={`${formatDateFns(d, 'EEE d MMM')}${mood ? ` · ${t(mood.label)}` : entry ? ` · ${t('written')}` : ''}`}
+              aria-label={`${formatDateFns(d, 'EEEE d MMMM')}: ${mood ? t(mood.label) : entry ? t('no mood') : t('no entry')}`}
               className={cx(
                 'aspect-square w-full rounded-full ring-offset-1 ring-offset-white transition hover:scale-110 dark:ring-offset-slate-900',
                 mood ? mood.dot : entry ? 'bg-slate-400 dark:bg-slate-500' : 'bg-slate-100 dark:bg-slate-800',
@@ -337,11 +344,11 @@ function MoodStrip({
           )
         })}
       </div>
-      <div className="mt-3 flex justify-between text-[11px] text-slate-400 dark:text-slate-500">
+      <div className="mt-3 flex justify-between text-xs text-slate-400 dark:text-slate-500">
         {MOODS.map((m) => (
           <span key={m.value} className="inline-flex items-center gap-1">
             <span className={cx('h-2 w-2 rounded-full', m.dot)} />
-            {m.label}
+            {t(m.label)}
           </span>
         ))}
       </div>

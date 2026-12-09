@@ -1,4 +1,6 @@
 import { addDays, differenceInCalendarDays, format, parse } from 'date-fns'
+import { APP_NAME } from '../../config'
+import { msg, t, tn } from '../../i18n'
 import type { Person } from '../../types'
 
 /**
@@ -9,19 +11,20 @@ import type { Person } from '../../types'
 const dayOf = (key: string) => parse(key, 'yyyy-MM-dd', new Date())
 const keyOf = (d: Date) => format(d, 'yyyy-MM-dd')
 
+/** Labels are English marked with msg(): show them with t(). */
 export const CADENCES: { days: number; label: string }[] = [
-  { days: 3, label: 'Every few days' },
-  { days: 7, label: 'Every week' },
-  { days: 14, label: 'Every 2 weeks' },
-  { days: 30, label: 'Every month' },
-  { days: 90, label: 'Every 3 months' },
+  { days: 3, label: msg('Every few days') },
+  { days: 7, label: msg('Every week') },
+  { days: 14, label: msg('Every 2 weeks') },
+  { days: 30, label: msg('Every month') },
+  { days: 90, label: msg('Every 3 months') },
 ]
 
 /** "every week", "every 10 days". */
 export function cadenceWords(days: number): string {
   const known = CADENCES.find((c) => c.days === days)
-  if (known) return known.label.toLowerCase()
-  return days % 7 === 0 ? `every ${days / 7} weeks` : `every ${days} days`
+  if (known) return t(known.label).toLowerCase()
+  return days % 7 === 0 ? tn(days / 7, 'every {n} week', 'every {n} weeks') : tn(days, 'every {n} day', 'every {n} days')
 }
 
 export interface TouchState<P> {
@@ -56,24 +59,36 @@ export function getInTouch<P extends Touchable & Pick<Person, 'name'>>(people: P
 
 /** "Due today", "3 days overdue", "in 4 days". */
 export function dueWords(overdue: number): string {
-  if (overdue === 0) return 'Due today'
+  if (overdue === 0) return t('Due today')
   if (overdue > 0) {
-    if (overdue < 14) return `${overdue} ${overdue === 1 ? 'day' : 'days'} overdue`
-    if (overdue < 60) return `${Math.round(overdue / 7)} weeks overdue`
-    return `${Math.round(overdue / 30.44)} months overdue`
+    if (overdue < 14) return tn(overdue, '{n} day overdue', '{n} days overdue')
+    if (overdue < 60) return tn(Math.round(overdue / 7), '{n} week overdue', '{n} weeks overdue')
+    return tn(Math.round(overdue / 30.44), '{n} month overdue', '{n} months overdue')
   }
   const n = -overdue
-  return n === 1 ? 'Tomorrow' : n < 14 ? `in ${n} days` : n < 60 ? `in ${Math.round(n / 7)} weeks` : `in ${Math.round(n / 30.44)} months`
+  if (n === 1) return t('Tomorrow')
+  if (n < 14) return tn(n, 'in {n} day', 'in {n} days')
+  if (n < 60) return tn(Math.round(n / 7), 'in {n} week', 'in {n} weeks')
+  return tn(Math.round(n / 30.44), 'in {n} month', 'in {n} months')
 }
 
 /** "Talked today", "Last: 9 days ago", "Not logged yet". */
 export function sinceWords(since: number | undefined): string {
-  if (since === undefined) return 'Not logged yet'
-  if (since === 0) return 'Talked today'
-  if (since === 1) return 'Last: yesterday'
-  if (since < 14) return `Last: ${since} days ago`
-  if (since < 60) return `Last: ${Math.round(since / 7)} weeks ago`
-  return `Last: ${Math.round(since / 30.44)} months ago`
+  if (since === undefined) return t('Not logged yet')
+  if (since === 0) return t('Talked today')
+  if (since === 1) return t('Last: yesterday')
+  if (since < 14) return tn(since, 'Last: {n} day ago', 'Last: {n} days ago')
+  if (since < 60) return tn(Math.round(since / 7), 'Last: {n} week ago', 'Last: {n} weeks ago')
+  return tn(Math.round(since / 30.44), 'Last: {n} month ago', 'Last: {n} months ago')
+}
+
+/** "Mum", "Mum and Sara", "A, B and C", "A, B, C and 2 more". */
+function nameList(names: string[]): string {
+  const [a, b, c] = names
+  if (names.length === 1) return a
+  if (names.length === 2) return t('{a} and {b}', { a, b })
+  if (names.length === 3) return t('{a}, {b} and {c}', { a, b, c })
+  return tn(names.length - 3, '{a}, {b}, {c} and {n} more', '{a}, {b}, {c} and {n} more', { a, b, c })
 }
 
 export interface NudgeReminder {
@@ -104,14 +119,13 @@ export function nudgeReminders(people: (Touchable & Pick<Person, 'name'>)[], now
     })
     if (!due.length) continue
     const names = due.map((s) => s.person.name.split(' ')[0] || s.person.name)
-    const list = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`
     out.push({
       at: at.getTime(),
-      title: `Get in touch with ${list}`,
+      title: t('Get in touch with {names}', { names: nameList(names) }),
       body:
         due.length === 1
-          ? `You wanted to talk ${cadenceWords(due[0].person.contactEvery!)}. A quick call or message?`
-          : 'A quick call or message? Tap “Talked today” in Hub once you have.',
+          ? t('You wanted to talk {often}. A quick call or message?', { often: cadenceWords(due[0].person.contactEvery!) })
+          : t('A quick call or message? Tap “Talked today” in {app} once you have.', { app: APP_NAME }),
       url: '#/life?tab=people',
       tag: `nudge:${key}`,
     })
