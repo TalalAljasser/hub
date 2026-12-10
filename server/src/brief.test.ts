@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OWNER, STRANGER, call, h, makeEnv, received, register, rows, subscribe, setUpServer, type TestDevice } from '../test/harness'
+import { OWNER, STRANGER, USER_KEY, call, h, received, register, rows, subscribe, setUpServer, withKey, type TestDevice } from '../test/harness'
 import { sendBriefs } from './brief'
 import { HOUR, MINUTE } from './util'
 
@@ -12,7 +12,7 @@ const upload = (d: TestDevice, when: number, extra: Record<string, unknown> = {}
 
 describe('the morning brief as a notification', () => {
   it('is written at the chosen time and sent to the user’s devices, once', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     const phone = await subscribe(d, 'phone')
     const when = at()
     expect((await upload(d, when)).data).toEqual({ ok: true, at: when })
@@ -31,12 +31,12 @@ describe('the morning brief as a notification', () => {
     // Uploading the same time again doesn't send it twice.
     await upload(d, when)
     expect(await sendBriefs(h.env, when + 2 * MINUTE)).toEqual({ sent: 0, skipped: 0 })
-    // It counted towards the day.
-    expect((await call('GET', '/status', { auth: d.auth })).data).toMatchObject({ allowance: { used: 1 } })
+    // On their own key.
+    expect(h.claude.map((c) => c.apiKey)).toEqual([USER_KEY])
   })
 
   it('writes in the user’s language', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     const phone = await subscribe(d, 'phone')
     const when = at()
     await upload(d, when, { lang: 'ar', locale: 'ar' })
@@ -46,14 +46,14 @@ describe('the morning brief as a notification', () => {
     expect(received(phone)[0]).toMatchObject({ title: 'صباحك', body: 'لديك مقال اليوم.' })
   })
 
-  it('isn’t written when there’s nowhere to send it, or the day’s allowance is used up', async () => {
-    const d = await register(STRANGER)
+  it('isn’t written when there’s nowhere to send it, or no key to write it with', async () => {
+    const d = await withKey()
     const when = at()
     await upload(d, when)
     expect(await sendBriefs(h.env, when)).toEqual({ sent: 0, skipped: 1 })
     expect(h.claude).toEqual([])
 
-    h.env = makeEnv({ AI_DAILY_LIMIT: '0' })
+    await call('DELETE', '/ai/key', { auth: d.auth })
     await subscribe(d, 'phone')
     await upload(d, when + HOUR)
     expect(await sendBriefs(h.env, when + HOUR)).toEqual({ sent: 0, skipped: 1 })

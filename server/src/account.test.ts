@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FRIEND, GMAIL_SCOPES, OWNER, STRANGER, call, claimAs, comeBack, h, makeEnv, newLink, post, register, rows, signInToken, startSignIn, subscribe, setUpServer } from '../test/harness'
+import { FRIEND, GMAIL_SCOPES, OWNER, STRANGER, USER_KEY, call, claimAs, comeBack, h, makeEnv, newLink, post, register, rows, signInToken, startSignIn, subscribe, setUpServer } from '../test/harness'
 import { userKey } from './users'
 import { MINUTE } from './util'
 
@@ -22,12 +22,13 @@ async function busyUser(sub: string) {
   await claimAs(phone, claim)
   const w = await comeBack(`/whoop/callback?state=${await startSignIn(phone, '/whoop/start')}&code=c`)
   await claimAs(phone, w.claim)
+  await call('PUT', '/ai/key', { auth: phone.auth, body: { key: USER_KEY } })
   await call('POST', '/ai/run', { auth: mac.auth, body: { v: 2, feature: 'triage', data: { emails: 'x' } } })
   await call('PUT', '/brief', { auth: phone.auth, body: { at: Date.now() + 3_600_000, lang: 'en', locale: 'en-GB', data: { today: 'A day.' } } })
   return { phone, mac, links }
 }
 
-const TABLES = ['devices', 'reminders', 'schedules', 'briefs', 'accounts', 'ai_daily', 'connections']
+const TABLES = ['devices', 'reminders', 'schedules', 'briefs', 'accounts', 'ai_keys', 'connections']
 
 describe('deleting an account', () => {
   it('deletes everything the server has for them, then their Dexie Cloud account, and nobody else’s', async () => {

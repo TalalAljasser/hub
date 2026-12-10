@@ -27,12 +27,12 @@
       <li><b>Calendar links:</b> the links you add, so the server can fetch them for you. The calendars themselves aren’t stored.</li>
       <li><b>Shortcuts links</b> (Siri, Apple Pay, Apple Health): a secret link (only a scrambled version is kept) and the items sent to it until your devices collect them.</li>
       <li><b>Connected services</b> (for example Whoop, Gmail, Outlook, Google Calendar or a bank): the sign-in tokens those services give us, so the app can read what you asked for. Disconnecting deletes them.</li>
-      <li><b>AI allowance:</b> a count of how many AI requests you made, to keep the service fair.</li>
+      <li><b>Your Claude API key</b>, if you add one: stored encrypted, used only to send your own AI requests to Anthropic, and deleted when you remove it or delete your account. It is never shown back to you in full or shared with anyone else.</li>
       <li><b>Technical logs:</b> request logs (no message contents) are kept for 3 days to fix problems. If you turn on crash reports, error details are kept for the same time.</li>
     </ul>
 
     <h2>AI features</h2>
-    <p>AI features use Anthropic’s Claude API. When you use one (for example Ask, Brain dump, Snap, Plan my day or writing an email), we send what that feature needs (your words, a photo you chose, or the items it is about) to Anthropic to get an answer. Some run on their own once turned on: the morning brief (a summary of your day), sorting your inbox (sender, subject and preview of new emails) and filing payments into categories (the shop names). You can turn these off in Settings. Anthropic does not use this data to train its models and deletes it after a short period under its commercial terms.</p>
+    <p>AI features use Anthropic’s Claude API on your own Anthropic account: they work once you add your own Claude API key in Settings, and Anthropic bills that account for what you use. When you use one (for example Ask, Brain dump, Snap, Plan my day or writing an email), we send what that feature needs (your words, a photo you chose, or the items it is about) to Anthropic with your key to get an answer. Some run on their own once turned on: the morning brief (a summary of your day), sorting your inbox (sender, subject and preview of new emails) and filing payments into categories (the shop names). You can turn these off in Settings. Anthropic handles this data under the commercial terms of your Anthropic account: it does not use it to train its models and deletes it after a short period.</p>
 
     <h2>Health information</h2>
     <p>Health data (for example sleep, recovery, workouts, steps, weight, water and meals) is sensitive. It is used only to show you your own numbers and, if you ask, AI coaching. It is never used for advertising or shared with anyone else. It comes from what you enter or from services you connect (Whoop, Apple Health through a Shortcut you set up).</p>

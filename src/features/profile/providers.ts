@@ -4,8 +4,8 @@ import { PUSH_URL, serverApi } from '../../lib/push'
 
 /**
  * What the Hub server offers this account (GET /status): which connections are open to
- * everyone yet (the rest show "Coming soon"), whether AI is paused, and today's AI
- * allowance. Asked once and remembered for a while, per sync account.
+ * everyone yet (the rest show "Coming soon"), whether AI is paused, and which Claude key
+ * this account's AI runs on. Asked once and remembered for a while, per sync account.
  *
  *   const open = useProviderAvailable('whoop')   // false: show "Coming soon"
  */
@@ -17,9 +17,10 @@ export interface ServerStatus {
   aiPaused?: boolean
   /** Connections this account may start (missing: an older server, where all are open). */
   providers?: Partial<Record<ProviderId, boolean>>
-  plus?: boolean
-  /** AI requests used today, and the day's limit (null: no limit). Signed in only. */
-  allowance?: { used: number; limit: number | null }
+  /** Signed in only: the Claude key this account's AI runs on ('server': the owner's), null for none yet. */
+  aiKey?: 'server' | 'own' | null
+  /** The last four characters of their own key. */
+  aiKeyHint?: string
 }
 
 const TTL = 10 * 60_000
@@ -37,7 +38,7 @@ function signedInUser(): string {
 async function fetchStatus(user: string): Promise<ServerStatus | null> {
   if (!PUSH_URL || !navigator.onLine) return null
   try {
-    // Signed in: this account's own answer (testers see more; allowance). Otherwise what's open to everyone.
+    // Signed in: this account's own answer (testers see more; their Claude key). Otherwise what's open to everyone.
     if (user) return await serverApi<ServerStatus>('/status')
     const res = await fetch(`${PUSH_URL}/status`)
     return res.ok ? ((await res.json()) as ServerStatus) : null

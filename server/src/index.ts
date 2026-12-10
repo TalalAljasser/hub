@@ -13,6 +13,7 @@
  */
 import { deleteAccount } from './account'
 import { aiRoute } from './ai'
+import { keyRoute, keyStatus, ownKeysOn } from './aikeys'
 import { ackPayments, deletePayLink, getPayments, newPayLink, pay, payLinkStatus } from './applepay'
 import { bankCallback, bankClaim, bankConfigured, bankDisconnect, bankStart, bankStatus, bankTransactions, type BankSignIn } from './bank'
 import { deleteBrief, getBrief, putBrief, sendBriefs } from './brief'
@@ -36,7 +37,7 @@ import { crashReport } from './crash'
 import { ackHealthDays, deleteHealthLink, getHealthDays, healthLinkStatus, healthPost, newHealthLink } from './health'
 import { ackInbox, capture, captureStatus, deleteCaptureToken, getInbox, newCaptureToken, proxyCalendar } from './extras'
 import { gcalRoute } from './gcal'
-import { allowance, pausedNow } from './limits'
+import { aiPaused } from './limits'
 import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailClaim, mailConfigured, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction, type MailSignIn } from './mail'
 import { ensureMigrated } from './migrate'
 import { PROVIDER_IDS, providerOpen, type ProviderId } from './providers'
@@ -243,6 +244,10 @@ async function userRoute(req: Request, env: Env, device: Device): Promise<Respon
   // AI: each request is counted against the user's day, the device's rate and the month's budget (limits.ts).
   if (m === 'POST' && pathname === '/ai/draft') return aiRoute(req, env, device.id, 'draft')
   if (m === 'POST' && pathname === '/ai/run') return aiRoute(req, env, device.id, 'run')
+  if (pathname === '/ai/key') {
+    if (m === 'GET') return json(await keyStatus(env))
+    if (m === 'PUT' || m === 'DELETE') return keyRoute(req, env, async () => parseJson(await readBody(req, 4096)))
+  }
   if (pathname === '/brief') {
     if (m === 'GET') return getBrief(env)
     if (m === 'PUT') return putBrief(env, parseJson(await readBody(req, 128 * 1024)))
@@ -342,21 +347,26 @@ function providers(env: Env): Record<ProviderId, boolean> {
 
 /** For anyone: is AI set up, and which connections are open to everyone. */
 async function publicStatus(env: Env) {
-  return { active: false, ai: !!env.ANTHROPIC_API_KEY, aiPaused: await pausedNow(env), providers: providers(env) }
+  return { active: false, ai: aiOn(env), aiPaused: aiPaused(env), providers: providers(env) }
 }
 
-/** For a signed-in device: also whether its user has reminders on somewhere, and their AI allowance. */
+/** AI can be used here: users can add their own keys (or, for the owner, the server has one). */
+function aiOn(env: Env): boolean {
+  return ownKeysOn(env) || !!env.ANTHROPIC_API_KEY
+}
+
+/** For a signed-in device: also whether its user has reminders on somewhere, and which Claude key their AI uses. */
 async function userStatus(env: Env, device: Device) {
   const user = env.user!
-  const [active, paused, left] = await Promise.all([hasPushDevice(env.DB, user.id), pausedNow(env), allowance(env, user.id, user.owner)])
+  const [active, key] = await Promise.all([hasPushDevice(env.DB, user.id), keyStatus(env)])
   return {
     active,
     device: device.id,
-    ai: !!env.ANTHROPIC_API_KEY,
-    aiPaused: paused && !user.owner,
+    ai: aiOn(env),
+    aiPaused: aiPaused(env) && !user.owner,
     providers: providers(env),
-    plus: left.plus,
-    allowance: { used: left.used, limit: left.limit },
+    aiKey: key.key,
+    ...(key.hint ? { aiKeyHint: key.hint } : {}),
   }
 }
 

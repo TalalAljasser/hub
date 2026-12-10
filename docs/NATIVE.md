@@ -19,8 +19,8 @@ shaped for it:
 - **Offline first.** Data lives in IndexedDB (Dexie) on the device and syncs through
   Dexie Cloud, which works the same inside a native WebView.
 - **Server features fail calmly.** Anything that needs the Hub server shows one plain
-  message when it isn't available (offline, allowance used up, a connection not open to
-  the public yet), which also matters for App Review.
+  message when it isn't available (offline, no Claude API key added yet, a connection not
+  open to the public yet), which also matters for App Review.
 
 ## 1. Wrapping the app
 
@@ -140,9 +140,10 @@ that check in the native `haptic` too.
   local notifications and leave the server.
 - **CORS.** The Worker's allowed origins need `capacitor://localhost` and
   `https://localhost`.
-- **Accounts.** The server serves everyone who signs in, each under their own keys,
-  with a daily AI allowance and a monthly spending cap (`docs/OPERATIONS.md`). Connections
-  that still need a provider's approval show "Coming soon" to the public.
+- **Accounts.** The server serves everyone who signs in, each under their own keys. AI
+  runs on each person's own Claude API key, added in Settings (`docs/OPERATIONS.md`), so
+  App Review needs a test account with a key already added. Connections that still need a
+  provider's approval show "Coming soon" to the public.
 
 ## 4. iPhone release checklist
 
@@ -202,7 +203,7 @@ Only the iPhone app ships; Android can follow the same steps later. Tick these i
 - [ ] Account deletion is in Settings → Sync & account → Delete account (guideline 5.1.1(v)).
 - [ ] Review notes:
   - a demo account the reviewer can sign in to (an email whose one-time codes you can read, or a demo mode)
-  - what uses the server: AI, with a daily allowance
+  - what uses the server: AI, on a Claude API key the reviewer's test account already has
   - which connections say "Coming soon", and why: waiting on Google, Microsoft or Whoop approval
   - the native features
 - [ ] Sign in with Apple is not required while sign-in uses email codes and no social sign-in.

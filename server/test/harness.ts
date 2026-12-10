@@ -24,13 +24,17 @@ export const DEXIE = 'https://db.dexie.example'
 export const ORIGIN = 'https://hub.example'
 export const APP = 'https://app.example/'
 export const OWNER = 'owner@example.com'
+/** 32 bytes, base64url: what users' own Claude API keys are encrypted with in tests. */
+export const AI_KEY_SECRET = 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY'
+/** A user's own Claude API key that Anthropic accepts (in tests). */
+export const USER_KEY = 'sk-ant-api03-user-own-key-for-tests-0000AbCd'
 export const FRIEND = 'friend@example.com'
 export const STRANGER = 'stranger@example.com'
 export const GMAIL_SCOPES = 'openid email profile https://www.googleapis.com/auth/gmail.modify'
 export const CALENDAR_SCOPES = 'openid email profile https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.readonly'
 export const EB = 'https://api.enablebanking.com'
 
-const TABLES = ['devices', 'reminders', 'schedules', 'briefs', 'accounts', 'ai_daily', 'ai_spend', 'rate', 'connections', 'meta']
+const TABLES = ['devices', 'reminders', 'schedules', 'briefs', 'accounts', 'ai_daily', 'ai_spend', 'ai_keys', 'rate', 'connections', 'meta']
 
 /** One Claude request as the server sent it. */
 export interface ClaudeRequest {
@@ -41,6 +45,8 @@ export interface ClaudeRequest {
   output_config?: { effort?: string; format?: { schema: Record<string, unknown> } }
   fallbacks?: string
   beta: string
+  /** The Claude API key it was sent with. */
+  apiKey: string
 }
 
 export interface ClaudeReply {
@@ -69,6 +75,8 @@ export const h = {
   /** Calls to Dexie Cloud's admin API (client credentials, deleting users). */
   dexieAdmin: [] as string[],
   claude: [] as ClaudeRequest[],
+  /** Claude API keys checked with Anthropic (listing models); keys with "bad" in them are refused. */
+  keyChecks: [] as string[],
   /** What Claude answers; by default 'Done.', or {"ok":true} when asked for JSON. */
   claudeReply: null as null | ((req: ClaudeRequest) => ClaudeReply),
   googleEmail: '',
@@ -109,11 +117,15 @@ export function makeEnv(over: Partial<Env> = {}): Env {
     EB_APP_ID: 'eb-app',
     EB_PRIVATE_KEY: h.bankKey,
     ANTHROPIC_API_KEY: 'test-key',
+    AI_KEY_SECRET: AI_KEY_SECRET,
     DEXIE_CLIENT_ID: 'client-id',
     DEXIE_CLIENT_SECRET: 'client-secret',
     ...over,
   }
 }
+
+/** The Claude API key a request was sent with (the SDK sends it as a Bearer token). */
+const apiKeyOf = (headers: Headers) => headers.get('x-api-key') ?? (headers.get('authorization') ?? '').replace(/^Bearer /, '')
 
 async function fakeFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
   const req = input instanceof Request ? input : null
@@ -165,10 +177,16 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
     h.revoked.push('bank')
     return new Response(null, { status: 200 })
   }
+  if (url.startsWith('https://api.anthropic.com/v1/models')) {
+    const key = apiKeyOf(new Headers(init?.headers ?? req?.headers))
+    h.keyChecks.push(key)
+    if (key.includes('bad')) return Response.json({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, { status: 401 })
+    return Response.json({ data: [{ type: 'model', id: 'claude-haiku-5-5', display_name: 'Claude Haiku 5.5', created_at: '2026-01-01T00:00:00Z' }], has_more: false, first_id: 'claude-haiku-5-5', last_id: 'claude-haiku-5-5' })
+  }
   if (url.startsWith('https://api.anthropic.com/')) {
     const headers = new Headers(init?.headers ?? req?.headers)
     const body = JSON.parse(String(init?.body)) as ClaudeRequest
-    const sent: ClaudeRequest = { ...body, system: typeof body.system === 'string' ? body.system : JSON.stringify(body.system), beta: headers.get('anthropic-beta') ?? '' }
+    const sent: ClaudeRequest = { ...body, system: typeof body.system === 'string' ? body.system : JSON.stringify(body.system), beta: headers.get('anthropic-beta') ?? '', apiKey: apiKeyOf(headers) }
     h.claude.push(sent)
     const reply = h.claudeReply?.(sent) ?? {}
     if (reply.status) return Response.json({ type: 'error', error: { type: 'api_error', message: 'boom' } }, { status: reply.status })
@@ -216,6 +234,13 @@ export async function register(sub: string, name = 'iPhone'): Promise<TestDevice
   expect(res.status).toBe(200)
   expect(Object.keys(res.data).sort()).toEqual(['id', 'key'])
   return { id: res.data.id, auth: `Device ${res.data.id}.${res.data.key}` }
+}
+
+/** A device of someone who has added their own Claude API key. */
+export async function withKey(sub = STRANGER, name = 'iPhone'): Promise<TestDevice> {
+  const d = await register(sub, name)
+  expect(await call('PUT', '/ai/key', { auth: d.auth, body: { key: USER_KEY } })).toMatchObject({ status: 200 })
+  return d
 }
 
 /** A browser's side of a push subscription. */
@@ -313,6 +338,7 @@ export function setUpServer(): void {
     h.dexieChecks = 0
     h.dexieAdmin = []
     h.claude = []
+    h.keyChecks = []
     h.claudeReply = null
     h.googleEmail = 'someone@gmail.com'
     h.googleScopes = GMAIL_SCOPES

@@ -1,7 +1,7 @@
 /**
  * The morning brief as a notification. The app uploads a snapshot of the coming day and the
  * time the user chose (PUT /brief); at that time the every-minute job writes the brief with
- * Claude (it counts towards the user's daily allowance) and sends it to their devices with
+ * Claude, on the user's own key, and sends it to their devices with
  * reminders on. The app shows the same brief on the hub (GET /brief) instead of writing
  * another one.
  */
@@ -97,7 +97,7 @@ export async function sendBriefs(env: Env, now: number): Promise<{ sent: number;
 async function writeAndSend(rawEnv: Env, uid: string, at: number, rawInput: string | null, now: number): Promise<boolean> {
   if (!rawInput) return false
   const { results: devices } = await rawEnv.DB.prepare('SELECT id, sub FROM devices WHERE uid = ?1 AND sub IS NOT NULL').bind(uid).all<{ id: string; sub: string }>()
-  // Nowhere to send it: don't spend the allowance.
+  // Nowhere to send it: don't spend anything on it.
   if (!devices.length) return false
   const input = JSON.parse(rawInput) as Input
   const env = forUser(rawEnv, uid)

@@ -1,16 +1,13 @@
 /**
- * What AI may cost, and who may use how much of it. Counted in D1, where each check and
- * count is one statement, so two requests at the same moment can't both take the last one.
+ * Who pays for AI, and how fast it may be asked. Everyone's AI runs on their own Claude API
+ * key (aikeys.ts), so it's theirs to pay for; the owner's runs on the server's key.
  *
- * Before each request, in order:
- * - the off switch (AI_PAUSED) and the monthly budget (AI_MONTHLY_BUDGET_USD) pause AI for everyone;
- * - each device may make a few requests a minute and an hour (AI_DEVICE_PER_MINUTE / _PER_HOUR);
- * - each user has a daily allowance (AI_DAILY_LIMIT, or AI_PLUS_DAILY_LIMIT with Plus).
- * The owner is exempt from all of these, but what they use still counts towards the month.
- *
- * The month's spending is worked out from what each answer actually used (its token counts
- * at the model's price). While a request runs, the most it could cost is set aside, so
- * many requests at once can't overshoot the budget either.
+ * Before each request:
+ * - the off switch (AI_PAUSED) pauses AI for everyone but the owner;
+ * - each device may make a few requests a minute and an hour (AI_DEVICE_PER_MINUTE / _PER_HOUR),
+ *   so a runaway loop can't run up anyone's bill.
+ * Requests on the server's key are counted towards the month in D1 (ai_spend), worked out
+ * from what each answer actually used at the model's price, for the owner to look at.
  */
 import type { Tier } from './prompts'
 import { HOUR, HttpError, MINUTE, numberVar, type Env } from './util'
@@ -84,44 +81,16 @@ export function worstCase(model: string, inputChars: number, images: number, max
 export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10)
 export const monthOf = (now: number) => new Date(now).toISOString().slice(0, 7)
 
-export function dailyLimit(env: Env, plus: boolean): number {
-  return Math.floor(plus ? numberVar(env.AI_PLUS_DAILY_LIMIT, 200) : numberVar(env.AI_DAILY_LIMIT, 30))
-}
-
-/** The month's budget in millionths of a dollar. */
-export function monthlyBudget(env: Env): number {
-  return Math.round(numberVar(env.AI_MONTHLY_BUDGET_USD, 50) * 1_000_000)
-}
-
 export const aiPaused = (env: Env) => /^(1|true|yes|on)$/i.test(String(env.AI_PAUSED ?? '').trim())
-
-export async function hasPlus(env: Env, uid: string): Promise<boolean> {
-  const row = await env.DB.prepare('SELECT plus FROM accounts WHERE uid = ?1').bind(uid).first<{ plus: number }>()
-  return !!row?.plus
-}
-
-/** What a user has used today and may use, for the app. `limit` is null for the owner. */
-export async function allowance(env: Env, uid: string, owner: boolean, now = Date.now()): Promise<{ used: number; limit: number | null; plus: boolean }> {
-  const [row, plus] = await Promise.all([env.DB.prepare('SELECT used FROM ai_daily WHERE uid = ?1 AND day = ?2').bind(uid, dayOf(now)).first<{ used: number }>(), hasPlus(env, uid)])
-  return { used: row?.used ?? 0, limit: owner ? null : dailyLimit(env, plus), plus }
-}
-
-/** Whether AI is paused for everyone (the off switch, or this month's budget is spent). */
-export async function pausedNow(env: Env, now = Date.now()): Promise<boolean> {
-  if (aiPaused(env)) return true
-  const row = await env.DB.prepare('SELECT spent + reserved AS total FROM ai_spend WHERE month = ?1').bind(monthOf(now)).first<{ total: number }>()
-  return (row?.total ?? 0) >= monthlyBudget(env)
-}
 
 /* ---------- Before and after each request ---------- */
 
-/** What was taken for a request, given back or settled afterwards. */
+/** What was set aside for a request on the server's key, settled afterwards. */
 export interface Ticket {
-  uid: string
-  day: string
   month: string
+  /** Millionths of a dollar set aside for a request on the server's key; 0 for the user's own. */
   reserved: number
-  /** Whether a day's request was counted (to give back if Claude never answered). */
+  /** Whether it goes on the month (requests on the server's key). */
   counted: boolean
 }
 
@@ -134,19 +103,17 @@ export async function bump(env: Env, key: string, slot: number, limit: number): 
 }
 
 /**
- * Checks and takes what a request needs: a place in the device's rate, one of the day's
- * requests and `reserve` of the month's budget. Throws a coded HttpError when it can't.
+ * Checks a request may go ahead (the off switch, the device's rate) and, on the server's key,
+ * sets `reserve` aside on the month. Throws a coded HttpError when it can't go ahead.
  * `device` is left out for the server's own requests (the morning brief).
  */
-export async function takeTicket(env: Env, opts: { device?: string; reserve: number; now?: number }): Promise<Ticket> {
+export async function takeTicket(env: Env, opts: { device?: string; serverKey: boolean; reserve: number; now?: number }): Promise<Ticket> {
   const user = env.user
   if (!user) throw new HttpError(401, 'Not signed in')
   const now = opts.now ?? Date.now()
-  const t: Ticket = { uid: user.id, day: dayOf(now), month: monthOf(now), reserved: 0, counted: false }
-  const owner = user.owner
-  if (!owner && aiPaused(env)) throw new HttpError(503, 'AI is paused for now.', 'ai_paused')
+  if (!user.owner && aiPaused(env)) throw new HttpError(503, 'AI is paused for now.', 'ai_paused')
 
-  if (!owner && opts.device) {
+  if (!user.owner && opts.device) {
     const minute = Math.floor(now / MINUTE) * MINUTE
     const hour = Math.floor(now / HOUR) * HOUR
     if (!(await bump(env, `m:device:${opts.device}`, minute, numberVar(env.AI_DEVICE_PER_MINUTE, 8)))) {
@@ -157,50 +124,19 @@ export async function takeTicket(env: Env, opts: { device?: string; reserve: num
     }
   }
 
-  // The month first: a request turned away for the budget shouldn't use up one of the day's.
-  const reserve = Math.max(0, Math.ceil(opts.reserve))
-  if (owner) {
-    await env.DB.prepare('INSERT INTO ai_spend (month, spent, reserved) VALUES (?1, 0, ?2) ON CONFLICT (month) DO UPDATE SET reserved = reserved + excluded.reserved')
-      .bind(t.month, reserve)
-      .run()
-  } else {
-    const row = await env.DB.prepare(
-      `INSERT INTO ai_spend (month, spent, reserved) SELECT ?1, 0, ?2 WHERE ?2 <= ?3
-       ON CONFLICT (month) DO UPDATE SET reserved = reserved + excluded.reserved WHERE spent + reserved + excluded.reserved <= ?3
-       RETURNING spent`,
-    )
-      .bind(t.month, reserve, monthlyBudget(env))
-      .first()
-    if (!row) throw new HttpError(503, 'AI is paused for now. It’s back next month.', 'ai_budget')
-  }
-  t.reserved = reserve
-
-  const limit = owner ? Number.MAX_SAFE_INTEGER : dailyLimit(env, await hasPlus(env, user.id))
-  const used =
-    limit > 0
-      ? await env.DB.prepare('INSERT INTO ai_daily (uid, day, used) VALUES (?1, ?2, 1) ON CONFLICT (uid, day) DO UPDATE SET used = used + 1 WHERE used < ?3 RETURNING used')
-          .bind(t.uid, t.day, limit)
-          .first()
-      : null
-  if (!used) {
-    await settle(env, t, 0)
-    throw new HttpError(429, 'Today’s AI allowance is used up. It comes back tomorrow.', 'ai_allowance')
-  }
-  t.counted = true
+  const t: Ticket = { month: monthOf(now), reserved: 0, counted: opts.serverKey }
+  if (!t.counted) return t
+  t.reserved = Math.max(0, Math.ceil(opts.reserve))
+  await env.DB.prepare('INSERT INTO ai_spend (month, spent, reserved) VALUES (?1, 0, ?2) ON CONFLICT (month) DO UPDATE SET reserved = reserved + excluded.reserved')
+    .bind(t.month, t.reserved)
+    .run()
   return t
 }
 
-/**
- * After a request: what it really cost goes on the month (instead of what was set aside).
- * `answered` false (Claude was never reached, or turned it down with an error) gives the
- * day's request back.
- */
-export async function settle(env: Env, t: Ticket, cost: number, answered = true): Promise<void> {
-  const statements = [
-    env.DB.prepare('UPDATE ai_spend SET reserved = MAX(0, reserved - ?2), spent = spent + ?3 WHERE month = ?1').bind(t.month, t.reserved, Math.max(0, Math.ceil(cost))),
-  ]
-  if (!answered && t.counted) statements.push(env.DB.prepare('UPDATE ai_daily SET used = MAX(0, used - 1) WHERE uid = ?1 AND day = ?2').bind(t.uid, t.day))
-  await env.DB.batch(statements)
+/** After a request on the server's key: what it really cost goes on the month (instead of what was set aside). */
+export async function settle(env: Env, t: Ticket, cost: number): Promise<void> {
+  if (!t.counted) return
+  await env.DB.prepare('UPDATE ai_spend SET reserved = MAX(0, reserved - ?2), spent = spent + ?3 WHERE month = ?1').bind(t.month, t.reserved, Math.max(0, Math.ceil(cost))).run()
   t.reserved = 0
   t.counted = false
 }

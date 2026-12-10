@@ -1,16 +1,18 @@
 /**
- * Hub's AI features, through Claude; needs the secret ANTHROPIC_API_KEY.
+ * Hub's AI features, through Claude, on each user's own Claude API key (aikeys.ts); the
+ * owner's on the server's (ANTHROPIC_API_KEY).
  *
  * POST /ai/run { v: 2, feature, data, images?, lang, locale }: the app names a feature
  * (prompts.ts) and sends its data; the instructions, the model and the limits are the
- * server's. POST /ai/draft writes or changes an email. Every request is counted and
- * paid for as limits.ts says.
+ * server's. POST /ai/draft writes or changes an email. Each request is checked as
+ * limits.ts says, and paid for by whoever's key it runs on.
  *
  * Errors for a request with v: 2 come back as { error: <code>, message }, e.g.
- * 'ai_allowance', for the app to say in its own (translated) words. Older versions of the
+ * 'ai_no_key', for the app to say in its own (translated) words. Older versions of the
  * app get a message to show instead.
  */
 import Anthropic from '@anthropic-ai/sdk'
+import { keyFor, type KeySource } from './aikeys'
 import { costOf, modelFor, settle, takeTicket, worstCase, MODELS } from './limits'
 import { DRAFT_SCHEMA, FEATURES, draftSystem, type Data, type Effort, type Feature, type Lang, type PromptContext } from './prompts'
 import { HttpError, json, parseJson, readBody, type Env } from './util'
@@ -31,7 +33,7 @@ export async function aiRoute(req: Request, env: Env, device: string, which: 'ru
     coded = body.v === 2
     return which === 'run' ? await aiRun(env, body, device) : await aiDraft(env, body, device)
   } catch (e) {
-    // Coded errors (allowance, pause, size…) answer with the code for the app to word; others as usual.
+    // Coded errors (no key, pause, size…) answer with the code for the app to word; others as usual.
     if (!coded || !(e instanceof HttpError) || !e.code) throw e
     return json({ error: e.code, message: e.message }, e.status)
   }
@@ -67,7 +69,7 @@ export async function aiRun(env: Env, body: Record<string, unknown>, device?: st
   return json(schema ? { data: parseAnswer(text) } : { text })
 }
 
-/** Runs a feature for the server itself (the morning brief): no device, the user's allowance still counts. */
+/** Runs a feature for the server itself (the morning brief): no device, on the user's own key. */
 export async function runFeature(env: Env, feature: string, data: Data, ctx: PromptContext): Promise<unknown> {
   const f = FEATURES[feature]
   const clean = cleanData(f, data)
@@ -215,31 +217,36 @@ interface ClaudeCall {
 }
 
 /**
- * Checks the limits, asks Claude, and puts what the answer cost on the month (limits.ts).
- * Returns the answer's text.
+ * Asks Claude on the user's key (the owner's: the server's), after the checks in limits.ts.
+ * Requests on the server's key are put on the month. Returns the answer's text.
  */
 async function metered(env: Env, call: ClaudeCall): Promise<string> {
-  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, 'AI isn’t set up on the Hub server.', 'ai_not_configured')
+  const key = await keyFor(env)
+  if (!key) {
+    if (env.user?.owner) throw new HttpError(503, 'AI isn’t set up on the Hub server.', 'ai_not_configured')
+    throw new HttpError(403, 'Add your Claude API key in Settings to use AI.', 'ai_no_key')
+  }
+  const serverKey = key.source === 'server'
   const chars = call.system.length + call.content.reduce((n, b) => n + (b.type === 'text' ? b.text.length : 0), 0)
   const images = call.content.filter((b) => b.type === 'image').length
-  const ticket = await takeTicket(env, { device: call.device, reserve: worstCase(call.model, chars, images, call.maxTokens) })
+  const reserve = serverKey ? worstCase(call.model, chars, images, call.maxTokens) : 0
+  const ticket = await takeTicket(env, { device: call.device, serverKey, reserve })
   let cost = 0
-  let answered = false
   try {
-    const res = await ask(env.ANTHROPIC_API_KEY, call)
-    answered = true
+    const res = await ask(key.apiKey, key.source, call)
     cost = costOf(call.model, res.usage as Parameters<typeof costOf>[1])
     if (res.stop_reason === 'refusal') throw new HttpError(422, call.refusal ?? 'Claude wouldn’t do that one.', 'ai_refused')
     if (res.stop_reason === 'max_tokens') throw new HttpError(502, call.tooLong ?? 'That came out too long. Try asking for less.', 'ai_too_long')
     return res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')?.text ?? ''
   } finally {
-    await settle(env, ticket, cost, answered).catch((e: unknown) => console.warn('ai: settling failed', e))
+    await settle(env, ticket, cost).catch((e: unknown) => console.warn('ai: settling failed', e))
   }
 }
 
-/** The request itself, with Claude's errors turned into coded ones. */
-async function ask(apiKey: string, call: ClaudeCall): Promise<Anthropic.Beta.BetaMessage> {
+/** The request itself, with Claude's errors turned into coded ones (about the user's key, when it's theirs). */
+async function ask(apiKey: string, source: KeySource, call: ClaudeCall): Promise<Anthropic.Beta.BetaMessage> {
   const client = new Anthropic({ apiKey })
+  const own = source === 'own'
   try {
     return await client.beta.messages.create({
       model: call.model,
@@ -254,17 +261,19 @@ async function ask(apiKey: string, call: ClaudeCall): Promise<Anthropic.Beta.Bet
     // APIConnectionError is a subclass of APIError, so it has to be checked first.
     if (e instanceof Anthropic.APIConnectionError) throw new HttpError(502, 'Couldn’t reach Claude. Try again.', 'ai_unreachable')
     if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+      if (own) throw new HttpError(403, 'Anthropic didn’t accept your Claude API key. Check it in Settings.', 'ai_key_refused')
       console.error('ai: the Claude API key was refused', e.status)
       throw new HttpError(503, 'AI isn’t working on the Hub server right now.', 'ai_not_configured')
     }
     if (e instanceof Anthropic.RateLimitError) throw new HttpError(429, 'Claude is busy. Try again in a minute.', 'ai_busy')
-    if (e instanceof Anthropic.PaymentRequiredError || (e instanceof Anthropic.APIError && e.type === 'billing_error')) {
+    const noCredit = e instanceof Anthropic.PaymentRequiredError || (e instanceof Anthropic.APIError && e.type === 'billing_error') || (e instanceof Anthropic.BadRequestError && /credit balance/i.test(e.message))
+    if (noCredit) {
+      if (own) throw new HttpError(402, 'Your Anthropic account is out of credit.', 'ai_key_credit')
       console.error('ai: the Claude API account is out of credit')
       throw new HttpError(503, 'AI is paused for now.', 'ai_paused')
     }
     if (e instanceof Anthropic.BadRequestError) {
       console.warn('ai: bad request', e.message.slice(0, 300))
-      if (/credit balance/i.test(e.message)) throw new HttpError(503, 'AI is paused for now.', 'ai_paused')
       throw new HttpError(502, 'Claude couldn’t do that one. Try rewording it.', 'ai_failed')
     }
     if (e instanceof Anthropic.APIError) {

@@ -106,6 +106,7 @@ const SHORTCUTS: { words: string; title: string; route: Route; params?: Record<s
   { words: 'siri shortcut voice capture', title: msg('Siri setup'), route: 'settings', params: { focus: 'siri' } },
   { words: 'moodle outlook google calendar link ics', title: msg('Calendar links'), route: 'settings', params: { focus: 'calendar-links' } },
   { words: 'music youtube spotify apple playlist', title: msg('Music playlists'), route: 'settings', params: { focus: 'music' } },
+  { words: 'ai claude anthropic api key brief', title: msg('AI and your Claude API key'), route: 'settings', params: { focus: 'ai' } },
   { words: 'lock pin face id touch passcode', title: msg('App lock'), route: 'settings', params: { focus: 'lock' } },
   { words: 'backup export restore erase data storage', title: msg('Backup and data'), route: 'settings', params: { focus: 'data' } },
   { words: 'about version feedback help problem bug support whats new', title: msg('About, feedback and what’s new'), route: 'settings', params: { tab: 'about' } },

@@ -7,7 +7,8 @@ import { ApiError, PUSH_URL, serverApi } from './push'
  * Claude for every AI feature (morning brief, Ask Hub, brain dump, receipts…), through
  * the Hub server's POST /ai/run. The app names the feature and sends its data; the
  * instructions, the model and the limits are the server's (server/src/prompts.ts), and
- * answers come in the app's language. Needs the Hub server and sync sign-in, like email.
+ * answers come in the app's language. Needs the Hub server and sync sign-in, like email,
+ * and runs on the user's own Claude API key (saveAiKey), kept encrypted on the server.
  */
 
 /** The features the server knows (server/src/prompts.ts). */
@@ -74,7 +75,7 @@ async function call<T>(req: AiRequest): Promise<T> {
   }
 }
 
-/** An AI request that didn't work, with a message fit to show and the server's code (e.g. 'ai_allowance'). */
+/** An AI request that didn't work, with a message fit to show and the server's code (e.g. 'ai_no_key'). */
 export class AiError extends Error {
   status: number
   code: string
@@ -91,10 +92,15 @@ export class AiError extends Error {
  */
 export function aiCodeText(code: string, status = 0): string | null {
   switch (code) {
-    case 'ai_allowance':
-      return t('Today’s AI allowance is used up. It comes back tomorrow.')
+    case 'ai_no_key':
+      return t('AI runs on your own Claude account. Add your Claude API key to use it.')
+    case 'ai_key_shape':
+      return t('That doesn’t look like a Claude API key. It starts with sk-ant-.')
+    case 'ai_key_refused':
+      return t('Anthropic didn’t accept that key. Check it’s copied in full and hasn’t been turned off.')
+    case 'ai_key_credit':
+      return t('Your Anthropic account is out of credit. Add some in the Claude Console, then try again.')
     case 'ai_paused':
-    case 'ai_budget':
       return t('AI is paused for now. Try again later.')
     case 'ai_rate':
       return t('That’s a lot of AI requests at once. Wait a minute and try again.')
@@ -135,7 +141,29 @@ export function friendlyAiError(e: unknown): unknown {
   return text ? new AiError(text, e.status, code || String(e.status)) : e
 }
 
-/** Whether the Hub server has a Claude key (no sign-in needed to ask). */
+/** Saves the user's own Claude API key on the server (checked with Anthropic first). Returns its last four characters. */
+export async function saveAiKey(key: string): Promise<string> {
+  try {
+    const res = await serverApi<{ key: 'own'; hint: string }>('/ai/key', 'PUT', { key: key.trim() })
+    return res.hint
+  } catch (e) {
+    throw friendlyAiError(e)
+  }
+}
+
+/** Removes the user's own Claude API key from the server. */
+export async function removeAiKey(): Promise<void> {
+  try {
+    await serverApi('/ai/key', 'DELETE')
+  } catch (e) {
+    throw friendlyAiError(e)
+  }
+}
+
+/** Where people make a Claude API key (the Claude Console). */
+export const AI_KEY_URL = 'https://platform.claude.com/settings/keys'
+
+/** Whether the Hub server does AI (no sign-in needed to ask; whether this account has a key is in its status). */
 export async function aiAvailable(): Promise<boolean> {
   if (!AI_CONFIGURED || !navigator.onLine) return false
   try {

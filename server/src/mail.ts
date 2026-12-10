@@ -7,6 +7,7 @@
  * Outlook needs an app registration (Microsoft Entra): MS_CLIENT_ID, MS_CLIENT_SECRET and
  * MS_TENANT_ID, redirect URL https://<this worker>/mail/microsoft/callback.
  */
+import { keyStatus } from './aikeys'
 import { providerOpen, requireProvider } from './providers'
 import { parkSignIn, rootEnv, signInReturn, stateUser, type Claimed } from './users'
 import { HttpError, MINUTE, getJson, json, putJson, randomToken, sha256hex, type Env } from './util'
@@ -140,7 +141,8 @@ export async function mailStatus(env: Env): Promise<Response> {
     const configured = mailConfigured(env, p) && (providerOpen(env, p === 'google' ? 'gmail' : 'outlook') || connected)
     out[p] = { configured, connected, email: t?.email ?? '', name: t?.name ?? '' }
   }
-  out.ai = !!env.ANTHROPIC_API_KEY
+  // AI writing: on once this user's AI has a key (their own, or the server's for the owner).
+  out.ai = !!(await keyStatus(env)).key
   return json(out)
 }
 

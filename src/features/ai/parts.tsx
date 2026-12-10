@@ -6,6 +6,7 @@ import { haptic } from '../../lib/haptics'
 import { msg, t, tn } from '../../i18n'
 import { useDictation } from '../../lib/mail'
 import { PRIORITY_LABELS, type Priority } from '../../types'
+import { AiKeyForm } from './AiKey'
 import { draftsReady, type Draft, type EmailDraft, type EventDraft, type IdeaDraft, type TaskDraft } from './items'
 import { aiStateText, type AiState } from './status'
 
@@ -18,9 +19,19 @@ export function Thinking({ text }: { text?: string }) {
   )
 }
 
-/** Why Claude can't be asked right now (null when it can, or while checking). */
+/** Why Claude can't be asked right now (null when it can, or while checking). Without a key of their own, a place to add one. */
 export function AiNotReady({ state }: { state: AiState }) {
   if (state === 'ready' || state === 'checking') return null
+  if (state === 'need-key') {
+    return (
+      <div className="space-y-3 rounded-xl bg-violet-50 px-3 py-3 dark:bg-violet-500/10">
+        <p className="flex items-start gap-2 text-sm text-violet-950 dark:text-violet-100">
+          <Sparkles size={16} className="mt-0.5 shrink-0 text-violet-500" /> {aiStateText(state)}
+        </p>
+        <AiKeyForm />
+      </div>
+    )
+  }
   return (
     <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-500/10 dark:text-amber-100">
       <Sparkles size={16} className="mt-0.5 shrink-0" /> {aiStateText(state)}

@@ -75,10 +75,15 @@ they aren't available.
    `wrangler.toml`, then `npx wrangler d1 migrations apply hub --remote`.
 4. Secrets (`npx wrangler secret put <NAME>`):
    - `VAPID_PRIVATE_JWK` (from `npm run vapid`, kept in the git-ignored `.vapid.json`)
-   - `OWNER_SUB_SHA256` (SHA-256 hex of your Dexie Cloud user id: you're never limited)
+   - `OWNER_SUB_SHA256` (SHA-256 hex of your Dexie Cloud user id: your AI runs on the
+     server's key, with no rate limits)
    - `DEXIE_CLIENT_ID` and `DEXIE_CLIENT_SECRET` (from `dexie-cloud.key`; Delete account
      uses them to delete the person's sync account)
-   - `ANTHROPIC_API_KEY` for AI, and the provider secrets below for each connection
+   - `AI_KEY_SECRET`: 32 random bytes, base64url, that people's own Claude API keys are
+     encrypted with (`openssl rand -base64 32 | tr '+/' '-_' | tr -d '='`). Changing it
+     means everyone has to add their key again.
+   - `ANTHROPIC_API_KEY`: your own Claude key, used only for your AI
+   - the provider secrets below for each connection
 5. `npx wrangler deploy`, then put the Worker's address in `.env` as `VITE_PUSH_URL` (and
    the VAPID public key as `VITE_VAPID_PUBLIC_KEY`) and publish the app.
 
@@ -86,18 +91,19 @@ they aren't available.
 
 Anyone signed in to Hub's sync can use the server: the app proves who it is with its Dexie
 Cloud sign-in token, which the server checks with Dexie Cloud. Everything is kept per user
-(KV keys under `u:<their hash>:`, and devices, reminders, AI counts and the morning brief
-in D1), and deleting an account (Settings → Sync & account) removes all of it.
+(KV keys under `u:<their hash>:`, and devices, reminders, their Claude API key and the
+morning brief in D1), and deleting an account (Settings → Sync & account) removes all of it.
 
+- **AI runs on each person's own Claude API key.** They add it in Settings → Connections →
+  AI (or wherever they first try AI). The server checks it with Anthropic, keeps it in D1
+  (`ai_keys`) encrypted with `AI_KEY_SECRET` and sealed to their account, and uses it only
+  for their own requests, the morning brief included. Anthropic bills them, not you. Only
+  you use `ANTHROPIC_API_KEY`; without a key of their own, AI asks them to add one.
 - **AI limits** (`wrangler.toml` `[vars]`; change them there and run `npx wrangler deploy`):
-  `AI_DAILY_LIMIT` requests a day per person (UTC), `AI_PLUS_DAILY_LIMIT` with
-  Plus, `AI_DEVICE_PER_MINUTE` / `_PER_HOUR` per device, and `AI_MONTHLY_BUDGET_USD`, the
-  most all AI may cost in a month: reaching it pauses AI for everyone but you until the next
-  month. `AI_PAUSED = "1"` is the off switch. The month's spending is in D1:
-  `npx wrangler d1 execute hub --remote --command "SELECT * FROM ai_spend"` (millionths of a dollar).
-- **Plus** (more AI a day, ready for a paid tier later):
-  `npx wrangler d1 execute hub --remote --command "UPDATE accounts SET plus = 1 WHERE uid = '<sha256 of their user id>'"`.
-  For an email sign-in, the user id is the email: `printf %s 'friend@example.com' | shasum -a 256`.
+  `AI_DEVICE_PER_MINUTE` / `_PER_HOUR` per device, so a runaway loop can't run up anyone's
+  bill, and `AI_PAUSED = "1"`, the off switch for everyone but you. What your own AI cost
+  each month is in D1: `npx wrangler d1 execute hub --remote --command "SELECT * FROM ai_spend"`
+  (millionths of a dollar).
 - **Connections that need a provider's approval** (Gmail, Outlook, Google Calendar, Whoop,
   the bank) show "Coming soon" to everyone but you and testers until the provider approves
   Hub for public use. Then add it to `PUBLIC_PROVIDERS` (comma-separated: `gmail`,
@@ -148,9 +154,9 @@ Tests: `npm test` covers the schedule, the push encryption and keeping users apa
   approve mail access, Hub says so and drafts open in Outlook to send there instead.
 - **AI**: `POST /ai/draft` asks Claude to turn notes into an email or change one, returning
   `{to, subject, body}` as structured output; `POST /ai/run` serves the other AI features.
-  Needs the secret `ANTHROPIC_API_KEY`. The instructions and models are the server's
-  (`server/src/prompts.ts`); the app only names a feature and sends its data. Everyone's AI
-  runs on that key, within the limits above.
+  Each person's requests run on their own Claude API key (`GET`/`PUT`/`DELETE /ai/key`,
+  `server/src/aikeys.ts`); yours on `ANTHROPIC_API_KEY`. The instructions and models are
+  the server's (`server/src/prompts.ts`); the app only names a feature and sends its data.
 - Other users share the same developer apps: Gmail needs the Google app published (or them
   added as test users), Outlook only works for accounts `MS_TENANT_ID` allows (one
   organisation, unless it's `common`), and the bank link (Enable Banking restricted mode)

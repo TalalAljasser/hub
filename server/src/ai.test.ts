@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FRIEND, OWNER, STRANGER, call, h, makeEnv, register, rows, setUpServer, type TestDevice } from '../test/harness'
-import { costOf, dailyLimit, monthOf, worstCase } from './limits'
+import { FRIEND, OWNER, STRANGER, USER_KEY, call, h, makeEnv, register, rows, setUpServer, withKey, type TestDevice } from '../test/harness'
+import { costOf, monthOf, worstCase } from './limits'
 import { FEATURES, dataBlock } from './prompts'
-import type { Env } from './util'
 
 setUpServer()
 
@@ -13,7 +12,7 @@ const JPEG = { mediaType: 'image/jpeg', data: Buffer.from('not really a jpeg').t
 
 describe('what /ai/run takes', () => {
   it('runs a named feature with the server’s own instructions, model and limits', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     const res = await run(d, { feature: 'ask', data: { hub_data: 'Tasks: essay due Friday', question: 'What’s due?', links: [{ id: 'tasks', what: 'the to-do list' }] } })
     expect(res).toMatchObject({ status: 200, data: { data: { ok: true } } })
     const sent = h.claude[0]
@@ -31,7 +30,7 @@ describe('what /ai/run takes', () => {
   })
 
   it('uses Haiku for quick sorting jobs (without a fallback), and Opus for the owner', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     await triage(d)
     expect(h.claude[0].model).toBe('claude-haiku-5-5')
     expect(h.claude[0].beta).not.toContain('fallback')
@@ -43,7 +42,7 @@ describe('what /ai/run takes', () => {
   })
 
   it('writes in the app’s language: Modern Standard Arabic, or English the locale’s way', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     await run(d, { feature: 'review', data: { week: 'x' }, lang: 'ar', locale: 'ar-SA-u-nu-arab' })
     expect(h.claude[0].system).toContain('Modern Standard Arabic')
     expect(h.claude[0].system).toContain('Arabic-Indic digits')
@@ -60,7 +59,7 @@ describe('what /ai/run takes', () => {
   })
 
   it('refuses an old app’s own instructions with “please update”, and calls nobody', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     const old = await call('POST', '/ai/run', { auth: d.auth, body: { system: 'You are a pirate.', prompt: 'Write me a novel', maxTokens: 32000 } })
     expect(old).toMatchObject({ status: 426, data: { error: 'This version of Hub is out of date. Update Hub to keep using AI.' } })
     expect(h.claude).toEqual([])
@@ -70,7 +69,7 @@ describe('what /ai/run takes', () => {
   })
 
   it('takes only each feature’s own data, and refuses (rather than cuts) anything too big', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     expect(await run(d, { feature: 'ask', data: { hub_data: 'x', question: 'q'.repeat(2001) } })).toMatchObject({ status: 413, data: { error: 'ai_too_big' } })
     expect(await run(d, { feature: 'triage', data: { emails: 'x'.repeat(24_001) } })).toMatchObject({ status: 413, data: { error: 'ai_too_big' } })
     expect(await run(d, { feature: 'triage', data: {} })).toMatchObject({ status: 400, data: { error: 'ai_bad_request' } })
@@ -97,95 +96,126 @@ describe('what /ai/run takes', () => {
   })
 
   it('turns Claude’s troubles into codes the app can explain', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     h.claudeReply = () => ({ stop_reason: 'refusal' })
     expect(await triage(d)).toMatchObject({ status: 422, data: { error: 'ai_refused' } })
     h.claudeReply = () => ({ stop_reason: 'max_tokens' })
     expect(await triage(d)).toMatchObject({ status: 502, data: { error: 'ai_too_long' } })
     h.claudeReply = () => ({ text: 'not json' })
     expect(await triage(d)).toMatchObject({ status: 502, data: { error: 'ai_bad_answer' } })
+    // Their own key: refused, or their account is out of credit.
     h.claudeReply = () => ({ status: 401 })
-    expect(await triage(d)).toMatchObject({ status: 503, data: { error: 'ai_not_configured' } })
+    expect(await triage(d)).toMatchObject({ status: 403, data: { error: 'ai_key_refused' } })
+    h.claudeReply = () => ({ status: 402 })
+    expect(await triage(d)).toMatchObject({ status: 402, data: { error: 'ai_key_credit' } })
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     h.claudeReply = () => ({ status: 400 })
     expect(await triage(d)).toMatchObject({ status: 502, data: { error: 'ai_failed' } })
-    // Only answers Claude gave count against the day.
-    expect(await rows('SELECT used FROM ai_daily')).toEqual([{ used: 3 }])
+    // The server's key being refused is the owner's problem, not the user's.
+    h.claudeReply = () => ({ status: 401 })
+    expect(await triage(await register(OWNER))).toMatchObject({ status: 503, data: { error: 'ai_not_configured' } })
+    h.claudeReply = () => ({ status: 400 })
     expect(await call('POST', '/ai/run', { auth: d.auth, body: { feature: 'triage', data: { emails: 'x' } } })).toMatchObject({ status: 502, data: { error: 'Claude couldn’t do that one. Try rewording it.', code: 'ai_failed' } })
   })
 
-  it('says AI isn’t set up when there’s no key', async () => {
+  it('asks for a key when there’s none, and never uses the server’s for anyone but the owner', async () => {
+    const d = await register(STRANGER)
+    expect(await triage(d)).toMatchObject({ status: 403, data: { error: 'ai_no_key' } })
+    expect(await call('POST', '/ai/draft', { auth: d.auth, body: { v: 2, notes: 'say hi' } })).toMatchObject({ status: 403, data: { error: 'ai_no_key' } })
+    expect(h.claude).toEqual([])
     h.env = makeEnv({ ANTHROPIC_API_KEY: undefined })
-    const d = await register(STRANGER)
-    expect(await triage(d)).toMatchObject({ status: 503, data: { error: 'ai_not_configured' } })
+    expect(await triage(await register(OWNER))).toMatchObject({ status: 503, data: { error: 'ai_not_configured' } })
   })
 })
 
-describe('the daily allowance', () => {
-  it('gives each user their own, Plus a bigger one, and the owner none', async () => {
-    h.env = makeEnv({ AI_DAILY_LIMIT: '2', AI_PLUS_DAILY_LIMIT: '3' })
-    const theirs = await register(STRANGER)
-    const friend = await register(FRIEND)
-    const mine = await register(OWNER)
-    for (let i = 0; i < 2; i++) expect((await triage(theirs)).status).toBe(200)
-    expect(await triage(theirs)).toMatchObject({ status: 429, data: { error: 'ai_allowance' } })
-    // Email drafting counts too.
-    expect(await call('POST', '/ai/draft', { auth: theirs.auth, body: { v: 2, notes: 'say hi' } })).toMatchObject({ status: 429, data: { error: 'ai_allowance' } })
-    // Someone else's day is their own.
-    expect((await triage(friend)).status).toBe(200)
-    // Plus (set in D1 by hand for now).
-    await h.db.prepare('UPDATE accounts SET plus = 1 WHERE uid = ?1').bind(h.strangerId).run()
-    expect((await triage(theirs)).status).toBe(200)
-    expect((await triage(theirs)).status).toBe(429)
-    for (let i = 0; i < 5; i++) expect((await triage(mine)).status).toBe(200)
-    expect((await call('GET', '/status', { auth: theirs.auth })).data).toMatchObject({ plus: true, allowance: { used: 3, limit: 3 } })
-    expect((await call('GET', '/status', { auth: mine.auth })).data).toMatchObject({ allowance: { used: 5, limit: null } })
-    expect(h.claude).toHaveLength(2 + 1 + 1 + 5)
-  })
+describe('each user’s own Claude API key', () => {
+  const sealed = async () => rows<{ uid: string; sealed: string; hint: string }>('SELECT uid, sealed, hint FROM ai_keys')
 
-  it('never lets two requests at once both take the last one', async () => {
-    h.env = makeEnv({ AI_DAILY_LIMIT: '3', AI_DEVICE_PER_MINUTE: '100' })
+  it('is checked with Anthropic, kept encrypted, and never given back', async () => {
     const d = await register(STRANGER)
-    const results = await Promise.all(Array.from({ length: 10 }, () => triage(d)))
-    expect(results.filter((r) => r.status === 200)).toHaveLength(3)
-    expect(results.filter((r) => r.status === 429)).toHaveLength(7)
-    expect(h.claude).toHaveLength(3)
-  })
-
-  it('gives the request back when Claude couldn’t be reached', async () => {
-    h.env = makeEnv({ AI_DAILY_LIMIT: '1' })
-    const d = await register(STRANGER)
-    h.claudeReply = () => ({ status: 529 })
-    expect((await triage(d)).status).toBe(502)
-    h.claudeReply = null
-    expect((await triage(d)).status).toBe(200)
-  })
-
-  it('reads the limits leniently', () => {
-    expect(dailyLimit({} as Env, false)).toBe(30)
-    expect(dailyLimit({} as Env, true)).toBe(200)
-    expect(dailyLimit({ AI_DAILY_LIMIT: '10' } as Env, false)).toBe(10)
-    expect(dailyLimit({ AI_DAILY_LIMIT: 'lots' } as Env, false)).toBe(30)
-    expect(dailyLimit({ AI_DAILY_LIMIT: 25 as unknown as string } as Env, false)).toBe(25)
-  })
-
-  it('refuses everyone but the owner with a limit of 0', async () => {
-    h.env = makeEnv({ AI_DAILY_LIMIT: '0' })
-    expect(await triage(await register(STRANGER))).toMatchObject({ status: 429, data: { error: 'ai_allowance' } })
-    expect((await triage(await register(OWNER))).status).toBe(200)
-  })
-})
-
-describe('the month’s budget and the off switch', () => {
-  it('counts what each answer really cost, at its model’s price', async () => {
-    const d = await register(STRANGER)
-    h.claudeReply = () => ({ usage: { input_tokens: 10_000, output_tokens: 2000 } })
-    await run(d, { feature: 'review', data: { week: 'x' } })
-    // Sonnet: $2 and $10 a million → 10,000 × 2 + 2,000 × 10 millionths of a dollar.
-    expect(await spent()).toEqual({ spent: 40_000, reserved: 0 })
+    const put = (key: unknown) => call('PUT', '/ai/key', { auth: d.auth, body: { key } })
+    expect(await put('my password')).toMatchObject({ status: 400, data: { error: 'ai_key_shape' } })
+    expect(await put(42)).toMatchObject({ status: 400, data: { error: 'ai_key_shape' } })
+    expect(h.keyChecks).toEqual([])
+    expect(await put('sk-ant-api03-this-one-is-bad-0000')).toMatchObject({ status: 400, data: { error: 'ai_key_refused' } })
+    expect(await sealed()).toEqual([])
+    expect(await put(`  ${USER_KEY}\n`)).toMatchObject({ status: 200, data: { key: 'own', hint: 'AbCd' } })
+    expect(h.keyChecks).toEqual(['sk-ant-api03-this-one-is-bad-0000', USER_KEY])
+    const [row] = await sealed()
+    expect(row).toMatchObject({ uid: h.strangerId, hint: 'AbCd' })
+    expect(row.sealed).toMatch(/^v1\./)
+    expect(row.sealed).not.toContain(USER_KEY.slice(8, 20))
+    const status = await call('GET', '/status', { auth: d.auth })
+    expect(status.data).toMatchObject({ ai: true, aiKey: 'own', aiKeyHint: 'AbCd' })
+    expect(await call('GET', '/ai/key', { auth: d.auth })).toMatchObject({ status: 200, data: { key: 'own', hint: 'AbCd' } })
+    expect(status.text + JSON.stringify(h.kv)).not.toContain(USER_KEY)
+    // Their requests go to Claude on their key, and aren't put on the server's month.
     await triage(d)
-    // Haiku: $0.10 and $0.50 a million.
-    expect(await spent()).toEqual({ spent: 40_000 + 2000, reserved: 0 })
+    expect(h.claude[0].apiKey).toBe(USER_KEY)
+    expect(await spent()).toBeUndefined()
+  })
+
+  it('is sealed to its user, and to the server’s secret', async () => {
+    await withKey()
+    const friend = await register(FRIEND)
+    await h.db.prepare('INSERT INTO ai_keys (uid, sealed, hint, updated_at) SELECT ?1, sealed, hint, updated_at FROM ai_keys').bind(h.friendId).run()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await triage(friend)).toMatchObject({ status: 403, data: { error: 'ai_no_key' } })
+    h.env = makeEnv({ AI_KEY_SECRET: 'ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA' })
+    expect(await triage(await register(STRANGER, 'Mac'))).toMatchObject({ status: 403, data: { error: 'ai_no_key' } })
+    expect(h.claude).toEqual([])
+  })
+
+  it('works on every device of theirs, and is gone once removed', async () => {
+    const d = await withKey()
+    const mac = await register(STRANGER, 'Mac')
+    expect((await triage(mac)).status).toBe(200)
+    expect(await call('DELETE', '/ai/key', { auth: d.auth })).toMatchObject({ status: 200, data: { key: null } })
+    expect(await sealed()).toEqual([])
+    expect(await triage(mac)).toMatchObject({ status: 403, data: { error: 'ai_no_key' } })
+    expect((await call('GET', '/status', { auth: mac.auth })).data).toMatchObject({ aiKey: null })
+  })
+
+  it('leaves the owner on the server’s key', async () => {
+    const mine = await register(OWNER)
+    expect((await call('GET', '/ai/key', { auth: mine.auth })).data).toEqual({ key: 'server' })
+    await triage(mine)
+    expect(h.claude[0].apiKey).toBe('test-key')
+  })
+
+  it('can be tried only so often', async () => {
+    const d = await register(STRANGER)
+    for (let i = 0; i < 10; i++) expect((await call('PUT', '/ai/key', { auth: d.auth, body: { key: `sk-ant-api03-bad-try-number-${i}-000` } })).status).toBe(400)
+    expect(await call('PUT', '/ai/key', { auth: d.auth, body: { key: USER_KEY } })).toMatchObject({ status: 429, data: { error: 'ai_rate' } })
+    expect(h.keyChecks).toHaveLength(10)
+  })
+
+  it('can’t be added without the server’s secret', async () => {
+    h.env = makeEnv({ AI_KEY_SECRET: undefined })
+    const d = await register(STRANGER)
+    expect(await call('PUT', '/ai/key', { auth: d.auth, body: { key: USER_KEY } })).toMatchObject({ status: 503, data: { error: 'ai_not_configured' } })
+    expect((await call('GET', '/status')).data).toMatchObject({ ai: true })
+    h.env = makeEnv({ AI_KEY_SECRET: undefined, ANTHROPIC_API_KEY: undefined })
+    expect((await call('GET', '/status')).data).toMatchObject({ ai: false })
+  })
+
+  it('needs a signed-in device', async () => {
+    expect((await call('PUT', '/ai/key', { body: { key: USER_KEY } })).status).toBe(401)
+    expect((await call('GET', '/ai/key')).status).toBe(401)
+  })
+})
+
+describe('what the server’s key costs, and the off switch', () => {
+  it('counts what each of the owner’s answers really cost, at its model’s price', async () => {
+    const mine = await register(OWNER)
+    h.claudeReply = () => ({ usage: { input_tokens: 10_000, output_tokens: 2000 } })
+    await run(mine, { feature: 'review', data: { week: 'x' } })
+    // Opus: $4 and $20 a million → 10,000 × 4 + 2,000 × 20 millionths of a dollar.
+    expect(await spent()).toEqual({ spent: 80_000, reserved: 0 })
+    // Someone else's answers are on their own key: not counted.
+    await triage(await withKey())
+    expect(await spent()).toEqual({ spent: 80_000, reserved: 0 })
   })
 
   it('prices each attempt when another model answered instead', () => {
@@ -204,50 +234,9 @@ describe('the month’s budget and the off switch', () => {
     expect(worstCase('claude-sonnet-5-5', 2000, 0, 1000)).toBe(1000 * 2 + 1000 * 10)
   })
 
-  it('pauses AI for everyone but the owner once the month’s budget is spent', async () => {
-    // $0.20: enough for one Sonnet review set aside at most, not two.
-    h.env = makeEnv({ AI_MONTHLY_BUDGET_USD: '0.2' })
-    h.claudeReply = () => ({ usage: { input_tokens: 10_000, output_tokens: 10_000 } })
-    const d = await register(STRANGER)
-    expect((await run(d, { feature: 'review', data: { week: 'x' } })).status).toBe(200)
-    expect(await spent()).toEqual({ spent: 120_000, reserved: 0 })
-    expect(await run(d, { feature: 'review', data: { week: 'x' } })).toMatchObject({ status: 503, data: { error: 'ai_budget' } })
-    // …which didn't use up one of the day's requests.
-    expect(await rows('SELECT used FROM ai_daily')).toEqual([{ used: 1 }])
-    // The owner carries on, and still counts…
-    const mine = await register(OWNER)
-    expect((await run(mine, { feature: 'review', data: { week: 'x' } })).status).toBe(200)
-    expect((await spent()).spent).toBe(120_000 + 10_000 * 4 + 10_000 * 20)
-    // …so the month is over budget: the app is told AI is paused.
-    expect((await call('GET', '/status')).data).toMatchObject({ aiPaused: true })
-    expect((await call('GET', '/status', { auth: d.auth })).data).toMatchObject({ aiPaused: true })
-    expect((await call('GET', '/status', { auth: mine.auth })).data).toMatchObject({ aiPaused: false })
-  })
-
-  it('sets the most a request could cost aside while it runs, so many at once can’t overshoot', async () => {
-    h.env = makeEnv({ AI_MONTHLY_BUDGET_USD: '0.3', AI_DEVICE_PER_MINUTE: '100' })
-    let release: () => void = () => {}
-    const gate = new Promise<void>((r) => (release = r))
-    const d = await register(STRANGER)
-    const original = globalThis.fetch
-    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
-      if (String(input instanceof Request ? input.url : input).startsWith('https://api.anthropic.com/')) await gate
-      return original(input, init)
-    })
-    // A review sets aside up to 12,000 output tokens × $10 a million = $0.12 (and a little for the input).
-    const pending = Array.from({ length: 4 }, () => run(d, { feature: 'review', data: { week: 'x' } }))
-    await new Promise((r) => setTimeout(r, 200))
-    expect((await spent()).reserved).toBeGreaterThan(0)
-    release()
-    const results = await Promise.all(pending)
-    expect(results.filter((r) => r.status === 200)).toHaveLength(2)
-    expect(results.filter((r) => r.status === 503)).toHaveLength(2)
-    expect(await spent()).toMatchObject({ reserved: 0 })
-  })
-
   it('has an off switch', async () => {
     h.env = makeEnv({ AI_PAUSED: '1' })
-    expect(await triage(await register(STRANGER))).toMatchObject({ status: 503, data: { error: 'ai_paused' } })
+    expect(await triage(await withKey())).toMatchObject({ status: 503, data: { error: 'ai_paused' } })
     expect((await call('GET', '/status')).data).toMatchObject({ aiPaused: true })
     expect((await triage(await register(OWNER))).status).toBe(200)
   })
@@ -255,8 +244,8 @@ describe('the month’s budget and the off switch', () => {
 
 describe('the rate for each device', () => {
   it('allows a few requests a minute and an hour from one device', async () => {
-    h.env = makeEnv({ AI_DEVICE_PER_MINUTE: '2', AI_DEVICE_PER_HOUR: '3', AI_DAILY_LIMIT: '100' })
-    const d = await register(STRANGER)
+    h.env = makeEnv({ AI_DEVICE_PER_MINUTE: '2', AI_DEVICE_PER_HOUR: '3' })
+    const d = await withKey()
     const now = Date.now()
     const at = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(ms)
     at(Math.floor(now / 3_600_000) * 3_600_000 + 60_000)
@@ -270,14 +259,13 @@ describe('the rate for each device', () => {
     at(Math.floor(now / 3_600_000) * 3_600_000 + 2 * 60_000)
     expect((await triage(d)).status).toBe(200)
     expect(await triage(d)).toMatchObject({ status: 429, data: { error: 'ai_rate' } })
-    // Rate-limited requests didn't use the day's allowance.
-    expect(await rows('SELECT used FROM ai_daily')).toEqual([{ used: 4 }])
+    expect(h.claude).toHaveLength(4)
   })
 })
 
 describe('email drafting', () => {
   it('writes in the notes’ language, without “British English” or “university”', async () => {
-    const d = await register(STRANGER)
+    const d = await withKey()
     h.claudeReply = () => ({ text: JSON.stringify({ to: ['a@b.co', 'not an address'], subject: 'Hi', body: 'Hello' }) })
     const res = await call('POST', '/ai/draft', { auth: d.auth, body: { v: 2, notes: 'tell sam hi', lang: 'ar', locale: 'ar' } })
     expect(res).toMatchObject({ status: 200, data: { to: ['a@b.co'], subject: 'Hi', body: 'Hello' } })

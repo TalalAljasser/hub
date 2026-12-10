@@ -79,8 +79,8 @@ describe('who can use the server', () => {
     expect(open.data).toEqual({ active: false, ai: true, aiPaused: false, providers: { gmail: true, outlook: false, gcal: true, whoop: true, bank: true } })
     // Signed in, it's about you.
     const theirs = await register(STRANGER)
-    expect((await call('GET', '/status', { auth: theirs.auth })).data).toMatchObject({ active: false, ai: true, aiPaused: false, plus: false, allowance: { used: 0, limit: 30 } })
-    expect((await call('GET', '/status', { auth: mine.auth })).data).toMatchObject({ active: true, allowance: { used: 0, limit: null } })
+    expect((await call('GET', '/status', { auth: theirs.auth })).data).toMatchObject({ active: false, ai: true, aiPaused: false, aiKey: null })
+    expect((await call('GET', '/status', { auth: mine.auth })).data).toMatchObject({ active: true, aiKey: 'server' })
   })
 })
 

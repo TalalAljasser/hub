@@ -288,7 +288,7 @@ export const AI_AR: Catalogue = {
   'Sign emails as': 'توقيع الرسائل باسم',
   'Your first name': 'اسمك الأول',
   'AI writing is on (Claude).': 'الكتابة بالذكاء الاصطناعي مفعّلة (Claude).',
-  'AI writing turns on once a Claude API key is added to the {app} server.': 'تُفعَّل الكتابة بالذكاء الاصطناعي بعد إضافة مفتاح Claude API إلى خادم {app}.',
+  'AI writing turns on once you add your Claude API key in Settings → AI.': 'تُفعَّل الكتابة بالذكاء الاصطناعي بعد أن تضيف مفتاح Claude API الخاص بك من الإعدادات ← الذكاء الاصطناعي.',
 
   // Coach
   Coach: 'المدرب',

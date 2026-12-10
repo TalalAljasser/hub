@@ -4,7 +4,7 @@ Hub calls these services directly from the app (or through its server). Each one
 
 | Service | Used for | Key terms (as understood) | Action |
 |---|---|---|---|
-| Open-Meteo | Weather, rain alerts, place search | The free API is for **non-commercial** use, with credit (CC BY 4.0) and fair-use limits | Credit in About. **Check:** if Hub ever charges (Plus), move to a paid Open-Meteo plan |
+| Open-Meteo | Weather, rain alerts, place search | The free API is for **non-commercial** use, with credit (CC BY 4.0) and fair-use limits | Credit in About. **Check:** if Hub ever charges, move to a paid Open-Meteo plan |
 | OpenStreetMap Overpass | Nearby mosques | The public servers have a usage policy (light use only); OSM data is ODbL and needs "© OpenStreetMap contributors" | Credit shown in the Mosques tab. **Check:** at scale, use a paid or self-hosted Overpass |
 | Transport for London | Live travel (London only) | Open data licence; needs the "Powered by TfL Open Data" credit. Registering an app key is recommended | Credit shown. **Check:** register an app key for production |
 | alquran.cloud (+ audio CDN) | Quran text, translations, recitation | Free API. Some translations carry their own copyright | **Check:** the licence of each translation offered |

@@ -43,7 +43,7 @@ and everything can be changed later in **Settings → You**.
   a GPA goal, leave-by alerts and a study timer.
 - **Claude in Hub** (with the Hub server): ask anything about your own data, brain dump,
   turn a photo into events and tasks, plan your day, a weekly review and email help.
-  Nothing is saved until you confirm.
+  It runs on your own Claude API key, added in Settings. Nothing is saved until you confirm.
 - **Search and shortcuts**: ⌘K searches everything and runs commands; single-key shortcuts
   on a keyboard; long-press the app icon for Ask and New task.
 - **Reminders** (with the Hub server): push notifications even with Hub closed, for tasks,

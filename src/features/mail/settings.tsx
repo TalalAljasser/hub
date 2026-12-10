@@ -98,7 +98,7 @@ export function EmailCard() {
       </label>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
         <Sparkles size={13} className="text-violet-500" />
-        {status.ai ? t('AI writing is on (Claude).') : t('AI writing turns on once a Claude API key is added to the {app} server.', { app: APP_NAME })}
+        {status.ai ? t('AI writing is on (Claude).') : t('AI writing turns on once you add your Claude API key in Settings → AI.')}
       </p>
       {(err || error) && <p className="mt-2 text-sm text-rose-600 dark:text-rose-400">{err || error}</p>}
     </Card>

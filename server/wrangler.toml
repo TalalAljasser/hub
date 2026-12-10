@@ -41,11 +41,6 @@ ALLOWED_ORIGINS = "https://talalaljasser.github.io,http://localhost:4173,http://
 VAPID_SUBJECT = "https://talalaljasser.github.io/hub/"
 APP_URL = "https://talalaljasser.github.io/hub/"
 VAPID_PUBLIC_KEY = "BOVZ10pZvaCGsV7bhrMLQrtzosCp59C4jEawG7dwH2nORTXiNzv8PN4ll-qIO87lGefDeu-a3eUKVB0-CIxB1n4"
-# AI requests a day for each user, and for users with Plus (the owner has no limit).
-AI_DAILY_LIMIT = "30"
-AI_PLUS_DAILY_LIMIT = "200"
-# What all AI may cost in a month (UTC), in US dollars; reaching it pauses AI until the next month.
-AI_MONTHLY_BUDGET_USD = "50"
 # "1" pauses AI for everyone but the owner.
 AI_PAUSED = "0"
 # AI requests one device may make in a minute and in an hour.

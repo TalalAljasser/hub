@@ -20,12 +20,13 @@ describe('AI requests', () => {
 
 describe('friendlyAiError', () => {
   it('turns the server’s codes into plain messages', () => {
-    const used = friendlyAiError(new ApiError(429, 'ai_allowance'))
-    expect(used).toBeInstanceOf(AiError)
-    expect((used as AiError).message).toBe('Today’s AI allowance is used up. It comes back tomorrow.')
-    expect((used as AiError).code).toBe('ai_allowance')
+    const noKey = friendlyAiError(new ApiError(403, 'ai_no_key'))
+    expect(noKey).toBeInstanceOf(AiError)
+    expect((noKey as AiError).message).toBe('AI runs on your own Claude account. Add your Claude API key to use it.')
+    expect((noKey as AiError).code).toBe('ai_no_key')
+    expect((friendlyAiError(new ApiError(400, 'ai_key_refused')) as Error).message).toMatch(/^Anthropic didn’t accept that key/)
+    expect((friendlyAiError(new ApiError(402, 'ai_key_credit')) as Error).message).toMatch(/out of credit/)
     expect((friendlyAiError(new ApiError(503, 'ai_paused')) as Error).message).toBe('AI is paused for now. Try again later.')
-    expect((friendlyAiError(new ApiError(503, 'ai_budget')) as Error).message).toBe('AI is paused for now. Try again later.')
     expect((friendlyAiError(new ApiError(426, 'update_required')) as Error).message).toBe('Update Hub to keep using this.')
   })
 

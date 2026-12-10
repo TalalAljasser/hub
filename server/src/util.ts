@@ -44,12 +44,6 @@ export interface Env {
   TESTER_SUBS_SHA256?: string
   /** Connections open to everyone, comma-separated: gmail, outlook, gcal, whoop, bank. The rest are for the owner and testers. */
   PUBLIC_PROVIDERS?: string
-  /** Free AI requests a day for each user (default 30). */
-  AI_DAILY_LIMIT?: string
-  /** AI requests a day for users with Plus (default 200). */
-  AI_PLUS_DAILY_LIMIT?: string
-  /** What all AI may cost in a calendar month (UTC), in US dollars (default 50). Reaching it pauses AI until the next month. */
-  AI_MONTHLY_BUDGET_USD?: string
   /** '1' pauses AI for everyone but the owner (the off switch). */
   AI_PAUSED?: string
   /** AI requests one device may make in a minute and in an hour (defaults 8 and 60). */
@@ -74,8 +68,10 @@ export interface Env {
   MS_CLIENT_ID?: string
   MS_CLIENT_SECRET?: string
   MS_TENANT_ID?: string
-  /** Secret: Claude API key for the AI features. */
+  /** Secret: the owner's Claude API key (everyone else adds their own). */
   ANTHROPIC_API_KEY?: string
+  /** Secret: 32 random bytes (base64url) that users' own Claude API keys are encrypted with (aikeys.ts). */
+  AI_KEY_SECRET?: string
   /** '1' only for local testing: lets a fake push service on localhost receive pushes. */
   ALLOW_LOCAL_PUSH?: string
   /** Set on a signed-in request's copy of Env (users.ts): who is calling. HUB is then that user's part of the store. */
@@ -100,7 +96,7 @@ const MAX_BODY = 512 * 1024
 
 export class HttpError extends Error {
   status: number
-  /** A fixed code the app can turn into its own (translated) message, e.g. 'ai_allowance'. */
+  /** A fixed code the app can turn into its own (translated) message, e.g. 'ai_no_key'. */
   code?: string
   constructor(status: number, message: string, code?: string) {
     super(message)

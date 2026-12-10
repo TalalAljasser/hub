@@ -55,16 +55,17 @@ export async function deleteServerData(rawEnv: Env, uid: string): Promise<void> 
     await Promise.all([...names, 'devices'].map((k) => root.delete(k)))
   }
 
-  // D1: devices (and their old KV records), reminders, the brief, AI counts, Plus.
+  // D1: devices (and their old KV records), reminders, the brief, their Claude API key, old AI counts.
   const { results } = await env.DB.prepare('SELECT id FROM devices WHERE uid = ?1').bind(uid).all<{ id: string }>()
   await Promise.all(results.map((d) => root.delete(`device:${d.id}`)))
-  const ids = JSON.stringify(results.flatMap((d) => [`m:device:${d.id}`, `h:device:${d.id}`]))
+  const ids = JSON.stringify([`h:aikey:${uid}`, ...results.flatMap((d) => [`m:device:${d.id}`, `h:device:${d.id}`])])
   await env.DB.batch([
     env.DB.prepare('DELETE FROM rate WHERE key IN (SELECT value FROM json_each(?1))').bind(ids),
     env.DB.prepare('DELETE FROM reminders WHERE uid = ?1').bind(uid),
     env.DB.prepare('DELETE FROM devices WHERE uid = ?1').bind(uid),
     env.DB.prepare('DELETE FROM schedules WHERE uid = ?1').bind(uid),
     env.DB.prepare('DELETE FROM briefs WHERE uid = ?1').bind(uid),
+    env.DB.prepare('DELETE FROM ai_keys WHERE uid = ?1').bind(uid),
     env.DB.prepare('DELETE FROM ai_daily WHERE uid = ?1').bind(uid),
     env.DB.prepare('DELETE FROM connections WHERE uid = ?1').bind(uid),
     env.DB.prepare('DELETE FROM accounts WHERE uid = ?1').bind(uid),

@@ -168,6 +168,8 @@ describe('Google sign-in scopes', () => {
   // Signed in (users.ts gives each request its user); the store here is that user's part.
   const env = {
     HUB: store,
+    // No Claude API key of their own (mail status asks).
+    DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) },
     APP_URL: 'https://app.example',
     ALLOWED_ORIGINS: 'https://app.example',
     OWNER_SUB_SHA256: 'a'.repeat(64),

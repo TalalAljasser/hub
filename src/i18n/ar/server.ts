@@ -7,7 +7,10 @@ import type { Catalogue } from '..'
  */
 export const SERVER_AR: Catalogue = {
   // AI: what the server's answers mean (lib/ai.ts)
-  'Today’s AI allowance is used up. It comes back tomorrow.': 'نفد رصيد اليوم من الذكاء الاصطناعي. يتجدد غدًا.',
+  'AI runs on your own Claude account. Add your Claude API key to use it.': 'يعمل الذكاء الاصطناعي على حسابك أنت لدى Claude. أضف مفتاح Claude API الخاص بك لتستخدمه.',
+  'That doesn’t look like a Claude API key. It starts with sk-ant-.': 'لا يبدو هذا مفتاح Claude API. يبدأ المفتاح بـ sk-ant-.',
+  'Anthropic didn’t accept that key. Check it’s copied in full and hasn’t been turned off.': 'لم تقبل Anthropic هذا المفتاح. تأكّد من أنك نسخته كاملًا وأنه لم يُعطَّل.',
+  'Your Anthropic account is out of credit. Add some in the Claude Console, then try again.': 'نفد رصيد حسابك لدى Anthropic. أضف رصيدًا من Claude Console ثم حاول مرة أخرى.',
   'AI is paused for now. Try again later.': 'الذكاء الاصطناعي متوقف مؤقتًا. حاول مرة أخرى لاحقًا.',
   'That’s a lot of AI requests at once. Wait a minute and try again.': 'طلبات كثيرة للذكاء الاصطناعي في وقت واحد. انتظر دقيقة ثم حاول مرة أخرى.',
   'Claude is busy. Try again in a minute.': 'Claude مشغول. حاول مرة أخرى بعد دقيقة.',
@@ -30,18 +33,26 @@ export const SERVER_AR: Catalogue = {
   'AI (Claude)': 'الذكاء الاصطناعي (Claude)',
   'Checking…': 'جارٍ التحقق…',
   'Claude is ready. Ask Hub, Brain dump, Snap, Plan my day and the weekly review all work.': 'Claude جاهز. تعمل «اسأل Hub» و«تفريغ الأفكار» و«التقاط» و«خطّط ليومي» والمراجعة الأسبوعية.',
-  'Today: {used} of {limit} AI requests used. It starts again tomorrow.': 'اليوم: استُخدم {used} من {limit} طلبًا للذكاء الاصطناعي. يتجدد الرصيد غدًا.',
+  'AI and your Claude API key': 'الذكاء الاصطناعي ومفتاح Claude API الخاص بك',
+  'Claude API key': 'مفتاح Claude API',
+  'Your Claude API key': 'مفتاح Claude API الخاص بك',
+  'Make one in the Claude Console under API keys, then paste it here. You pay Anthropic for what you use; {app} adds nothing.':
+    'أنشئ مفتاحًا في Claude Console من قسم API keys، ثم الصقه هنا. تدفع لـ Anthropic مقابل ما تستخدمه فقط، ولا يضيف {app} أي رسوم.',
+  'Get a key': 'احصل على مفتاح',
+  'Your AI runs on the {app} server’s own Claude key.': 'يعمل الذكاء الاصطناعي لديك بمفتاح Claude الخاص بخادم {app}.',
+  Replace: 'استبدال',
+  'It’s kept encrypted on the {app} server and only used for your own AI requests. Removing it turns AI off on all your devices.':
+    'يُحفظ مشفّرًا على خادم {app} ولا يُستخدم إلا لطلبات الذكاء الاصطناعي الخاصة بك. وإزالته توقف الذكاء الاصطناعي على كل أجهزتك.',
   'Morning brief': 'الموجز الصباحي',
   'A few lines about your day on the hub each morning, written once a day.': 'بضعة أسطر عن يومك في الصفحة الرئيسية كل صباح، تُكتب مرة واحدة في اليوم.',
   'Send it as a notification': 'أرسله كإشعار',
-  'Written and sent at this time each morning to your devices with reminders on. It counts towards your daily AI allowance.':
-    'يُكتب ويُرسل في هذا الوقت كل صباح إلى أجهزتك التي فُعّلت فيها التذكيرات. ويُحتسب من رصيدك اليومي للذكاء الاصطناعي.',
+  'Written and sent at this time each morning to your devices with reminders on.': 'يُكتب ويُرسل في هذا الوقت كل صباح إلى أجهزتك التي فُعّلت فيها التذكيرات.',
   'Brief time': 'وقت الموجز',
   'Sort my inbox': 'رتّب بريدي الوارد',
   'Sorts new emails into Needs reply, FYI and Newsletters from the sender, subject and preview, and sums up a long email (or finds its deadline) when you open it, which sends its text.':
     'يرتّب الرسائل الجديدة في «تحتاج إلى رد» و«للعلم» و«النشرات» بحسب المرسل والموضوع والمعاينة، ويلخّص الرسالة الطويلة (أو يجد موعدها النهائي) عند فتحها، وهذا يرسل نصها.',
-  'Only what each feature needs is sent to Claude, through the Hub server. Shop names from imported payments are sent too, so they’re filed under a category. Nothing else is added or changed until you say so.':
-    'لا يُرسل إلى Claude إلا ما تحتاجه كل ميزة، عبر خادم Hub. وتُرسل أيضًا أسماء المتاجر من المدفوعات المستوردة لتصنيفها. ولا يُضاف أو يُغيَّر شيء آخر حتى توافق.',
+  'Only what each feature needs is sent to Claude, through the Hub server, on your own key. Shop names from imported payments are sent too, so they’re filed under a category. Nothing else is added or changed until you say so.':
+    'لا يُرسل إلى Claude إلا ما تحتاجه كل ميزة، عبر خادم Hub وبمفتاحك أنت. وتُرسل أيضًا أسماء المتاجر من المدفوعات المستوردة لتصنيفها. ولا يُضاف أو يُغيَّر شيء آخر حتى توافق.',
 
   // The morning brief on the hub (features/ai/MorningBrief.tsx)
   'That task is already done or gone.': 'هذه المهمة منجزة أو محذوفة بالفعل.',
