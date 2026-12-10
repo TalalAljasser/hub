@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/hub/favicon.svg" />
+    <link rel="apple-touch-icon" href="/hub/apple-touch-icon-180x180.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Tasks, calendar, habits, money and the rest of life in one place. Works offline; your things stay on your devices." />
+    <meta name="application-name" content="Hub" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="theme-color" content="#F2F2F7" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Hub" />
+    <meta property="og:title" content="Hub" />
+    <meta property="og:description" content="Tasks, calendar, habits, money and the rest of life in one place. Works offline." />
+    <meta property="og:type" content="website" />
+    <title>Hub</title>
+    <script>
+      // Apply the saved theme before the first paint to avoid a white flash.
+      try {
+        var t = localStorage.getItem('hub-theme') || 'system'
+        var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+        if (dark) document.documentElement.classList.add('dark')
+        document.documentElement.dataset.palette = localStorage.getItem('hub-palette') || 'ios'
+      } catch (e) {}
+      // And the language, so Arabic lays out right to left from the start (same rule as src/i18n).
+      try {
+        var lang = localStorage.getItem('hub-lang')
+        if (lang !== 'en' && lang !== 'ar') {
+          lang = 'en'
+          var prefs = navigator.languages || [navigator.language]
+          for (var i = 0; i < prefs.length; i++) {
+            var base = String(prefs[i]).toLowerCase().split('-')[0]
+            if (base === 'ar' || base === 'en') { lang = base; break }
+          }
+        }
+        document.documentElement.lang = lang
+        document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
+      } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="/hub/assets/index-DUFNjimh.js"></script>
+    <link rel="stylesheet" crossorigin href="/hub/assets/index-BCPWfbCa.css">
+  <link rel="manifest" href="/hub/manifest.webmanifest"></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
