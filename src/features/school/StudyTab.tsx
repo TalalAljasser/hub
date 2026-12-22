@@ -6,6 +6,7 @@ import { Button, Card, Field, IconButton, Segmented, cx } from '../../components
 import { APP_NAME } from '../../config'
 import { formatDateFns, formatNumber, t, tn } from '../../i18n'
 import { tx } from '../../i18n/react'
+import { normalizeDigits } from '../../lib/digits'
 import { DOT, asColor } from '../../lib/colors'
 import { formatClock, fromKey, relativeDay, toKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -160,7 +161,7 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
                       className="field w-20 py-1"
                       inputMode="numeric"
                       value={custom}
-                      onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, ''))}
+                      onChange={(e) => setCustom(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
                       aria-label={t('Minutes')}
                     />
                     {t('min')}

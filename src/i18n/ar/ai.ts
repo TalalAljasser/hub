@@ -62,6 +62,14 @@ export const AI_AR: Catalogue = {
     many: 'أُدرجت {n} مهمة في خطة اليوم.',
     other: 'أُدرجت {n} مهمة في خطة اليوم.',
   },
+  '{n} kept their own dates.': {
+    zero: 'لم تحتفظ أي مهمة بتاريخها.',
+    one: 'بقيت مهمة واحدة على تاريخها.',
+    two: 'بقيت مهمتان على تاريخهما.',
+    few: 'بقيت {n} مهام على تواريخها.',
+    many: 'بقيت {n} مهمة على تواريخها.',
+    other: 'بقيت {n} مهمة على تواريخها.',
+  },
   'Couldn’t save the plan. Try again.': 'تعذّر حفظ الخطة. حاول مرة أخرى.',
   'Use this plan': 'اعتماد هذه الخطة',
   'Fitting your tasks around your day…': 'جارٍ توزيع مهامك على يومك…',
@@ -288,7 +296,7 @@ export const AI_AR: Catalogue = {
   'Sign emails as': 'توقيع الرسائل باسم',
   'Your first name': 'اسمك الأول',
   'AI writing is on (Claude).': 'الكتابة بالذكاء الاصطناعي مفعّلة (Claude).',
-  'AI writing turns on once you add your Claude API key in Settings → AI.': 'تُفعَّل الكتابة بالذكاء الاصطناعي بعد أن تضيف مفتاح Claude API الخاص بك من الإعدادات ← الذكاء الاصطناعي.',
+  'AI writing turns on once you add your Claude API key in Settings → Connections → AI.': 'تُفعَّل الكتابة بالذكاء الاصطناعي بعد أن تضيف مفتاح Claude API الخاص بك من الإعدادات ← الاتصالات ← الذكاء الاصطناعي.',
 
   // Coach
   Coach: 'المدرب',

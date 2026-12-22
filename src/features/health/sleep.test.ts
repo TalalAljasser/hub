@@ -113,3 +113,12 @@ describe('windDownReminders', () => {
     expect(hoursLabel(8)).toBe('8 h')
   })
 })
+
+describe('wind-down after midnight', () => {
+  it('is still ahead just after midnight', () => {
+    // Up at 10:00, so bed is about 02:00 and the wind-down about 01:15.
+    const r = windDownReminders({ ...base, wakeTime: '10:00' }, new Date(2026, 11, 8, 0, 10), 1)
+    expect(r[0].tag).toBe('wind-down-2026-12-07')
+    expect(new Date(r[0].at).getDate()).toBe(8)
+  })
+})

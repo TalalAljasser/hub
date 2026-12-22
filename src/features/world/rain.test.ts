@@ -102,3 +102,9 @@ describe('rainReminders', () => {
     expect(rainReminders(hours, new Date(2026, 11, 9, 6), '')).toEqual([])
   })
 })
+
+describe('one late wet hour', () => {
+  it('is not rain all day', () => {
+    expect(rainSpell(day('2026-12-09', { 21: [80, 1] }), '2026-12-09', 20)?.allDay).toBe(false)
+  })
+})

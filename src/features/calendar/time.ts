@@ -70,6 +70,8 @@ export interface Timing {
   start?: string
   end?: string
   endDate?: string
+  /** Repeating events moved to other days: the last day moves too. */
+  repeatUntil?: string
 }
 
 /**
@@ -84,20 +86,23 @@ export function timingFromAbs(day0: string, startAbs: number, endAbs: number): T
   return { date, start: hhmm(startAbs - sDay * DAY_MIN), end: hhmm(endAbs - eDay * DAY_MIN), endDate: endKey > date ? endKey : undefined }
 }
 
+const shiftUntil = (ev: CalEvent, days: number) => (ev.repeatUntil ? { repeatUntil: shiftKey(ev.repeatUntil, days) } : {})
+
 /**
  * Where an event goes when one occurrence of it (starting on `occDate`) is moved to
  * `to`. A repeating event moves as a whole: every repeat shifts by the same days and
  * takes the new times.
  */
 export function moveOccurrence(ev: CalEvent, occDate: string, to: Timing): Timing {
-  const date = shiftKey(ev.date, daysBetween(occDate, to.date))
+  const days = daysBetween(occDate, to.date)
+  const date = shiftKey(ev.date, days)
   const endDate = to.endDate && to.endDate > to.date ? shiftKey(date, daysBetween(to.date, to.endDate)) : undefined
-  return { date, start: to.start, end: to.end, endDate }
+  return { date, start: to.start, end: to.end, endDate, ...shiftUntil(ev, days) }
 }
 
 /** An all-day event moved by whole days (keeping how many days it covers). */
 export function shiftAllDay(ev: CalEvent, days: number): Timing {
-  return { date: shiftKey(ev.date, days), endDate: ev.endDate ? shiftKey(ev.endDate, days) : undefined }
+  return { date: shiftKey(ev.date, days), endDate: ev.endDate ? shiftKey(ev.endDate, days) : undefined, ...shiftUntil(ev, days) }
 }
 
 /** The event with new timing; fields that become empty are removed rather than kept as undefined. */

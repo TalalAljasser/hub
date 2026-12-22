@@ -43,10 +43,11 @@ export async function removeCaptureLink(): Promise<void> {
 
 /** Turns lines sent from Siri into tasks. Returns how many were added. */
 export async function pullInbox(): Promise<number> {
-  const items = await serverApi<{ id: string; text: string }[]>('/inbox')
+  const items = await serverApi<{ id: string; text: string; at?: number }[]>('/inbox')
   if (!items.length) return 0
   let added = 0
-  for (const item of items) if (await addTaskFromText(item.text, { id: `cap-${item.id}` })) added++
+  // "tomorrow" means the day after it was said, not after the app was next opened.
+  for (const item of items) if (await addTaskFromText(item.text, { id: `cap-${item.id}` }, item.at ? new Date(item.at) : undefined)) added++
   await serverApi('/inbox/ack', 'POST', { ids: items.map((i) => i.id) })
   return added
 }

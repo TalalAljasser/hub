@@ -17,6 +17,7 @@ import {
   showDay,
   snoozeChoices,
   snoozeNote,
+  planPatch,
   snoozePatch,
   sortSteps,
   stepCounts,
@@ -227,5 +228,18 @@ describe('board and energy', () => {
     expect(remindLabel(10080)).toBe('1 week before')
     expect(remindLabel(90)).toBe('90 minutes before')
     expect(remindLabel(1440)).toBe('1 day before')
+  })
+})
+
+describe('planPatch', () => {
+  it('plans today without moving dates that aren’t ours to move', () => {
+    const today = '2026-12-09'
+    const at = { dueTime: '10:00' }
+    expect(planPatch({}, today, '10:00')).toEqual({ due: today, ...at })
+    expect(planPatch({ due: '2026-12-07' }, today, '10:00')).toEqual({ due: today, ...at })
+    expect(planPatch({ due: today, repeat: 'weekly' }, today, '10:00')).toEqual(at)
+    expect(planPatch({ due: '2026-12-07', repeat: 'weekly' }, today, '10:00')).toBeNull()
+    expect(planPatch({ due: '2026-12-20' }, today, '10:00')).toBeNull()
+    expect(planPatch({ due: today, feedId: 'f' }, today, '10:00')).toBeNull()
   })
 })

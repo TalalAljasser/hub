@@ -167,3 +167,13 @@ describe('tripReminders', () => {
     expect(list.find((r) => r.tag === 'trip-start:t2')).toMatchObject({ title: 'Off to the Lakes today', at: Date.UTC(2026, 11, 18, 8) })
   })
 })
+
+describe('day trips', () => {
+  it('leaves from home and comes back from there', () => {
+    const out = { departs: '2026-12-18T07:00' }
+    const back = { departs: '2026-12-18T19:00' }
+    const trip = { start: '2026-12-18', end: '2026-12-18', timezone: 'Europe/Paris', flights: [out, back] }
+    expect(flightZones(trip, out, 'Europe/London').depart).toBe('Europe/London')
+    expect(flightZones(trip, back, 'Europe/London')).toEqual({ depart: 'Europe/Paris', arrive: 'Europe/London' })
+  })
+})

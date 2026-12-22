@@ -130,3 +130,9 @@ describe('addedWords', () => {
     expect(addedWords({})).toBe('nothing')
   })
 })
+
+describe('evenings past midnight', () => {
+  it('keeps the end time', () => {
+    expect(eventDraft({ title: 'Wedding', date: '2026-12-15', start: '19:00', end: '01:00' }, today)).toMatchObject({ start: '19:00', end: '01:00' })
+  })
+})

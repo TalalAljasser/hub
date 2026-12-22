@@ -16,7 +16,7 @@ import { useNow, useOnline, useSetting } from '../lib/hooks'
 import { setPref, usePref } from '../lib/prefs'
 import { DEFAULT_PRAYER, hasLocation, type PrayerSettings } from '../lib/prayer'
 import { useProfile } from '../lib/profile'
-import { toggleTask } from '../store'
+import { completeTask, reopenTask } from '../store'
 import type { CalEvent, Task } from '../types'
 import { canEdit, moveEvent, moveTask } from '../features/calendar/actions'
 import { DayAgenda } from '../features/calendar/DayAgenda'
@@ -213,11 +213,12 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
     await moveTask(task, due, dueTime, dueTime ? t('{day}, {time}', { day: shortDay(due), time: formatTime(dueTime) }) : shortDay(due))
   }
 
-  async function completeTask(task: Task) {
-    const next = await toggleTask(task)
+  async function tickTask(task: Task) {
+    if (task.done) return reopenTask(task)
+    const { next, undo } = await completeTask(task)
     haptic('success')
     toast(next ? t('Done. Next one {day}', { day: shortDay(next) }) : t('Completed “{title}”', { title: task.title }), {
-      undo: () => db.tasks.put({ ...task, updatedAt: Date.now() }).then(() => undefined),
+      undo,
     })
   }
 
@@ -253,7 +254,7 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
       canMove={canMove}
       onOpenEvent={(ev) => setEditingEvent(ev)}
       onOpenTask={setEditingTask}
-      onCompleteTask={(t) => void completeTask(t)}
+      onCompleteTask={(t) => void tickTask(t)}
       onNew={newEvent}
       onMoveEvent={(ev, to, kind) => void onMoveEvent(ev, to, kind)}
       onMoveTask={(t, due, time) => void onMoveTask(t, due, time)}

@@ -136,7 +136,8 @@ export function wakeLabel(p: Pick<BedtimePlan, 'wake' | 'wakeFor'>): string {
 /** The smart wind-down reminders from `now` for `days` nights. */
 export function windDownReminders(opts: Omit<NightOptions, 'night'>, now: Date, days: number): Reminder[] {
   const out: Reminder[] = []
-  for (let i = 0; i < days; i++) {
+  // From last night: just after midnight its wind-down can still be ahead.
+  for (let i = -1; i < days; i++) {
     const p = planNight({ ...opts, night: toKey(addDays(now, i)) })
     if (p.windDown.getTime() <= now.getTime()) continue
     const lead = Math.round((p.bedtime.getTime() - p.windDown.getTime()) / 60_000)

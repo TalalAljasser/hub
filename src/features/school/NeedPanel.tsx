@@ -2,6 +2,7 @@ import { Check, Target as TargetIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Segmented, cx } from '../../components/ui'
 import { LANG, t, tn } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { tx } from '../../i18n/react'
 import type { Assessment, Course } from '../../types'
 import { fmtGpa, fmtNumber, fmtPct, fmtPoints } from './format'
@@ -158,7 +159,7 @@ export function GpaGoal({
           inputMode="decimal"
           value={text}
           placeholder={fmtPoints(scale === 5 ? 4.5 : 3.5)}
-          onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ''))}
+          onChange={(e) => setText(normalizeDigits(e.target.value).replace(/[^\d.,]/g, ''))}
           onBlur={() => {
             const n = Number(text.replace(',', '.'))
             const ok = text.trim() && Number.isFinite(n) && n > 0 && n <= scale

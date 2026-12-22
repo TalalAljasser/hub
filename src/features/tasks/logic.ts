@@ -49,6 +49,17 @@ export function snoozePatch(t: Task, day: string): Partial<Task> {
   return patch
 }
 
+/**
+ * What planning `t` for `time` today changes, or null when its date isn't ours to move: a
+ * later deadline, a repeat that's behind (it would shift the pattern) and calendar links.
+ */
+export function planPatch(t: Pick<Task, 'due' | 'repeat' | 'feedId'>, today: string, time: string): Partial<Task> | null {
+  if (t.feedId) return null
+  if (t.due === today) return { dueTime: time }
+  if (t.repeat || (t.due && t.due > today)) return null
+  return { due: today, dueTime: time }
+}
+
 /** What snoozing does to this task, in a line. */
 export function snoozeNote(task: Pick<Task, 'due' | 'repeat' | 'feedId'>): string {
   if (!task.due) return t('It comes back to Today on that day.')

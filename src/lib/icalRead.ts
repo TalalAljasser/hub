@@ -25,12 +25,19 @@ export function readCalendar(text: string, from: Date, to: Date, max = 1500): Oc
     if (ev.isRecurrenceException()) exceptions.push(ev)
     else byUid.set(ev.uid || hash(ve.toString()), ev)
   }
-  for (const ex of exceptions) byUid.get(ex.uid)?.relateException(ex)
+  /** Moved occurrences whose series isn't in the file (Outlook does this): events of their own. */
+  const alone: ICAL.Event[] = []
+  for (const ex of exceptions) {
+    const series = byUid.get(ex.uid)
+    if (series) series.relateException(ex)
+    else alone.push(ex)
+  }
 
   const out: Occurrence[] = []
   const fromT = from.getTime()
   const toT = to.getTime()
   const add = (ev: ICAL.Event, start: ICAL.Time, end: ICAL.Time | null) => {
+    if (String(ev.component.getFirstPropertyValue('status') ?? '').toUpperCase() === 'CANCELLED') return
     const s = start.toJSDate()
     const e = end ? end.toJSDate() : undefined
     if ((e ?? s).getTime() < fromT || s.getTime() > toT) return
@@ -64,5 +71,6 @@ export function readCalendar(text: string, from: Date, to: Date, max = 1500): Oc
       }
     } else add(ev, ev.startDate, ev.endDate)
   }
+  for (const ex of alone) if (out.length < max && ex.startDate) add(ex, ex.startDate, ex.endDate)
   return out.sort((a, b) => a.start.getTime() - b.start.getTime())
 }

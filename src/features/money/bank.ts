@@ -31,7 +31,7 @@ export function bankId(tx: Pick<BankTx, 'account' | 'id'>): string {
 /** Top-ups, currency exchanges and moves between your own pockets/savings aren't spending. */
 export function isInternalBank(description: string): boolean {
   const d = description.trim()
-  return isInternalRevolut('', '', d) || /^exchanged\s+(to|from)\b/i.test(d) || /\btop[- ]?up\b/i.test(d)
+  return isInternalRevolut('', '', d) || /^exchanged\s+(to|from)\b/i.test(d) || /^((apple|google) pay\s+)?top[- ]?up(\s+(by|from|via|with)\b|$)/i.test(d)
 }
 
 /**

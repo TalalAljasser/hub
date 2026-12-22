@@ -28,6 +28,8 @@ export interface PushState {
   /** This device's id and key with the reminder server. */
   deviceId?: string
   deviceKey?: string
+  /** The sync account it was registered for. */
+  userId?: string
   /** Notifications are on for this device. */
   on: boolean
   /** ...including the five prayer times. */
@@ -136,10 +138,46 @@ async function signInToken(): Promise<string> {
   return user!.accessToken!
 }
 
+/** One-off notifications waiting on this device. */
+const ONCE_KEY = 'push-once'
+
+/** Who's signed in to sync, if anyone. */
+const signedInAs = (): string | undefined => {
+  const u = db.cloud.currentUser.value
+  return u?.isLoggedIn ? u.userId : undefined
+}
+
+/**
+ * This device's registration belongs to whoever is signed in now. It outlives a sign-out
+ * (so signing in again doesn't make a second device), but it still opens the account it was
+ * made for, so it's never used for another one.
+ */
+const isOurs = (st: PushState) => {
+  const me = signedInAs()
+  return !!me && !!st.deviceId && (!st.userId || st.userId === me)
+}
+
+/** The account this device was registered for, noted before signing out. */
+export async function rememberDeviceOwner(): Promise<void> {
+  const st = await load()
+  const me = signedInAs()
+  if (st.deviceId && !st.userId && me) await save({ userId: me })
+}
+
 async function ensureDevice(st: PushState): Promise<PushState> {
-  if (st.deviceId && st.deviceKey) return st
+  const me = signedInAs()
+  if (!me) throw new PushError(t('Sign in to sync first (Settings → Sync & account).'))
+  if (st.deviceId && st.deviceKey) {
+    if (st.userId === me) return st
+    // Registered before this was recorded: it's the account that has been signed in since.
+    if (!st.userId) return save({ userId: me })
+    // Someone else's: stop their reminders coming here, and start afresh.
+    await api(`/devices/${st.deviceId}`, `Device ${st.deviceId}.${st.deviceKey}`, 'PUT', { sub: null, prayers: null, once: [] }).catch(() => {})
+    await setSetting(ONCE_KEY, {})
+    await save({ deviceId: undefined, deviceKey: undefined, userId: undefined, on: false, endpoint: undefined, dataHash: undefined, prayerHash: undefined })
+  }
   const { id, key } = await api<{ id: string; key: string }>('/devices', `Bearer ${await signInToken()}`, 'POST', { name: deviceName() })
-  return save({ deviceId: id, deviceKey: key, dataHash: undefined, prayerHash: undefined })
+  return save({ deviceId: id, deviceKey: key, userId: me, dataHash: undefined, prayerHash: undefined })
 }
 
 function vapidBytes(): Uint8Array<ArrayBuffer> {
@@ -259,14 +297,14 @@ export async function setPrayerReminders(on: boolean): Promise<void> {
 
 export async function sendTest(): Promise<void> {
   const st = await load()
-  if (!st.deviceId || !st.on) throw new PushError(t('Reminders are off on this device.'))
+  if (!isOurs(st) || !st.on) throw new PushError(t('Reminders are off on this device.'))
   const res = await deviceApi<{ ok: boolean; status: number; error?: string }>(st, '/devices/:id/test', 'POST')
   if (!res.ok) throw new PushError(t('The notification service refused the test ({status}). Try turning reminders off and on again.', { status: res.status }))
 }
 
 export async function listDevices(): Promise<DeviceInfo[]> {
   const st = await load()
-  if (!st.deviceId) return []
+  if (!isOurs(st)) return []
   return deviceApi<DeviceInfo[]>(st, '/devices')
 }
 
@@ -296,8 +334,6 @@ export async function serverText(path: string): Promise<string> {
   return res.text()
 }
 
-const ONCE_KEY = 'push-once'
-
 /**
  * A one-off notification to this device only, e.g. "Focus session done" at the end of
  * a study timer. Same `key` replaces an earlier one; `null` cancels it. Returns false
@@ -305,7 +341,7 @@ const ONCE_KEY = 'push-once'
  */
 export async function scheduleOnce(key: string, reminder: Reminder | null): Promise<boolean> {
   const st = await load()
-  if (!PUSH_CONFIGURED || !st.on || !st.deviceId) return false
+  if (!PUSH_CONFIGURED || !st.on || !isOurs(st)) return false
   const all = { ...(await getSetting<Record<string, Reminder>>(ONCE_KEY, {})) }
   if (reminder) all[key] = reminder
   else delete all[key]
@@ -338,8 +374,8 @@ export async function uploadReminders(force = false): Promise<void> {
     // Nobody has turned reminders on yet: nothing to upload.
     const status = await fetch(`${PUSH_URL}/status`).then((r) => r.json() as Promise<{ active?: boolean }>)
     if (!status.active) return
-    st = await ensureDevice(st)
   }
+  st = await ensureDevice(st)
 
   if (st.on) {
     // The browser can replace or drop a subscription; keep the server in step.
@@ -363,7 +399,9 @@ export async function uploadReminders(force = false): Promise<void> {
     extraReminders(now, REMINDER_DAYS),
   ])
   // The language too: reminders are written in it, so switching uploads them again.
-  const dataHash = fingerprint([day, LANG, data, prefs, extra])
+  // And the time zone: "9 am" is another moment after a flight.
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const dataHash = fingerprint([day, LANG, zone, data, prefs, extra])
   if (force || dataHash !== st.dataHash || stale(st.scheduleAt)) {
     const items = [...buildSchedule(data, now, undefined, prefs), ...extra].sort((a, b) => a.at - b.at).slice(0, 1500)
     await deviceApi(st, '/schedule', 'PUT', { items })
@@ -376,7 +414,7 @@ export async function uploadReminders(force = false): Promise<void> {
     const [prayer, own] = await Promise.all([getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER), extraReminders(now, REMINDER_DAYS, true)])
     // Prayer times only while faith features are on (Settings → What's in Hub).
     const want = st.prayers && hasLocation(prayer) && (await getProfile()).faith !== 'none'
-    const prayerHash = fingerprint([day, LANG, want, prayer, own])
+    const prayerHash = fingerprint([day, LANG, zone, want, prayer, own])
     if (force || prayerHash !== st.prayerHash || ((want || own.length > 0) && stale(st.prayerAt))) {
       const items = [...(want ? buildPrayerSchedule(prayer) : []), ...own].sort((a, b) => a.at - b.at)
       await deviceApi(st, '/devices/:id', 'PUT', { prayers: items.length ? items : null })

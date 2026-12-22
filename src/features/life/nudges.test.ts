@@ -97,3 +97,12 @@ describe('phone links', () => {
     expect(whatsappNumber('123', 'GB')).toBeNull()
   })
 })
+
+describe('someone never logged', () => {
+  it('is nudged weekly from the day they were added, not daily', () => {
+    const sam = { ...p('Sam', 7), createdAt: new Date(2026, 11, 7, 10).getTime() }
+    const tags = (d: number) => nudgeReminders([sam], new Date(2026, 11, d, 9), 7, '18:00').map((r) => r.tag)
+    expect(tags(8)).toEqual(['nudge:2026-12-14'])
+    expect(tags(9)).toEqual(['nudge:2026-12-14'])
+  })
+})

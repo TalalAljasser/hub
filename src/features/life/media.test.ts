@@ -73,3 +73,11 @@ describe('moving from lists', () => {
     expect(alreadyHave(items, { kind: 'movie', title: 'Other', externalId: 'ol:/works/1' })).toBe(true)
   })
 })
+
+describe('titles in other alphabets', () => {
+  it('tells two Arabic titles apart', () => {
+    const items = [{ kind: 'book' as const, title: 'الأيام' }]
+    expect(alreadyHave(items, { kind: 'book', title: 'البخلاء', externalId: 'ol:/works/9' })).toBe(false)
+    expect(alreadyHave(items, { kind: 'book', title: 'الأيام', externalId: 'ol:/works/8' })).toBe(true)
+  })
+})

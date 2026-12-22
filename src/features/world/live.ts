@@ -53,6 +53,8 @@ export function useLive<T>(key: string | null, load: (signal: AbortSignal) => Pr
   const [nonce, setNonce] = useState(0)
   const [, setVersion] = useState(0)
   const loadRef = useRef(load)
+  /** Set by the Refresh button: fetch now, however fresh the last answer is. */
+  const forced = useRef(false)
   useEffect(() => {
     loadRef.current = load
   })
@@ -80,7 +82,8 @@ export function useLive<T>(key: string | null, load: (signal: AbortSignal) => Pr
       }
     }
     const due = () => Date.now() - (cache.get(key)?.at ?? 0) > every / 2
-    if (due()) void run()
+    if (forced.current || due()) void run()
+    forced.current = false
     const timer = setInterval(() => void run(), every)
     const onVisible = () => document.visibilityState === 'visible' && due() && void run()
     const onOnline = () => void run()
@@ -96,8 +99,7 @@ export function useLive<T>(key: string | null, load: (signal: AbortSignal) => Pr
 
   const refresh = useCallback(() => {
     if (!key) return
-    const cur = cache.get(key)
-    if (cur) cache.set(key, { ...cur, at: 0 })
+    forced.current = true
     setLoading(true)
     setNonce((n) => n + 1)
   }, [key])

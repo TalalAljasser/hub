@@ -15,7 +15,7 @@ Hub calls these services directly from the app (or through its server). Each one
 | Open Library | Book covers | Free; no bulk downloading of covers | Credit in About |
 | Apple iTunes Search API | Posters and artwork | Allowed for promoting store content, with rate limits (~20 calls a minute) | Fine at current use |
 | GitHub API | Activity for linked repositories | 60 unauthenticated requests an hour per IP | Fine at current use |
-| Anthropic Claude API | AI features | Commercial terms: API data isn't used for training | Covered in the privacy policy |
+| Anthropic Claude API | AI features, on each user's own API key | Commercial terms: API data isn't used for training | Covered in the privacy policy |
 | Dexie Cloud | Sync and accounts | Free plan: 3 production seats. Pro plan per user | Upgrade before more than 3 people sync |
 | Cloudflare Workers / KV / D1 | Server | Free plan limits (KV writes 1,000 a day) | Move to the $5/month plan before launch |
 | Google (Gmail, Calendar) | Email, calendar | Calendar scopes need app verification. Gmail (`gmail.modify`) is restricted and needs a yearly security assessment | Hidden for the public until verified |

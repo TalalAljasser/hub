@@ -372,6 +372,7 @@ export const LIFE_AR: Catalogue = {
   'Or use a list you have…': 'أو استخدم قائمة لديك…',
   'Day by day': 'يومًا بيوم',
   'Flight removed': 'تمت إزالة الرحلة الجوية',
+  'Removed from the plan': 'تمت الإزالة من الخطة',
   'Hotel address, who’s picking you up, things to try…': 'عنوان الفندق، من سيستقبلك، أشياء تودّ تجربتها…',
   'Trip notes': 'ملاحظات الرحلة',
   'Day {n}': 'اليوم {n}',

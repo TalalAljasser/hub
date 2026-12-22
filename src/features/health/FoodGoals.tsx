@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Field } from '../../components/ui'
 import { t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { readAmount } from './food'
 import { useNutritionPrefs } from './foodStore'
 
@@ -25,7 +26,7 @@ function GoalInput({ label, value, placeholder, min = 0, onSave }: { label: stri
         inputMode="numeric"
         value={text}
         placeholder={placeholder}
-        onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))}
+        onChange={(e) => setText(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
         onBlur={() => {
           const n = readAmount(text) ?? 0
           const v = n && n < min ? min : n

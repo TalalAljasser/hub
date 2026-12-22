@@ -93,6 +93,9 @@ export function isNegativeAmount(raw: string): boolean {
   return /\b(CR|credit)\b/i.test(t)
 }
 
+/** Currencies written with three decimals. */
+const THREE_DECIMALS = new Set(['KWD', 'BHD', 'OMR', 'JOD', 'TND', 'IQD', 'LYD'])
+
 /**
  * "£4.20" → { amount: 4.2, currency: 'GBP', negative: false }; unknown currency →
  * `fallback`. `amount` is always positive; `negative` says it was a minus (a refund).
@@ -111,6 +114,9 @@ export function readAmount(raw: string, fallback: string): { amount: number; cur
   } else if (lastComma >= 0) {
     // 4,20 → 4.20 but 1,234 → 1234
     num = /,\d{1,2}$/.test(num) && num.split(',').length === 2 ? num.replace(',', '.') : num.replace(/,/g, '')
+  } else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(num) && (num.split('.').length > 2 || !THREE_DECIMALS.has(currency))) {
+    // Rp50.000 is fifty thousand, but KWD 1.250 is one and a quarter
+    num = num.replace(/\./g, '')
   }
   const amount = Math.abs(Number(num))
   if (!Number.isFinite(amount) || amount === 0) return null

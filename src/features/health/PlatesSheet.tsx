@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Field, Segmented, Sheet, cx } from '../../components/ui'
 import { formatNumber, t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { useSetting } from '../../lib/hooks'
 import { formatKg } from './format'
 import { BARS, platesFor } from './progress'
@@ -34,7 +35,7 @@ export function PlatesSheet({ initial, onClose }: { initial?: number; onClose: (
                 className="field tabular-nums"
                 inputMode="decimal"
                 value={text}
-                onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ''))}
+                onChange={(e) => setText(normalizeDigits(e.target.value).replace(/[^\d.,]/g, ''))}
                 placeholder={t('e.g. 100')}
                 autoFocus
               />

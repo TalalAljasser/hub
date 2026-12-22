@@ -70,3 +70,11 @@ describe('moving', () => {
     expect('endDate' in out).toBe(false)
   })
 })
+
+describe('moving a series that ends', () => {
+  it('moves its last day too', () => {
+    const e = ev({ date: '2026-12-07', repeat: 'weekly', repeatUntil: '2026-12-21' })
+    expect(moveOccurrence(e, '2026-12-14', { date: '2026-12-16' })).toMatchObject({ date: '2026-12-09', repeatUntil: '2026-12-23' })
+    expect(shiftAllDay(e, 1).repeatUntil).toBe('2026-12-22')
+  })
+})

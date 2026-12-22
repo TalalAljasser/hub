@@ -1,6 +1,7 @@
 import { parse } from 'date-fns'
 import { MapPin, Plane, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
+import { toast } from '../../components/Toast'
 import { Button, Field, Sheet, cx } from '../../components/ui'
 import { formatDateFns, t } from '../../i18n'
 import { formatTime } from '../../lib/dates'
@@ -115,6 +116,7 @@ export function TripPlan({ trip, today }: { trip: Trip; today: string }) {
                     plan.filter((_, k) => k !== i),
                   )
                   haptic('warning')
+                  toast(t('Removed from the plan'), { undo: () => setPlan(trip.id, plan) })
                 }
               : undefined
           }

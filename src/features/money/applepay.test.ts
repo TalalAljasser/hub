@@ -129,3 +129,11 @@ describe('isNegativeAmount and isRefund', () => {
     expect(isRefund({ merchant: 'Pret A Manger' })).toBe(false)
   })
 })
+
+describe('dots between thousands', () => {
+  it('reads rupiah, and keeps three-decimal dinars', () => {
+    expect(readAmount('IDR 50.000', 'GBP')?.amount).toBe(50000)
+    expect(readAmount('IDR 1.250.000', 'GBP')?.amount).toBe(1250000)
+    expect(readAmount('KWD 1.250', 'GBP')?.amount).toBe(1.25)
+  })
+})

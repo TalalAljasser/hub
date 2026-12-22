@@ -67,7 +67,8 @@ export function rainSpell(hours: RainHour[], date: string, from = DAY_FROM, to =
   const chance = Math.max(...wet.map((h) => h.prob))
   const mm = Math.round(wet.reduce((s, h) => s + h.mm, 0) * 10) / 10
   const span = Math.max(1, to - from)
-  const allDay = start <= from + 1 && end >= to - 1 && wet.length >= span * 0.6
+  // Only when there's most of a day left: one wet hour at 9pm isn't "all day".
+  const allDay = span >= 8 && start <= from + 1 && end >= to - 1 && wet.length >= span * 0.6
   return { start, end, chance, mm, allDay }
 }
 

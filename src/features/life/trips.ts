@@ -148,12 +148,14 @@ export function zonedTime(local: string, tz: string): number {
 /**
  * Which zone a flight's times are in. Flights leaving on or before the first day leave
  * from home; later ones (the way back, or hops during the trip) leave from the destination.
+ * On a day trip only the first flight leaves from home.
  * Landing: back home if it's the way back, otherwise the destination.
  */
-export function flightZones(trip: Pick<Trip, 'start' | 'end' | 'timezone'>, f: Flight, home: string): { depart: string; arrive: string } {
+export function flightZones(trip: Pick<Trip, 'start' | 'end' | 'timezone' | 'flights'>, f: Flight, home: string): { depart: string; arrive: string } {
   const away = isTimeZone(trip.timezone) ? trip.timezone : home
   const leaves = f.departs?.slice(0, 10) ?? trip.start
-  const outbound = leaves <= trip.start
+  const first = trip.start === trip.end ? sortFlights(trip.flights ?? []).find((x) => x.departs)?.departs : undefined
+  const outbound = leaves < trip.start || (leaves === trip.start && (!first || !f.departs || f.departs <= first))
   const homeward = !outbound && leaves >= trip.end
   return { depart: outbound ? home : away, arrive: homeward ? home : away }
 }

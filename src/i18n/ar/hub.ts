@@ -457,7 +457,6 @@ export const HUB_AR: Catalogue = {
   'Keep it': 'إبقاء',
   '{provider} isn’t connected, so this opens in Outlook for you to send.': '{provider} غير مربوط، لذا ستُفتح الرسالة في Outlook لترسلها منه.',
   '{provider} isn’t connected, so this opens in your mail app for you to send.': '{provider} غير مربوط، لذا ستُفتح الرسالة في تطبيق البريد لديك لترسلها منه.',
-  'AI polish turns on once the Claude key is added to the {app} server.': 'يعمل التحسين بالذكاء الاصطناعي بعد إضافة مفتاح Claude إلى خادم {app}.',
   'Writing…': 'جارٍ الكتابة…',
   'Write it properly': 'صياغتها بإتقان',
   'Ask for a change: “mention the deadline”': 'اطلب تعديلًا، مثل «اذكر الموعد النهائي»',

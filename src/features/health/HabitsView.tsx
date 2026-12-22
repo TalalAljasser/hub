@@ -2,6 +2,7 @@ import { Archive, ArchiveRestore, Check, ChevronDown, ChevronUp, Flame, Minus, P
 import { useMemo, useState, type ReactNode } from 'react'
 import { Button, ColorPicker, Empty, Field, IconButton, Sheet, cx } from '../../components/ui'
 import { formatDateFns, formatNumber, t, tn } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { DOT } from '../../lib/colors'
 import { fromKey, todayKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
@@ -305,7 +306,7 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
                 className="field text-center tabular-nums"
                 inputMode="numeric"
                 value={target}
-                onChange={(e) => setTarget(e.target.value.replace(/[^\d]/g, ''))}
+                onChange={(e) => setTarget(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
                 onBlur={() => setTarget(String(n))}
                 aria-label={t('Daily target')}
               />

@@ -2,6 +2,7 @@ import { Camera, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Field, Segmented, Sheet, cx } from '../../components/ui'
 import { msg, t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { toTime } from '../../lib/dates'
 import { AI_CONFIGURED } from '../../lib/ai'
 import { useOnline } from '../../lib/hooks'
@@ -195,7 +196,7 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
 function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <Field label={label}>
-      <input className="field px-2 tabular-nums" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ''))} />
+      <input className="field px-2 tabular-nums" inputMode="numeric" value={value} onChange={(e) => onChange(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))} />
     </Field>
   )
 }

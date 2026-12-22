@@ -187,10 +187,14 @@ const norm = (s: string) =>
   s
     .toLowerCase()
     .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670]/g, '')
     .replace(/^the\s+/, '')
-    .replace(/[^a-z0-9]+/g, ' ')
+    // Letters of any alphabet, so two Arabic titles aren't both reduced to nothing.
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
     .trim()
+
+/** For telling two titles apart: a title that's only symbols ("!!!") is compared as written. */
+const titleKey = (s: string) => norm(s) || s.trim()
 
 /** A list item's text as a title: no bullets, numbering or "(2010)". */
 export function cleanTitle(text: string): { title: string; year?: number } {
@@ -212,5 +216,5 @@ export function bestMatch(results: MediaResult[], title: string, year?: number):
 
 /** Is this already on your list? (same service id, or same kind and title) */
 export function alreadyHave(items: Pick<MediaItem, 'kind' | 'title' | 'externalId'>[], r: Pick<MediaResult, 'kind' | 'title' | 'externalId'>): boolean {
-  return items.some((i) => (i.externalId && i.externalId === r.externalId) || (i.kind === r.kind && norm(i.title) === norm(r.title)))
+  return items.some((i) => (i.externalId && i.externalId === r.externalId) || (i.kind === r.kind && titleKey(i.title) === titleKey(r.title)))
 }

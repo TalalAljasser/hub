@@ -183,7 +183,8 @@ async function doSync({ from, to, only }: { from?: Date; to?: Date; only?: strin
       const keep = new Set(fresh.map((e) => e.id))
       const current = await db.events.where('feedId').equals(feedId).toArray()
       const byId = new Map(current.map((e) => [e.id, e]))
-      const stale = current.filter((e) => e.date <= toK && (e.endDate ?? e.date) >= fromK && !keep.has(e.id)).map((e) => e.id)
+      // `t` is a midnight Google stops at, so that day itself wasn't fetched.
+      const stale = current.filter((e) => e.date < toK && (e.endDate ?? e.date) >= fromK && !keep.has(e.id)).map((e) => e.id)
       if (stale.length) await db.events.bulkDelete(stale)
       const changed = fresh.filter((e) => {
         const old = byId.get(e.id)

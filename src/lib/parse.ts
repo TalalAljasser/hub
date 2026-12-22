@@ -1,6 +1,6 @@
 import * as chrono from 'chrono-node/en'
 import { addDays } from 'date-fns'
-import { addMinutesToTime, firstOccurrenceFrom, fromKey, isWeekday, nextOccurrence, toKey, toTime } from './dates'
+import { addMinutesToTime, firstOccurrenceFrom, fromKey, isWeekday, nextOccurrence, toKey } from './dates'
 import type { Priority, Repeat } from '../types'
 import { normalizeDigits } from './digits'
 
@@ -52,6 +52,74 @@ function cutDatePhrase(text: string, index: number, phrase: string): string {
   return squash(`${before} ${after}`)
 }
 
+interface FoundDate {
+  /** Where the phrase is in the text */
+  index: number
+  text: string
+  /** yyyy-MM-dd */
+  day: string
+  /** A day was named (not just a time) */
+  hasDay: boolean
+  /** HH:mm */
+  start?: string
+  end?: string
+}
+
+const DAY = 1440
+const minutesOf = (d: Date) => d.getHours() * 60 + d.getMinutes()
+const clock = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+
+/** Words the date parser takes for a date that aren't one: "a second chair", "2 m of cable", "we sat down". */
+function isRealDate(r: chrono.ParsedResult, text: string): boolean {
+  const phrase = r.text.trim().toLowerCase()
+  const before = text.slice(0, r.index)
+  const after = text.slice(r.index + r.text.length)
+  // Lengths and amounts: a real one says "in 2 h", which chrono includes.
+  if (/^(an?\s+)?second$/.test(phrase) || /^[\d.]+\s*[a-z]$/.test(phrase)) return false
+  if (phrase === 'sat') return !/\b(i|we|he|she|they|you|it|who|just|never|had)\s+$/i.test(before) && !/^\s*(down|beside|behind|there|through)\b/i.test(after)
+  if (phrase === 'sun') return !/\b(the|some|more|of)\s+$/i.test(before) && !/^\s*-?(room|cream|screen|block|hat|glasses|light|bed|lounger|lamp|shade|dress|protection)\b/i.test(after)
+  // A month by itself ("the march budget") only counts after "in", "by"…
+  if (/^[a-z]+$/.test(phrase) && r.start.isCertain('month') && !r.start.isCertain('day') && !r.start.isCertain('weekday'))
+    return /\b(in|by|due|this|next|for|until|till|before|from|early|late)\s+$/i.test(before)
+  return true
+}
+
+/**
+ * The first real date or time in the text; `skip` is a stretch to leave alone. Where am or
+ * pm wasn't typed, a range takes the nearest sensible reading: "12 to 1" is an hour at
+ * lunch and "11-1pm" starts in the morning, but "10pm-2" runs past midnight.
+ */
+function findDate(text: string, now: Date, skip?: [number, number]): FoundDate | null {
+  const r = chrono
+    .parse(text, now, { forwardDate: true })
+    .find((x) => isRealDate(x, text) && !(skip && x.index < skip[1] && x.index + x.text.length > skip[0]))
+  if (!r) return null
+  let day = toKey(r.start.date())
+  const hasDay = r.start.isCertain('day') || r.start.isCertain('weekday') || /\b(today|tonight|tomorrow)\b/i.test(r.text)
+  let { index, text: phrase } = r
+  if (/^[a-z]+\s*$/i.test(phrase) && !hasDay && r.start.isCertain('month')) {
+    // "in may": the "in" goes with it
+    const lead = /\bin\s+$/i.exec(text.slice(0, index))?.[0] ?? ''
+    index -= lead.length
+    phrase = lead + phrase
+  }
+  if (!r.start.isCertain('hour')) return { index, text: phrase, day, hasDay }
+  let start = minutesOf(r.start.date())
+  if (!r.end?.isCertain('hour')) return { index, text: phrase, day, hasDay, start: clock(start) }
+  let end = minutesOf(r.end.date())
+  const half = DAY / 2
+  if (end <= start) {
+    const startTyped = r.start.isCertain('meridiem')
+    const endTyped = r.end.isCertain('meridiem')
+    if (!endTyped && end < half && end + half > start) end += half
+    else if (endTyped && !startTyped && start >= half && start - half < end) {
+      start -= half
+      if (!hasDay && day === toKey(now) && start < minutesOf(now)) day = toKey(addDays(fromKey(day), 1))
+    } else if (endTyped && !startTyped && start < half && end < half) start += half
+  }
+  return { index, text: phrase, day, hasDay, start: clock(start), end: clock(end) }
+}
+
 /**
  * Natural-language quick add:
  *   "call dentist friday 3pm !high #personal"
@@ -98,12 +166,11 @@ export function parseTask(input: string, now: Date = new Date()): ParsedTask {
 
   let due: string | undefined
   let dueTime: string | undefined
-  const results = chrono.parse(text, now, { forwardDate: true })
-  if (results.length > 0) {
-    const r = results[0]
-    due = toKey(r.start.date())
-    if (r.start.isCertain('hour')) dueTime = toTime(r.start.date())
-    text = cutDatePhrase(text, r.index, r.text)
+  const found = findDate(text, now, rep.skip)
+  if (found) {
+    due = found.day
+    dueTime = found.start
+    text = cutDatePhrase(text, found.index, found.text)
   }
 
   if (repeat && !due) due = firstOccurrenceFrom(now, repeat)
@@ -143,33 +210,41 @@ export function parseEvent(input: string, now: Date = new Date()): ParsedEvent {
   let start: string | undefined
   let end: string | undefined
   let overnight = false
-  const results = chrono.parse(text, now, { forwardDate: true })
-  if (results.length > 0) {
-    const r = results[0]
-    date = toKey(r.start.date())
-    hasDate = r.start.isCertain('day') || r.start.isCertain('weekday') || /\b(today|tonight|tomorrow)\b/i.test(r.text)
-    if (r.start.isCertain('hour')) {
-      start = toTime(r.start.date())
-      end = r.end && r.end.isCertain('hour') ? toTime(r.end.date()) : addMinutesToTime(start, 60)
+  const found = findDate(text, now, rep.skip)
+  if (found) {
+    date = found.day
+    hasDate = found.hasDay
+    if (found.start) {
+      start = found.start
+      end = found.end ?? addMinutesToTime(start, 60)
       // "dinner 7pm-1am": it ends the next day.
       overnight = end <= start
     }
-    text = cutDatePhrase(text, r.index, r.text)
+    text = cutDatePhrase(text, found.index, found.text)
   }
   if (repeat) {
     hasDate = true
-    if (results.length === 0) date = firstOccurrenceFrom(now, repeat)
+    if (!found) date = firstOccurrenceFrom(now, repeat)
     if (repeat === 'weekdays') date = onWeekday(date)
   }
   const endDate = overnight ? toKey(addDays(fromKey(date), 1)) : undefined
   return { title: squash(text) || squash(input), date, start, end, endDate, repeat, hasDate }
 }
 
+const UNSUPPORTED = new RegExp(
+  `\\bevery\\s+(?:(?:other|second|third|\\d+(?:st|nd|rd|th)?|two|three|four|five|six)\\s+[a-z]+|${WEEKDAY}(?:\\s*(?:,|and|&|/|\\+)\\s*(?:and\\s+)?${WEEKDAY})+)\\b`,
+  'i',
+)
+
 /**
  * Repeat words, shared by tasks and events: "every monday" (keeps "monday" so the date
  * parser picks the day), "every weekday", "daily", "every week"/"weekly", "monthly", "yearly".
+ * Repeats the app doesn't have ("every 2 weeks", "every mon and wed") stay in the text:
+ * `skip` is where, so they aren't read as a single date either.
  */
-function takeRepeat(input: string): { text: string; repeat?: Repeat } {
+function takeRepeat(input: string): { text: string; repeat?: Repeat; skip?: [number, number] } {
+  const other = UNSUPPORTED.exec(input)
+  if (other) return { text: input, skip: [other.index, other.index + other[0].length] }
   const everyDay = new RegExp(`\\bevery\\s+(${WEEKDAY})\\b`, 'i')
   if (everyDay.test(input)) return { text: input.replace(everyDay, (_m, day: string) => day), repeat: 'weekly' }
   const rules: [RegExp, Repeat][] = [

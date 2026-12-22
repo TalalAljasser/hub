@@ -157,3 +157,13 @@ describe('continueSpot', () => {
     expect(continueSpot(undefined, undefined, pageOf, pageStart)).toBeNull()
   })
 })
+
+describe('finishing one khatma and starting the next', () => {
+  it('counts the pages on both sides of the end', () => {
+    expect(applyReading(undefined, 600, { reached: 5 })).toEqual({ pages: 9, lastPage: 5 })
+    expect(applyReading({ pages: 10, lastPage: 6 }, 600, { reached: 8 })).toEqual({ pages: 12, lastPage: 8 })
+  })
+  it('still treats a big step back as a correction', () => {
+    expect(applyReading(undefined, 100, { reached: 50 })).toEqual({ pages: 0, lastPage: 50 })
+  })
+})

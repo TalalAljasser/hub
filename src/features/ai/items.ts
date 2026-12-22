@@ -100,7 +100,8 @@ export function eventDraft(o: Record<string, unknown>, today: string): EventDraf
   if (!date) return taskDraft({ title, notes: o.notes ?? o.location }, today)
   const start = cleanTime(o.start)
   let end = start ? cleanTime(o.end) : ''
-  if (end && toMinutes(end)! <= toMinutes(start)!) end = ''
+  // An evening that runs past midnight ends the next day (create.ts); any other end before the start is a mistake.
+  if (end && toMinutes(end)! <= toMinutes(start)! && !(toMinutes(start)! >= 18 * 60 && toMinutes(end)! < 6 * 60)) end = ''
   return {
     key: nextKey(),
     kind: 'event',

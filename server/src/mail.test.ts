@@ -48,6 +48,9 @@ describe('htmlToText', () => {
       'Hello there\nSee this & that\nBye',
     )
   })
+  it('survives an impossible character code, and only bullets list items', () => {
+    expect(htmlToText('<link rel="x"><p>Hi &#99999999;</p><li>One</li>')).toBe('Hi &#99999999;\n• One')
+  })
 })
 
 describe('long subjects', () => {

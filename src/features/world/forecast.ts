@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { db, getSetting } from '../../db'
 import { t } from '../../i18n'
-import { useSetting } from '../../lib/hooks'
+import { useNow, useSetting } from '../../lib/hooks'
 import { hasLocation } from '../../lib/prayer'
 import { getLocation, useLocation } from '../profile/useLocation'
 import type { RainHour } from './rain'
@@ -82,11 +82,13 @@ export function useRainForecast(): { forecast: RainForecast | null; located: boo
   const lng = at.lng
   const moved = located && cached.fetchedAt > 0 && !near(cached, lat!, lng!)
   const fetchedAt = cached.fetchedAt
+  // Checked again while the app stays open, so tomorrow doesn't show yesterday's forecast.
+  const now = useNow(10 * 60_000).getTime()
 
   useEffect(() => {
     if (!loaded || !located || !navigator.onLine) return
-    if (moved || Date.now() - fetchedAt > STALE) fetchRainForecast(lat!, lng!).catch((e) => console.warn('Rain forecast:', e))
-  }, [loaded, located, fetchedAt, moved, lat, lng])
+    if (moved || now - fetchedAt > STALE) fetchRainForecast(lat!, lng!).catch((e) => console.warn('Rain forecast:', e))
+  }, [loaded, located, fetchedAt, moved, lat, lng, now])
 
   return { forecast: located && cached.fetchedAt > 0 && !moved ? cached : null, located }
 }

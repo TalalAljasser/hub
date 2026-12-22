@@ -8,6 +8,7 @@ import { aiJson } from '../../lib/ai'
 import { formatTime, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import type { Task } from '../../types'
+import { planPatch } from '../tasks/logic'
 import { clip } from './context'
 import { gatherPlan, type PlanData } from './gather'
 import { AiNotReady, ErrorNote, Thinking } from './parts'
@@ -82,13 +83,20 @@ export function PlanDaySheet({ open, onClose }: { open: boolean; onClose: () => 
     const today = todayKey()
     const now = Date.now()
     try {
-      const ids = plan.blocks.map((b) => plan.data.tasks[b.ref].id)
-      const before = new Map((await db.tasks.bulkGet(ids)).filter((x): x is Task => !!x).map((x) => [x.id, { due: x.due, dueTime: x.dueTime, updatedAt: x.updatedAt }]))
+      const before = new Map<string, Pick<Task, 'due' | 'dueTime'>>()
       await db.transaction('rw', db.tasks, async () => {
-        for (const b of plan.blocks) await db.tasks.update(plan.data.tasks[b.ref].id, { due: today, dueTime: hhmm(b.start), updatedAt: now })
+        for (const b of plan.blocks) {
+          const cur = await db.tasks.get(plan.data.tasks[b.ref].id)
+          const patch = cur && planPatch(cur, today, hhmm(b.start))
+          if (!patch) continue
+          await db.tasks.update(cur.id, { ...patch, updatedAt: now })
+          before.set(cur.id, { due: cur.due, dueTime: cur.dueTime })
+        }
       })
+      const kept = plan.blocks.length - before.size
       haptic('success')
-      toast(tn(plan.blocks.length, 'Planned {n} task into today.', 'Planned {n} tasks into today.'), {
+      const planned = tn(before.size, 'Planned {n} task into today.', 'Planned {n} tasks into today.')
+      toast(kept ? `${planned} ${tn(kept, '{n} kept its own date.', '{n} kept their own dates.')}` : planned, {
         tone: 'success',
         undo: () =>
           db.transaction('rw', db.tasks, async () => {

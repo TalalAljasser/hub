@@ -95,3 +95,12 @@ describe('matchesSubscription', () => {
     expect(matchesSubscription({ note: 'TV licence' }, [sub('TV', 1, '2026-12-01')])).toBe(false)
   })
 })
+
+describe('a subscription paid today', () => {
+  it('comes out of the month, not out of today', () => {
+    const opts = { subscriptions: [sub('Netflix', 11, '2026-12-10')], budget: 1000, currency: 'GBP', now }
+    const s = safeToSpend({ ...opts, expenses: [exp('2026-12-10', 11, { note: 'NETFLIX.COM' }), exp('2026-12-10', 5)] })
+    expect(s.perDay).toBeCloseTo((1000 - 11) / 22, 2)
+    expect(s.today).toBeCloseTo(s.perDay - 5, 2)
+  })
+})

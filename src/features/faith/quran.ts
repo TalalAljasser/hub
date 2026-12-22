@@ -93,6 +93,9 @@ export function lastKnownPage(logs: QuranLog[], date?: string, before = false): 
   return best?.lastPage
 }
 
+/** The most pages in a day taken as reading past the end; more than that is a corrected page. */
+const WRAP_MOST = 100
+
 /**
  * Today's reading after a change. `today` is today's log so far; `before` is the
  * page reached before today (if known).
@@ -125,7 +128,9 @@ export function applyReading(
   const reached = Math.min(MUSHAF_PAGES, Math.max(1, Math.round(change.reached)))
   // Where today's reading started: the day before's page, or worked back from today's log.
   const start = before ?? (today?.lastPage !== undefined ? today.lastPage - pages : undefined)
-  const delta = start !== undefined ? reached - start : 0
+  let delta = start !== undefined ? reached - start : 0
+  // From the last pages round to the first: the end of one khatma and the start of the next.
+  if (delta < 0 && delta + MUSHAF_PAGES <= WRAP_MOST) delta += MUSHAF_PAGES
   return { pages: delta > 0 ? delta : pages, lastPage: reached }
 }
 

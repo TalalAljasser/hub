@@ -37,6 +37,7 @@ import {
   PUSH_URL,
   deviceName,
   listDevices,
+  rememberDeviceOwner,
   sendTest,
   setPrayerReminders,
   turnOff,
@@ -443,6 +444,7 @@ function SyncCard() {
 const KEEP_ON_SIGN_OUT = ['lock', 'push', 'push-once', 'prayer', 'auto-located', 'hub-grid']
 
 async function signOut() {
+  await rememberDeviceOwner()
   const kept = await db.kv.where('key').anyOf(KEEP_ON_SIGN_OUT).toArray()
   try {
     await db.cloud.logout()

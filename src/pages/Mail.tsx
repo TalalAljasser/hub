@@ -58,6 +58,8 @@ import {
 import { usePref } from '../lib/prefs'
 import { PUSH_CONFIGURED } from '../lib/push'
 import { addTask } from '../store'
+import { AiNotReady } from '../features/ai/parts'
+import { useAiState } from '../features/ai/status'
 import { EmailInsight } from '../features/mail/Insight'
 import { TriageBar, TriagePicker, TriageTag, type TriageFilter } from '../features/mail/TriageBar'
 import { mailKey, triageCounts, type Triage } from '../features/mail/triage'
@@ -778,7 +780,6 @@ function ComposeSheet({
         {dictation.error && <p className="text-xs text-rose-600 dark:text-rose-400">{dictation.error}</p>}
 
         <PolishBar
-          ready={status.ai}
           polished={!!before}
           busy={busy === 'polish'}
           disabled={!!busy || !online || !d.body.trim()}
@@ -814,7 +815,6 @@ function ComposeSheet({
 }
 
 function PolishBar({
-  ready,
   polished,
   busy,
   disabled,
@@ -824,7 +824,6 @@ function PolishBar({
   ask,
   setAsk,
 }: {
-  ready: boolean
   polished: boolean
   busy: boolean
   disabled: boolean
@@ -834,7 +833,8 @@ function PolishBar({
   ask: string
   setAsk: (s: string) => void
 }): ReactNode {
-  if (!ready) return <p className="text-xs text-slate-400">{t('AI polish turns on once the Claude key is added to the {app} server.', { app: APP_NAME })}</p>
+  const ai = useAiState()
+  if (!polished && ai !== 'ready' && ai !== 'checking' && ai !== 'offline') return <AiNotReady state={ai} />
   if (!polished) {
     return (
       <Button variant="subtle" className="w-full" disabled={disabled} onClick={onPolish}>

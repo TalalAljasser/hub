@@ -175,3 +175,40 @@ describe('Arabic digits', () => {
     expect(parseTask('call dentist tomorrow ١٠am', now).dueTime).toBe('10:00')
   })
 })
+
+describe('ranges with am or pm left out', () => {
+  const now = new Date(2026, 11, 22, 8, 0)
+  const range = (s: string) => {
+    const e = parseEvent(s, now)
+    return [e.date, e.start, e.end, e.endDate]
+  }
+  it('takes the nearest reading', () => {
+    expect(range('lunch 12 to 1')).toEqual(['2026-12-22', '12:00', '13:00', undefined])
+    expect(range('class 11-1pm')).toEqual(['2026-12-22', '11:00', '13:00', undefined])
+    expect(range('shift tomorrow 10-2pm')).toEqual(['2026-12-23', '10:00', '14:00', undefined])
+    expect(range('lecture 10-11:30am')).toEqual(['2026-12-22', '10:00', '11:30', undefined])
+    expect(range('dinner 7pm-1am')).toEqual(['2026-12-22', '19:00', '01:00', '2026-12-23'])
+    expect(range('party 10pm-2')).toEqual(['2026-12-22', '22:00', '02:00', '2026-12-23'])
+  })
+})
+
+describe('words that only look like dates', () => {
+  const now = new Date(2026, 11, 22, 10, 0)
+  it.each(['bring a second chair', 'buy 2 m of cable', 'order 3 h brackets', 'we sat down with Ali', 'book the sun room', 'review the march budget'])('%s', (s) => {
+    expect(parseTask(s, now)).toMatchObject({ title: s, due: undefined, dueTime: undefined })
+  })
+  it('still reads the real ones', () => {
+    expect(parseTask('call Sam in 2 h', now).dueTime).toBe('12:00')
+    expect(parseTask('lunch sat', now).due).toBe('2026-12-26')
+    expect(parseTask('call mum sun 3pm', now)).toMatchObject({ due: '2026-12-27', dueTime: '15:00' })
+    expect(parseTask('book flights in march', now)).toMatchObject({ title: 'book flights', due: '2027-03-01' })
+    expect(parseTask('bring a second chair friday', now)).toMatchObject({ title: 'bring a second chair', due: '2026-12-25' })
+  })
+})
+
+describe('repeats the app doesn’t have', () => {
+  const now = new Date(2026, 11, 22, 10, 0)
+  it.each(['water plants every 3 days', 'gym every 2 weeks', 'gym every mon and wed'])('leaves "%s" whole', (s) => {
+    expect(parseTask(s, now)).toMatchObject({ title: s, due: undefined, repeat: undefined })
+  })
+})

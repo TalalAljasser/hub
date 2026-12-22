@@ -17,6 +17,7 @@ import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, Card, Chip, Empty, Field, IconButton, Sheet } from '../../components/ui'
 import { APP_NAME } from '../../config'
 import { formatNumber, t, tn } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { formatClock, relativeDay, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useNow } from '../../lib/hooks'
@@ -587,7 +588,7 @@ function ExerciseCard({
                   inputMode="numeric"
                   value={s.reps}
                   placeholder={hint ? String(hint.reps) : t('reps')}
-                  onChange={(e) => setAt(j, { reps: e.target.value.replace(/[^\d]/g, '') })}
+                  onChange={(e) => setAt(j, { reps: normalizeDigits(e.target.value).replace(/[^\d]/g, '') })}
                   aria-label={t('Set {n} reps', { n: j + 1 })}
                   autoFocus={focus === `${i}:${j}`}
                 />
@@ -597,7 +598,7 @@ function ExerciseCard({
                   inputMode="decimal"
                   value={s.weight}
                   placeholder={hint?.weight ? String(hint.weight) : t('kg')}
-                  onChange={(e) => setAt(j, { weight: e.target.value.replace(/[^\d.,]/g, '') })}
+                  onChange={(e) => setAt(j, { weight: normalizeDigits(e.target.value).replace(/[^\d.,]/g, '') })}
                   aria-label={t('Set {n} weight in kg', { n: j + 1 })}
                 />
                 <span className="text-xs text-slate-400 dark:text-slate-500">{t('kg')}</span>

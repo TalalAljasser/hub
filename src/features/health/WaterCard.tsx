@@ -2,6 +2,7 @@ import { Droplet, Minus } from 'lucide-react'
 import { useState } from 'react'
 import { Button, Card, IconButton } from '../../components/ui'
 import { t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { useWaterOn } from './data'
 import { WATER_STEPS, formatMl, readAmount } from './food'
 import { addWater, addWaterWithUndo, useNutritionPrefs } from './foodStore'
@@ -57,7 +58,7 @@ export function WaterCard({ date, compact = false }: { date: string; compact?: b
                 className="field w-24 py-1.5"
                 inputMode="numeric"
                 value={custom}
-                onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, ''))}
+                onChange={(e) => setCustom(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
                 placeholder={t('ml')}
                 aria-label={t('Other amount in ml')}
                 enterKeyHint="done"

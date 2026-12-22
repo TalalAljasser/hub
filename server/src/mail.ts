@@ -1,5 +1,5 @@
 /**
- * Email: the server keeps your Gmail and school Outlook (Microsoft 365) sign-ins and talks
+ * Email: the server keeps your Gmail and Outlook (Microsoft 365) sign-ins and talks
  * to their APIs, so Hub can show your inbox and send what you write from any device.
  *
  * Gmail needs a Google Cloud OAuth client: secrets GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
@@ -749,7 +749,7 @@ function decodeEntities(s: string): string {
   return s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e: string) => {
     if (e[0] === '#') {
       const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
-      return Number.isFinite(n) ? String.fromCodePoint(n) : m
+      return Number.isFinite(n) && n <= 0x10ffff ? String.fromCodePoint(n) : m
     }
     return ENTITIES[e.toLowerCase()] ?? m
   })
@@ -762,7 +762,7 @@ export function htmlToText(html: string): string {
       .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, '')
       .replace(/<br\s*\/?>/gi, '\n')
       .replace(/<\/(p|div|tr|li|h[1-6]|blockquote)>/gi, '\n')
-      .replace(/<li[^>]*>/gi, '• ')
+      .replace(/<li\b[^>]*>/gi, '• ')
       .replace(/<[^>]+>/g, ''),
   )
     .replace(/[ \t ]+/g, ' ')

@@ -2,7 +2,8 @@
 # Deploy with: npx wrangler d1 migrations apply hub --remote && npx wrangler deploy
 # Secrets (npx wrangler secret put NAME):
 #   VAPID_PRIVATE_JWK          push key (npm run vapid)
-#   ANTHROPIC_API_KEY          Claude, for the AI features
+#   ANTHROPIC_API_KEY          the owner's own Claude key: only the owner's AI requests use it
+#   AI_KEY_SECRET              32 random bytes, base64url: encrypts the Claude keys other people add for themselves
 #   OWNER_SUB_SHA256           SHA-256 hex of the owner's Dexie Cloud user id: no AI limits, the strongest model, every connection
 #   TESTER_SUBS_SHA256         optional: testers' SHA-256 hex ids, comma-separated, who can use connections that aren't public yet
 #   DEXIE_CLIENT_ID, DEXIE_CLIENT_SECRET   a Dexie Cloud client (dexie-cloud.key) for Delete account

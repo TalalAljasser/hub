@@ -94,6 +94,8 @@ export function safeToSpend(opts: {
 
   let spentBefore = 0
   let spentToday = 0
+  /** Subscriptions paid today: a bill, so not out of today's share. */
+  let billsToday = 0
   let everyday = 0
   const todays: Expense[] = []
   for (const e of opts.expenses) {
@@ -102,6 +104,7 @@ export function safeToSpend(opts: {
     if (v === null) continue
     if (e.date === today) {
       spentToday += v
+      if (matchesSubscription(e, opts.subscriptions)) billsToday += v
       todays.push(e)
     } else spentBefore += v
     if (!isBills(e) && !matchesSubscription(e, opts.subscriptions)) everyday += v
@@ -117,7 +120,7 @@ export function safeToSpend(opts: {
   }
   const upcomingTotal = round(upcoming.reduce((n, r) => n + r.amount, 0))
   const budget = Math.max(0, opts.budget || 0)
-  const perDay = budget > 0 ? round((budget - spentBefore - upcomingTotal) / daysLeft) : 0
+  const perDay = budget > 0 ? round((budget - spentBefore - billsToday - upcomingTotal) / daysLeft) : 0
   const spent = round(spentBefore + spentToday)
   const pace = round(everyday / elapsed)
   return {
@@ -128,7 +131,7 @@ export function safeToSpend(opts: {
     upcomingTotal,
     daysLeft,
     perDay,
-    today: budget > 0 ? round(perDay - spentToday) : 0,
+    today: budget > 0 ? round(perDay - (spentToday - billsToday)) : 0,
     left: budget > 0 ? round(budget - spent - upcomingTotal) : 0,
     pace,
     forecast: round(spent + pace * (daysLeft - 1) + upcomingTotal),

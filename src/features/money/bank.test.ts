@@ -95,3 +95,12 @@ describe('defaultBankCountry', () => {
     expect(defaultBankCountry(undefined, 'en')).toBeUndefined()
   })
 })
+
+describe('shops that sound like transfers', () => {
+  it('counts them as spending', () => {
+    expect(isInternalBank('VODAFONE TOP-UP')).toBe(false)
+    expect(isInternalBank('THE POCKET CAFE')).toBe(false)
+    expect(isInternalBank('Top-up by *1234')).toBe(true)
+    expect(isInternalBank('To pocket GBP Holiday')).toBe(true)
+  })
+})

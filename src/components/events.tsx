@@ -201,7 +201,7 @@ function EventEditorInner({ event, onClose }: { event: CalEvent; onClose: () => 
     for (const k of ['start', 'end', 'location', 'notes', 'repeat', 'repeatUntil'] as const) {
       if (!clean[k]) delete clean[k]
     }
-    if (!clean.repeat) delete clean.repeatUntil
+    if (!clean.repeat || (clean.repeatUntil && clean.repeatUntil < clean.date)) delete clean.repeatUntil
     setBusy(true)
     setErr('')
     try {

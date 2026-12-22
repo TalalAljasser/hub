@@ -316,3 +316,14 @@ describe('preview', () => {
     expect(matchTyped(coffees, taps)).toEqual(new Set(coffees.map((c) => c.id)))
   })
 })
+
+describe('awkward bank columns', () => {
+  it('never takes Value Date for the amount', () => {
+    const rows = parseCsv('Date,Value Date,Description,Amount\n01/12/2026,02/12/2026,Tesco,-12.50\n03/12/2026,04/12/2026,Uber,-8.00\n')
+    expect(guessMapping(rows)).toMatchObject({ date: 0, description: 2, amount: 3 })
+  })
+  it('reads one Debit/Credit column as a direction, not two amounts', () => {
+    const rows = parseCsv('Date,Description,Debit/Credit,Amount\n01/12/2026,Tesco,Debit,12.50\n03/12/2026,Uber,Debit,8.00\n')
+    expect(guessMapping(rows)).toMatchObject({ amount: 3, moneyIn: -1 })
+  })
+})

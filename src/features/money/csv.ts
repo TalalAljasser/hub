@@ -241,7 +241,8 @@ export function isRevolut(header: string[] | undefined): boolean {
 export function isInternalRevolut(type: string, product: string, description: string): boolean {
   const t = type.trim().toUpperCase()
   if (t === 'TOPUP' || t === 'EXCHANGE') return true
-  if (/^(to|from)\s+(pocket|savings|vault)|\b(pocket|vault)\b/i.test(description)) return true
+  // Worded as a move, so a shop with "Pocket" in its name still counts as spending.
+  if (/^(to|from)\s+(pocket|savings|vault)\b|^(to|from)\s.*\b(pocket|vault)$|^(pocket|vault)\s+(withdrawal|deposit|transfer|top)/i.test(description.trim())) return true
   const p = product.trim().toLowerCase()
   return p === 'savings' || p === 'deposit'
 }
@@ -379,9 +380,17 @@ export function guessMapping(rows: string[][]): ColumnMapping {
 
   let date = find(FIND.date)
   if (date < 0) date = first.findIndex((_, i) => sample.length > 0 && sample.every((r) => parseDate(r[i] ?? '') !== null))
-  const debit = find(FIND.debit)
-  const credit = find(FIND.credit)
-  let amount = find(FIND.amount, [debit, credit])
+  // "Value Date" is a date, never the amount.
+  const dates = names.flatMap((n, i) => (/\bdate\b|تاريخ/i.test(n) ? [i] : []))
+  let debit = find(FIND.debit, dates)
+  let credit = find(FIND.credit, dates)
+  let amount = find(/amount|مبلغ/i, [...dates, debit, credit])
+  if (amount < 0) amount = find(FIND.amount, [...dates, debit, credit])
+  // One "Debit/Credit" column says which way the money went; it isn't two amounts.
+  if (debit >= 0 && debit === credit) {
+    if (amount < 0) amount = debit
+    debit = credit = -1
+  }
   let moneyIn = -1
   if (debit >= 0 && credit >= 0) {
     amount = debit

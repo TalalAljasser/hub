@@ -102,12 +102,17 @@ export interface NudgeReminder {
 /**
  * At most one nudge a day at `time`: on the day someone becomes due, and again each week
  * they stay overdue. Logging a call re-plans it, so you're not nagged after you've called.
+ * Someone never logged counts from the day they were added: "due today" would move along
+ * with every re-plan and nudge daily.
  */
-export function nudgeReminders(people: (Touchable & Pick<Person, 'name'>)[], now: Date, days: number, time: string): NudgeReminder[] {
+export function nudgeReminders(people: (Touchable & Pick<Person, 'name'> & Partial<Pick<Person, 'createdAt'>>)[], now: Date, days: number, time: string): NudgeReminder[] {
   const [hh, mm] = time.split(':').map(Number)
   if (!Number.isFinite(hh) || !Number.isFinite(mm)) return []
   const today = keyOf(now)
-  const states = getInTouch(people, today)
+  const states = getInTouch(people, today).map((s) => {
+    const added = s.person.lastContact || !s.person.createdAt ? today : keyOf(new Date(s.person.createdAt))
+    return added < today ? { ...s, due: added } : s
+  })
   const out: NudgeReminder[] = []
   for (let i = 0; i < days; i++) {
     const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hh, mm)

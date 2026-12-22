@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { newId } from '../../db'
 import { Button, ColorPicker, Field, IconButton, Sheet } from '../../components/ui'
 import { LANG, formatNumber, t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { addMinutesToTime, todayKey } from '../../lib/dates'
 import { COLORS, type CalEvent, type ColorName, type Course } from '../../types'
 import { useSchoolPrefs } from './prefs'
@@ -151,7 +152,7 @@ export function CourseSheet({
               className="field"
               inputMode="numeric"
               value={travel}
-              onChange={(e) => setTravel(e.target.value.replace(/[^\d]/g, ''))}
+              onChange={(e) => setTravel(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
               placeholder={formatNumber(schoolPrefs.travelMinutes)}
               aria-describedby="travel-hint"
             />

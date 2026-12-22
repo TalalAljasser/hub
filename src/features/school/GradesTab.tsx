@@ -80,7 +80,7 @@ export function GradesTab({
     for (const c of courses) {
       if (typeof c.gradePoints === 'number' && Number.isFinite(c.gradePoints)) await setGradePoints(c.id, convertPoints(c.gradePoints, scale, to))
     }
-    await setPref({ scale: to })
+    await setPref({ scale: to, ...(pref.gpaGoal ? { gpaGoal: convertPoints(pref.gpaGoal, scale, to) } : {}) })
   }
 
   const newItem = (c: Course) => {

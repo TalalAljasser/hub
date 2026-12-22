@@ -241,7 +241,7 @@ async function userRoute(req: Request, env: Env, device: Device): Promise<Respon
   }
   if (m === 'GET' && pathname === '/health-days') return getHealthDays(env)
   if (m === 'POST' && pathname === '/health-days/ack') return ackHealthDays(env, parseJson(await readBody(req)))
-  // AI: each request is counted against the user's day, the device's rate and the month's budget (limits.ts).
+  // AI: runs on the user's own Claude key, within each device's rate limits; the owner's cost is recorded by month (limits.ts).
   if (m === 'POST' && pathname === '/ai/draft') return aiRoute(req, env, device.id, 'draft')
   if (m === 'POST' && pathname === '/ai/run') return aiRoute(req, env, device.id, 'run')
   if (pathname === '/ai/key') {
