@@ -20,6 +20,15 @@ export interface Release {
 /** Newest first. */
 export const CHANGELOG: Release[] = [
   {
+    version: '1.1.1',
+    highlights: [
+      msg('Quick add reads times and dates better: “lunch 12 to 1” now ends at 1, and “buy 2 m of cable” no longer gets a date.'),
+      msg('Spending is counted more accurately, and more kinds of bank statement import correctly.'),
+      msg('Cancelled events from calendar links no longer show, and late events keep their end time.'),
+      msg('Reminders follow you when you change time zone, and stay with your account on a shared device.'),
+    ],
+  },
+  {
     version: '1.1.0',
     highlights: [
       msg('AI now runs on your own Claude account. Add your Claude API key in Settings → Connections → AI to use Ask, Brain dump, Snap and the rest.'),

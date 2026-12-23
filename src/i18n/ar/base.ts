@@ -481,6 +481,14 @@ export const BASE_AR: Catalogue = {
   'Now in Arabic, right to left, with Arabic dates and your choice of digits. Pick a language in Settings → Appearance.': 'التطبيق الآن بالعربية، من اليمين إلى اليسار، بتواريخ عربية وأرقام من اختيارك. اختر اللغة من الإعدادات ← المظهر.',
   'Choose which day your week starts on, in Settings → Appearance.': 'اختر اليوم الذي يبدأ به أسبوعك، من الإعدادات ← المظهر.',
   'AI answers in your language.': 'يجيبك الذكاء الاصطناعي بلغتك.',
+  'Quick add reads times and dates better: “lunch 12 to 1” now ends at 1, and “buy 2 m of cable” no longer gets a date.':
+    'أصبحت الإضافة السريعة أدق في قراءة الأوقات والتواريخ: فالموعد من 12 إلى 1 ينتهي الآن عند 1، ولم تعد الكميات تُقرأ كأنها تواريخ.',
+  'Spending is counted more accurately, and more kinds of bank statement import correctly.':
+    'أصبح حساب الإنفاق أدق، وصارت أنواع أكثر من كشوف الحسابات البنكية تُستورد بشكل صحيح.',
+  'Cancelled events from calendar links no longer show, and late events keep their end time.':
+    'لم تعد الأحداث الملغاة من روابط التقويم تظهر، وتحتفظ الأحداث المتأخرة بوقت انتهائها.',
+  'Reminders follow you when you change time zone, and stay with your account on a shared device.':
+    'تتبعك التذكيرات عند تغيير المنطقة الزمنية، وتبقى مرتبطة بحسابك على الجهاز المشترك.',
   'AI now runs on your own Claude account. Add your Claude API key in Settings → Connections → AI to use Ask, Brain dump, Snap and the rest.':
     'أصبح الذكاء الاصطناعي يعمل على حسابك أنت لدى Claude. أضف مفتاح Claude API الخاص بك من الإعدادات ← الاتصالات ← الذكاء الاصطناعي لتستخدم «اسأل» و«تفريغ الأفكار» و«التقاط» وغيرها.',
   'Your key is checked with Anthropic, kept encrypted and used only for your own requests. You pay Anthropic for what you use; there are no daily limits.':
