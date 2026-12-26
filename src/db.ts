@@ -3,6 +3,7 @@ import dexieCloud from 'dexie-cloud-addon'
 import { APP_NAME, SYNC_URL as SYNC_ADDRESS } from './config'
 import type { Application } from './features/school/applications'
 import { t } from './i18n'
+import { noCloud } from './lib/noCloud'
 import { OLD_ID_PREFIXES, hasOldId, mergeCopies, oldId, privateId, toPrivateRows, withoutSync } from './lib/privateId'
 import type {
   Assessment,
@@ -199,7 +200,9 @@ export const DATA_TABLES = [
   'applications',
 ] as const
 
-if (SYNC_URL) {
+if (!SYNC_URL) {
+  db.cloud = noCloud()
+} else {
   db.cloud.configure({
     databaseUrl: SYNC_URL,
     // Works without signing in; sign in from Settings to start syncing.
