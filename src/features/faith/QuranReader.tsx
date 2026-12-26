@@ -1,7 +1,7 @@
 import { Bookmark, BookmarkCheck, BookOpenCheck, ChevronLeft, ChevronRight, Loader2, Pause, Play, Settings2, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '../../components/Toast'
-import { Button, IconButton, cx } from '../../components/ui'
+import { Button, IconButton, cx, useScrollLock } from '../../components/ui'
 import { db, deleteOwn, putOwn } from '../../db'
 import { LANG, formatNumber, t, tn } from '../../i18n'
 import { todayKey } from '../../lib/dates'
@@ -66,13 +66,9 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !settings && onClose()
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
-    }
+    return () => window.removeEventListener('keydown', onKey)
   }, [onClose, settings])
+  useScrollLock(true)
 
   const ready = load.state === 'ready'
   const goTo = useCallback((n: number, smooth = false) => {

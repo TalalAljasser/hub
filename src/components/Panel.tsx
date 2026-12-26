@@ -1,7 +1,7 @@
 import { ChevronLeft, X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { t } from '../i18n'
-import { IconButton, cx, useModal } from './ui'
+import { IconButton, cx, useModal, useScrollLock } from './ui'
 
 /**
  * A section opened from the hub: full screen on a phone, a large floating
@@ -25,6 +25,7 @@ export function Panel({
   const box = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   useModal(box, !closing)
+  useScrollLock(!closing)
 
   useEffect(() => {
     if (closing) return
@@ -35,12 +36,7 @@ export function Panel({
       onClose()
     }
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
-    }
+    return () => window.removeEventListener('keydown', onKey)
   }, [onClose, closing])
 
   // Start each section (and each page inside one) at the top. Focus left on a button

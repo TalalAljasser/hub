@@ -70,5 +70,10 @@ export default defineConfig(({ mode }) => ({
   server: { host: true },
   build: { chunkSizeWarningLimit: 800 },
   // Vitest's own default excludes, plus .claude/ (other worktrees of this repo: their tests aren't this copy's).
-  test: { environment: 'node', exclude: ['**/node_modules/**', '**/.git/**', '.claude/**'] },
+  // Blank addresses: tests must never reach the live sync service or server named in .env.
+  test: {
+    environment: 'node',
+    exclude: ['**/node_modules/**', '**/.git/**', '.claude/**'],
+    env: { VITE_DEXIE_CLOUD_URL: '', VITE_PUSH_URL: '', VITE_VAPID_PUBLIC_KEY: '' },
+  },
 }))

@@ -213,6 +213,22 @@ export function useModal(ref: RefObject<HTMLElement | null>, open: boolean) {
   }, [ref, open])
 }
 
+let scrollLocks = 0
+
+/**
+ * Keeps the page behind from scrolling while `on`. Counted, because these overlap: search
+ * can open a section and leave after it, and each used to put back what it had found.
+ */
+export function useScrollLock(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    if (scrollLocks++ === 0) document.body.style.overflow = 'hidden'
+    return () => {
+      if (--scrollLocks === 0) document.body.style.overflow = ''
+    }
+  }, [on])
+}
+
 /** When an open sheet last went away without closing (swapped for another). */
 let sheetSwappedAt = -Infinity
 
@@ -258,13 +274,9 @@ export function Sheet({
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
-    }
+    return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
+  useScrollLock(open)
 
   if (!mounted) return null
   return (

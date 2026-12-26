@@ -15,7 +15,7 @@ import {
   User,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useMoneyPrefs } from '../features/money/hooks'
 import { parseCommand } from '../features/hub/commands'
 import { commandRows } from '../features/hub/runCommand'
@@ -32,7 +32,7 @@ import type { Go, Route } from '../lib/hooks'
 import { SECTIONS } from '../sections'
 import { addTaskFromText } from '../store'
 import { toast } from './Toast'
-import { cx, usePresence } from './ui'
+import { cx, usePresence, useScrollLock } from './ui'
 
 interface Result {
   key: string
@@ -251,13 +251,7 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
     })
   const active = Math.min(sel, Math.max(rows.length - 1, 0))
 
-  useEffect(() => {
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.body.style.overflow = prev
-    }
-  }, [])
+  useScrollLock(!closing)
 
   const choose = async (row: Row | undefined) => {
     if (!row || busy) return

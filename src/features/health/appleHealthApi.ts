@@ -42,6 +42,11 @@ function keepLink(url: string) {
   }
 }
 
+/** After signing out: the next person to use this device mustn't be shown the link. */
+export function forgetHealthLink() {
+  keepLink('')
+}
+
 export async function createHealthLink(): Promise<string> {
   const { url } = await serverApi<{ url: string }>('/health-link', 'POST')
   keepLink(url)

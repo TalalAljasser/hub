@@ -25,6 +25,8 @@ export interface Task {
   remindBefore?: number
   /** Snoozed: kept out of Today until this date, yyyy-MM-dd. */
   snoozedUntil?: string
+  /** The due date a snooze moved, so unsnoozing can put it back. */
+  snoozedFrom?: string
   /** Board column for open tasks; missing means 'todo'. */
   status?: 'todo' | 'doing'
   /** How much energy it takes, so low-recovery days can suggest the easy ones. */
@@ -599,6 +601,8 @@ export interface RoutineLog {
   date: string
   /** Indexes of the steps ticked off */
   done: number[]
+  /** How many steps the routine had that day, so adding one later doesn't break past days. */
+  total?: number
   updatedAt: number
 }
 
