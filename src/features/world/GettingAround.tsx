@@ -7,7 +7,7 @@ import { formatClock } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useOnline } from '../../lib/hooks'
 import { inLondon, useProfile } from '../../lib/profile'
-import { stopDetail, useLineStatuses, useTransitPrefs, type SavedStop } from './live'
+import { restoreStop, stopDetail, useLineStatuses, useTransitPrefs, type SavedStop } from './live'
 import { LinePicker } from './LinePicker'
 import { RainNotice } from './RainNotice'
 import { StopSearch } from './StopSearch'
@@ -34,10 +34,10 @@ export function GettingAround() {
   }
 
   async function removeStop(stop: SavedStop) {
-    const before = prefs.stops
-    await setPrefs({ stops: before.filter((s) => s.id !== stop.id) })
+    const index = prefs.stops.findIndex((s) => s.id === stop.id)
+    await setPrefs({ stops: prefs.stops.filter((s) => s.id !== stop.id) })
     haptic('warning')
-    toast(t('Removed {name}', { name: stop.name }), { undo: () => setPrefs({ stops: before }) })
+    toast(t('Removed {name}', { name: stop.name }), { undo: () => restoreStop(stop, index) })
   }
 
   async function moveStop(i: number, dir: -1 | 1) {

@@ -126,6 +126,8 @@ export interface Course {
   teacher?: string
   /** Final grade points if known (e.g. 4.0 or 5.0 scale); otherwise worked out from assessments. */
   gradePoints?: number
+  /** The final grade as first entered, and on which GPA scale, kept across scale switches. */
+  gradePointsFrom?: { scale: 4 | 5; points: number }
   /** Minutes it takes to get to this course's classes and exams (leave-by alerts); missing = the default. */
   travelMinutes?: number
   archived: 0 | 1

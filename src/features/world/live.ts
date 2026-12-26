@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
-import { usePref } from '../../lib/prefs'
+import { updatePref, usePref } from '../../lib/prefs'
 import { fetchArrivals, fetchLineStatuses, type Arrival, type LineStatus } from './tfl'
 
 /** A stop or station you follow. */
@@ -28,6 +28,15 @@ export function stopDetail(stop: Pick<SavedStop, 'letter' | 'towards'>): string 
 
 export function useTransitPrefs() {
   return usePref<TransitPrefs>('transit', DEFAULT_TRANSIT)
+}
+
+/** Undo of a removal: puts only that stop back into what's saved now, so later changes stay. */
+export async function restoreStop(stop: SavedStop, index: number): Promise<void> {
+  await updatePref<TransitPrefs>('transit', (saved) => {
+    const stops = saved?.stops ?? []
+    if (stops.some((s) => s.id === stop.id)) return null
+    return { stops: [...stops.slice(0, index), stop, ...stops.slice(index)] }
+  })
 }
 
 /* ---------- Live data that refreshes itself ---------- */

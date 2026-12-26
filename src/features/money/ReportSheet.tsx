@@ -182,15 +182,17 @@ function ReportBody({ report: r, cur, isCurrent }: { report: MonthReport; cur: s
         </section>
       )}
 
-      {r.subscriptions.active > 0 && (
+      {r.subscriptions.active + r.subscriptions.otherCount > 0 && (
         <section>
           <h3 className="mb-1.5 text-sm font-semibold">{t('Subscriptions')}</h3>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            {tx(
-              '{count} active, about {amount} a month.',
-              { amount: <span className="font-medium text-slate-700 tabular-nums dark:text-slate-200">{formatMoney(r.subscriptions.monthly, cur)}</span> },
-              { count: r.subscriptions.active },
-            )}
+            {r.subscriptions.active > 0 &&
+              tx(
+                '{count} active, about {amount} a month.',
+                { amount: <span className="font-medium text-slate-700 tabular-nums dark:text-slate-200">{formatMoney(r.subscriptions.monthly, cur)}</span> },
+                { count: r.subscriptions.active },
+              )}
+            {r.subscriptions.otherCount > 0 && <span className="block">{t('+ {count} in other currencies', { count: r.subscriptions.otherCount })}</span>}
           </p>
           {r.subscriptions.renewed.length > 0 && (
             <ul className="mt-1 space-y-0.5 text-sm">

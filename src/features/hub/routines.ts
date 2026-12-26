@@ -68,7 +68,9 @@ export function toggleStep(done: number[], i: number): number[] {
  * yesterday while today is still to do).
  */
 export function routineStreak(r: Pick<Routine, 'id' | 'steps'>, logs: RoutineLog[], today: string): number {
-  const complete = new Set(logs.filter((l) => l.routineId === r.id && progressOf(r, l).complete).map((l) => l.date))
+  // A past day is judged by the steps it had then (logs from before `total` use today's).
+  const finished = (l: RoutineLog) => (l.date < today && l.total ? new Set(l.done).size >= l.total : progressOf(r, l).complete)
+  const complete = new Set(logs.filter((l) => l.routineId === r.id && finished(l)).map((l) => l.date))
   let day = complete.has(today) ? today : toKey(addDays(fromKey(today), -1))
   let n = 0
   while (complete.has(day) && n < 3660) {

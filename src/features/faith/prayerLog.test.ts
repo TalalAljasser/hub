@@ -1,6 +1,7 @@
+import type { PrayerKey } from '../../lib/prayer'
 import { describe, expect, it } from 'vitest'
 import type { PrayerLog } from '../../types'
-import { dayStatus, daysOf, markCounts, missedPrayers, nextMakeUp, onTimeStreak, qadaStatus, withMark } from './prayerLog'
+import { dayStatus, daysOf, markCounts, missedPrayers, nextMakeUp, onTimeStreak, qadaStatus, withMark, notYet, todayRows } from './prayerLog'
 
 const all = (mark: 'ontime' | 'late' | 'missed' | 'qada') => ({ fajr: mark, dhuhr: mark, asr: mark, maghrib: mark, isha: mark })
 const log = (date: string, marks: PrayerLog['marks']): PrayerLog => ({ id: `#p-${date}`, date, marks, updatedAt: 0 })
@@ -81,5 +82,26 @@ describe('days', () => {
     expect(week.map((d) => d.date)).toEqual(['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09'])
     expect(week[6].marks).toEqual({ fajr: 'late' })
     expect(markCounts(week)).toEqual({ ontime: 5, late: 1, missed: 0, qada: 0 })
+  })
+})
+
+describe('the Today card', () => {
+  const at = (day: number, h: number, m = 0) => new Date(2027, 5, day, h, m)
+  const time = (key: PrayerKey, t: Date) => ({ key, name: key, time: t, isPrayer: key !== 'sunrise' })
+
+  it('keeps all five prayers when some have no time', () => {
+    expect(todayRows([time('dhuhr', at(20, 12)), time('asr', at(20, 18))]).map((p) => p.key)).toEqual(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'])
+    expect(todayRows(null).map((p) => p.key)).toEqual(['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'])
+    expect(todayRows([time('sunrise', at(20, 6))]).map((p) => p.key)).toContain('sunrise')
+  })
+
+  it('opens an after-midnight Isha once Maghrib has passed', () => {
+    const maghrib = at(20, 22)
+    const isha = at(21, 1, 7)
+    expect(notYet('isha', isha, maghrib, '2027-06-20', at(20, 21))).toBe(true)
+    expect(notYet('isha', isha, maghrib, '2027-06-20', at(20, 22, 30))).toBe(false)
+    // An Isha the same evening still waits for its time.
+    expect(notYet('isha', at(20, 23), maghrib, '2027-06-20', at(20, 22, 30))).toBe(true)
+    expect(notYet('maghrib', maghrib, maghrib, '2027-06-20', at(20, 21))).toBe(true)
   })
 })

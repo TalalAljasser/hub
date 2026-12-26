@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Field, Segmented, Sheet } from '../../components/ui'
 import { formatNumber, t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { haptic } from '../../lib/haptics'
 import type { QuranPrefs, TextSize } from './quran'
 import { RECITERS, TRANSLATIONS } from './quranApi'
@@ -47,7 +48,7 @@ export function ReaderSettings({
         >
           <div className="flex-1">
             <Field label={t('Go to ayah')}>
-              <input className="field" type="number" inputMode="numeric" min={1} max={ayahs} placeholder={`${formatNumber(1)}–${formatNumber(ayahs)}`} value={jump} onChange={(e) => setJump(e.target.value)} />
+              <input className="field" type="text" inputMode="numeric" placeholder={`${formatNumber(1)}–${formatNumber(ayahs)}`} value={jump} onChange={(e) => setJump(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))} />
             </Field>
           </div>
           <Button type="submit" disabled={!valid}>

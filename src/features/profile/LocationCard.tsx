@@ -9,6 +9,7 @@ import { DEFAULT_PRAYER, METHODS, hasLocation, prayerTimesFor, type MethodKey, t
 import { useProfile } from '../../lib/profile'
 import { homeOf, locatedHome } from './actions'
 import { setHome, setHomeByName } from './location'
+import { typedCoordinate } from './places'
 import { PlacePicker, PlaceText } from './PlacePicker'
 import { useLocation } from './useLocation'
 
@@ -144,8 +145,8 @@ function NumberInput({ value, onChange, placeholder }: { value?: number; onChang
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
         if (text === null) return
-        const n = parseFloat(text.replace('−', '-'))
-        onChange(Number.isFinite(n) ? n : undefined)
+        const n = typedCoordinate(text)
+        if (n !== null) onChange(n)
         setText(null)
       }}
     />

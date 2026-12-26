@@ -100,6 +100,11 @@ export function relativeDay(key: string, now: Date = new Date()): string {
   return formatDate(d, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** A relativeDay label inside a sentence: "today" goes lower case; weekdays and months keep their capital. */
+export function midSentence(label: string): string {
+  return [t('Today'), t('Tomorrow'), t('Yesterday')].includes(label) ? label.toLowerCase() : label
+}
+
 export function isWeekday(d: Date): boolean {
   const day = getDay(d)
   return day !== 0 && day !== 6

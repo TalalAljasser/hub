@@ -9,6 +9,7 @@ import { createPayLink, DEFAULT_APPLE_PAY, PAY_LINK_KEY, pullPayments, removePay
 import { useNow, useOnline, useSetting } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
 import { PUSH_CONFIGURED } from '../../lib/push'
+import { currentLink } from '../connect/linkCopy'
 import { noteServerError, serverErrorMessage } from '../profile/serverAccess'
 import { ServerGated } from '../profile/ServerNote'
 
@@ -52,7 +53,8 @@ export function ApplePayCard(props: { onSeeSpending: () => void }) {
 /** Set up the iPhone automation that sends each card tap to Hub. */
 function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
   const [prefs] = usePref<ApplePayPrefs>('applepay', DEFAULT_APPLE_PAY)
-  const [saved, setSaved] = useSetting<{ url?: string }>(PAY_LINK_KEY, {})
+  const [saved, setSaved] = useSetting<{ url?: string; made?: number }>(PAY_LINK_KEY, {})
+  const link = currentLink(saved, prefs)
   const user = useObservable(db.cloud.currentUser)
   const online = useOnline()
   const now = useNow(30_000).getTime()
@@ -78,14 +80,13 @@ function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
 
   const make = () =>
     run(async () => {
-      const url = await createPayLink()
-      await setSaved({ url })
+      await setSaved(await createPayLink())
     })
   const off = () =>
     run(async () => {
       if (!confirm(t('Turn off Apple Pay auto-log? The iPhone automation stops working. Payments already in Money stay.'))) return
       await removePayLink()
-      await setSaved({ url: undefined })
+      await setSaved({ url: undefined, made: undefined })
     })
   const check = () =>
     run(async () => {
@@ -93,8 +94,8 @@ function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
       setNote({ text: n ? tn(n, '{n} new payment added.', '{n} new payments added.') : t('Nothing new yet.'), added: n > 0 })
     })
   async function copy() {
-    if (!saved.url) return
-    await navigator.clipboard.writeText(saved.url)
+    if (!link) return
+    await navigator.clipboard.writeText(link)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -110,9 +111,9 @@ function ApplePaySetup({ onSeeSpending }: { onSeeSpending: () => void }) {
 
         {!user?.isLoggedIn ? (
           <p className="text-slate-500 dark:text-slate-400">{t('Sign in to sync first (Settings → Sync & account).')}</p>
-        ) : !prefs.on || !saved.url ? (
+        ) : !link ? (
           <>
-            {prefs.on && !saved.url && (
+            {prefs.on && (
               <p className="text-slate-500 dark:text-slate-400">
                 {prefs.lastAt
                   ? t('It’s set up from another device (last payment {when}). To set it up again here, make a new link (the old one stops working).', {

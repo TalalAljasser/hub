@@ -1,5 +1,6 @@
 import type { IOU } from '../../types'
-import { minorUnits, round } from './format'
+import { minorUnits, round, roundMoney } from './format'
+import { convert, type FxRates } from './fx'
 
 /** Who "me" is in a split. */
 export const ME = 'me'
@@ -103,4 +104,27 @@ export function totals(list: PersonBalance[], currency: string): { owedToMe: num
     else iOwe -= n
   }
   return { owedToMe: round(owedToMe), iOwe: round(iOwe) }
+}
+
+/**
+ * totals() across every currency, converted into `currency`. Balances with no
+ * exchange rate are counted in leftOut…, never silently dropped.
+ */
+export function totalsIn(
+  list: PersonBalance[],
+  currency: string,
+  rates?: FxRates | null,
+): { owedToMe: number; iOwe: number; leftOutOwedToMe: number; leftOutIOwe: number } {
+  const out = { owedToMe: 0, iOwe: 0, leftOutOwedToMe: 0, leftOutIOwe: 0 }
+  for (const c of new Set(list.flatMap((b) => b.nets.map((n) => n.currency)))) {
+    const sum = totals(list, c)
+    const count = (sign: number) => list.filter((b) => b.nets.some((n) => n.currency === c && n.net * sign > 0)).length
+    for (const [side, left, sign] of [['owedToMe', 'leftOutOwedToMe', 1], ['iOwe', 'leftOutIOwe', -1]] as const) {
+      if (!sum[side]) continue
+      const v = c === currency ? sum[side] : convert(sum[side], c, currency, rates)
+      if (v === null) out[left] += count(sign)
+      else out[side] += v
+    }
+  }
+  return { ...out, owedToMe: roundMoney(out.owedToMe, currency), iOwe: roundMoney(out.iOwe, currency) }
 }

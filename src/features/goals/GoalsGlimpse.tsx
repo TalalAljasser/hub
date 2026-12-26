@@ -35,7 +35,7 @@ export function GoalsGlimpse({ go }: { go: Go }) {
       className="card cursor-pointer p-3.5 transition outline-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500 active:scale-[0.99] md:p-4 dark:hover:border-slate-700"
     >
       <div className="mb-2 flex items-center gap-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500 text-white">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-violet-500 text-white">
           <Target size={16} strokeWidth={2.25} />
         </span>
         <span className="text-[15px] font-semibold tracking-tight">{t('Goals')}</span>

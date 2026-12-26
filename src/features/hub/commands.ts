@@ -82,7 +82,7 @@ export function parseCommand(raw: string, opts: { ai: boolean }): Command[] {
   if (opts.ai) {
     m = /^ask(?:\s+hub)?:?\s+(.+)$/i.exec(text)
     if (m) out.push({ kind: 'ask', question: m[1] })
-    else if (text.endsWith('?') && text.length > 8) out.push({ kind: 'ask', question: text })
+    else if (/[?؟]$/.test(text) && text.length > 8) out.push({ kind: 'ask', question: text })
   }
   return out
 }

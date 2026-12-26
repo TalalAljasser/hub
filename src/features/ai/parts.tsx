@@ -4,7 +4,7 @@ import { useLists } from '../../components/tasks'
 import { Button, cx } from '../../components/ui'
 import { haptic } from '../../lib/haptics'
 import { msg, t, tn } from '../../i18n'
-import { useDictation } from '../../lib/mail'
+import type { useDictation } from '../../lib/mail'
 import { PRIORITY_LABELS, type Priority } from '../../types'
 import { AiKeyForm } from './AiKey'
 import { draftsReady, type Draft, type EmailDraft, type EventDraft, type IdeaDraft, type TaskDraft } from './items'
@@ -55,7 +55,8 @@ export function ErrorNote({ text, onRetry }: { text: string; onRetry?: () => voi
 
 /**
  * A text box you can type into or talk to (the browser's dictation). `value` is what's
- * typed; words still being heard show underneath while talking.
+ * typed; words still being heard show underneath while talking. The caller owns the
+ * dictation, so it can take those words too.
  */
 export function TalkBox({
   value,
@@ -63,14 +64,15 @@ export function TalkBox({
   placeholder,
   rows = 7,
   disabled,
+  dictation,
 }: {
   value: string
   onChange: (v: string) => void
   placeholder: string
   rows?: number
   disabled?: boolean
+  dictation: ReturnType<typeof useDictation>
 }) {
-  const dictation = useDictation((heard) => onChange(value ? `${value.replace(/\s+$/, '')} ${heard}` : heard))
   return (
     <div>
       <div className="relative">
@@ -121,6 +123,11 @@ const GROUPS: { kind: Draft['kind']; title: string; icon: ReactNode }[] = [
 
 const small = 'field py-1.5 text-sm'
 
+function draftLabel(d: Draft): string {
+  const name = (d.kind === 'idea' ? d.text : d.kind === 'email' ? d.subject || d.notes : d.title).trim().slice(0, 80)
+  return name ? t('Add this: {name}', { name }) : t('Add this')
+}
+
 /** Every draft as a card with a tick box; changes go straight back through onChange. */
 export function DraftList({ drafts, onChange }: { drafts: Draft[]; onChange: (next: Draft[]) => void }) {
   const lists = useLists()
@@ -153,7 +160,8 @@ export function DraftList({ drafts, onChange }: { drafts: Draft[]; onChange: (ne
                       haptic()
                       update(d.key, { on: e.target.checked })
                     }}
-                    aria-label={d.on ? t('Don’t add this') : t('Add this')}
+                    // Names the draft; ticked means it will be added.
+                    aria-label={draftLabel(d)}
                     className="mt-2 h-4 w-4 shrink-0 accent-accent-600"
                   />
                   <div className="min-w-0 flex-1 space-y-2">

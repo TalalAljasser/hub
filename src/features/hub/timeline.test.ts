@@ -89,6 +89,12 @@ describe('buildTimeline', () => {
     expect(t.items[i + 1]).toBe(freeNow)
   })
 
+  it('keeps an event past midnight going to the end of the day', () => {
+    const t = buildTimeline({ day: '2026-12-09', now: at('20:00'), events: [ev('Wedding', '18:00', '01:00', { endDate: '2026-12-10' })], tasks: [], exams: [] })
+    expect(t.items.find((i) => i.title === 'Wedding')).toMatchObject({ end: 24 * 60, until: 60, live: true })
+    expect(t.items.filter((i) => i.kind === 'free')).toEqual([])
+  })
+
   it('skips gaps shorter than the minimum', () => {
     const t = buildTimeline({
       day: '2026-12-10',

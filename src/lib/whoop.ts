@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { db } from '../db'
 import { t } from '../i18n'
 import { addToHistory, type WhoopDay } from '../features/health/coach'
+import { serverErrorMessage } from '../features/profile/serverAccessLogic'
 import { dayKeyOf } from './dates'
 import { useSetting } from './hooks'
 import { PUSH_CONFIGURED, serverApi } from './push'
@@ -73,6 +74,11 @@ async function remember(data: WhoopSummary): Promise<void> {
   })
 }
 
+/** Drops the saved summary, so the next look asks the server again. */
+export function forgetWhoopCache(): Promise<void> {
+  return db.kv.delete(KEY)
+}
+
 /** Opens Whoop's sign-in page; it comes back to Hub when done. */
 export async function connectWhoop(): Promise<void> {
   const { url } = await serverApi<{ url: string }>('/whoop/start', 'POST', { returnTo: location.origin + location.pathname })
@@ -85,6 +91,19 @@ export async function disconnectWhoop(): Promise<void> {
   await serverApi('/whoop', 'DELETE')
   await db.kv.put({ key: KEY, value: EMPTY })
   await db.kv.delete(HISTORY_KEY)
+}
+
+/** Calls `retry` when the connection comes back or the app is opened again. Returns the way to stop. */
+export function onBackAgain(retry: () => void): () => void {
+  const again = () => {
+    if (document.visibilityState === 'visible') retry()
+  }
+  window.addEventListener('online', again)
+  document.addEventListener('visibilitychange', again)
+  return () => {
+    window.removeEventListener('online', again)
+    document.removeEventListener('visibilitychange', again)
+  }
 }
 
 /**
@@ -110,7 +129,7 @@ export function useWhoop(enabled = true): {
     try {
       await fetchWhoop()
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('Couldn’t load Whoop.'))
+      setError(serverErrorMessage(e, t('Couldn’t load Whoop.')))
     } finally {
       setLoading(false)
     }
@@ -120,6 +139,10 @@ export function useWhoop(enabled = true): {
   const stale = loaded && Date.now() - data.updatedAt > STALE
   useEffect(() => {
     if (stale) void refresh()
+  }, [stale, refresh])
+  // Still stale after being offline or an error: try again, or it would wait for a remount.
+  useEffect(() => {
+    if (stale) return onBackAgain(() => void refresh())
   }, [stale, refresh])
 
   return { data, loading, error, available: PUSH_CONFIGURED && enabled, refresh }

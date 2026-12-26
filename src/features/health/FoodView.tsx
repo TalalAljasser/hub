@@ -1,15 +1,14 @@
-import { addDays } from 'date-fns'
 import { Camera, ChevronLeft, ChevronRight, Plus, Settings2, Trash2, Utensils } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { SwipeRow } from '../../components/SwipeRow'
 import { Button, Card, Empty, IconButton, Sheet, cx } from '../../components/ui'
 import { formatNumber, t, tn } from '../../i18n'
 import { AI_CONFIGURED } from '../../lib/ai'
-import { formatTime, fromKey, relativeDay, toKey, todayKey } from '../../lib/dates'
+import { formatTime, relativeDay, todayKey } from '../../lib/dates'
 import { useNow, useOnline } from '../../lib/hooks'
 import type { Meal } from '../../types'
 import { useMealsOn } from './data'
-import { MEAL_KINDS, dayTotals, sortMeals } from './food'
+import { MEAL_KINDS, dayTotals, shiftDay, sortMeals } from './food'
 import { FoodGoals } from './FoodGoals'
 import { deleteMeal, useNutritionPrefs } from './foodStore'
 import { MealSheet } from './MealSheet'
@@ -24,13 +23,14 @@ type Editing = { meal: Meal | null; photo?: File }
 export function FoodView() {
   const now = useNow(60_000)
   const today = todayKey(now)
-  const [date, setDate] = useState(today)
+  const [picked, setPicked] = useState<string | null>(null)
+  const date = picked ?? today
   const [editing, setEditing] = useState<Editing | null>(null)
   const [goals, setGoals] = useState(false)
   const online = useOnline()
   const meals = sortMeals(useMealsOn(date))
 
-  const shift = (n: number) => setDate((d) => toKey(addDays(fromKey(d), n)))
+  const shift = (n: number) => setPicked((p) => shiftDay(p, today, n))
 
   return (
     <div className="space-y-4">
@@ -38,7 +38,7 @@ export function FoodView() {
         <IconButton label={t('Day before')} onClick={() => shift(-1)}>
           <ChevronLeft size={18} className="rtl:-scale-x-100" />
         </IconButton>
-        <button type="button" className="font-semibold" onClick={() => setDate(today)} disabled={date === today}>
+        <button type="button" className="tap-target relative font-semibold" onClick={() => setPicked(null)} disabled={date === today}>
           {relativeDay(date, now)}
         </button>
         <IconButton label={t('Day after')} onClick={() => shift(1)} disabled={date >= today}>

@@ -20,6 +20,15 @@ export interface Release {
 /** Newest first. */
 export const CHANGELOG: Release[] = [
   {
+    version: '1.2.0',
+    highlights: [
+      msg('Over 140 fixes across the app, from days and times to money, reminders and sync.'),
+      msg('Quick add understands more ways of writing a date or time, in English and Arabic.'),
+      msg('If the vault locks while you’re writing a note, your text is there when you open it again.'),
+      msg('Screens fit small phones better, and the keyboard and screen readers work more smoothly.'),
+    ],
+  },
+  {
     version: '1.1.1',
     highlights: [
       msg('Quick add reads times and dates better: “lunch 12 to 1” now ends at 1, and “buy 2 m of cable” no longer gets a date.'),

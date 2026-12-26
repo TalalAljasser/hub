@@ -147,7 +147,7 @@ export function AboutSheet({ open, onClose }: { open: boolean; onClose: () => vo
     <Sheet open={open} onClose={onClose} title={t('About {app}', { app: APP_NAME })}>
       <div className="space-y-5">
         <div className="flex items-center gap-3">
-          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-12 w-12 rounded-xl" />
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="h-12 w-12 shrink-0 rounded-xl" />
           <div>
             <p className="font-semibold">{APP_NAME}</p>
             <p className="text-sm text-slate-500 dark:text-slate-400">

@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Check, FileSpreadsheet, Upload } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Card, Field, Toggle, cx } from '../../components/ui'
-import { formatDateFns, t, tn } from '../../i18n'
+import { LANG, formatDateFns, t, tn } from '../../i18n'
 import { DEFAULT_BANK, BANK_KEY, type BankState } from '../../lib/bank'
 import { fromKey, toKey } from '../../lib/dates'
 import { usePref, type MoneyPrefs } from '../../lib/prefs'
@@ -14,28 +14,25 @@ import { showNote } from './applepay'
 import { monthOf } from './calc'
 import { categoryLabel } from './categories'
 import {
+  decodeStatement,
   dropPreamble,
   guessMapping,
+  idsIn,
+  isDateOrderAmbiguous,
   isRevolut,
   matchTyped,
+  oldStatementText,
   parseCsv,
   previewStats,
   readGeneric,
   readRevolut,
   type ColumnMapping,
+  type DateOrder,
   type ImportRow,
 } from './csv'
 import { currencyOptions, formatExpense, formatMoney } from './format'
 import { expensesBetween, ignoredIds, importRows, savedIds } from './store'
 import { CategoryIcon } from './ui'
-
-/** UTF-8 by default; UTF-16 when the file starts with its byte-order mark. */
-async function readText(file: File): Promise<string> {
-  const buf = await file.arrayBuffer()
-  const b = new Uint8Array(buf.slice(0, 2))
-  const enc = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : 'utf-8'
-  return new TextDecoder(enc).decode(buf)
-}
 
 function shortDate(key: string): string {
   return formatDateFns(fromKey(key), 'd MMM yyyy')
@@ -44,6 +41,8 @@ function shortDate(key: string): string {
 interface Loaded {
   name: string
   rows: string[][]
+  /** The rows as an older version of the app read this file, when that differs (see oldStatementText). */
+  oldRows: string[][]
   revolut: boolean
 }
 
@@ -67,10 +66,12 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
     setDone(null)
     setShowAll(false)
     try {
-      const rows = dropPreamble(parseCsv(await readText(f)))
+      const buf = await f.arrayBuffer()
+      const rows = dropPreamble(parseCsv(decodeStatement(buf, LANG === 'ar')))
+      const old = oldStatementText(buf)
       if (rows.length < 2) throw new Error(t('That file has no rows to import.'))
       const revolut = isRevolut(rows[0])
-      setFile({ name: f.name, rows, revolut })
+      setFile({ name: f.name, rows, oldRows: old ? dropPreamble(parseCsv(old)) : [], revolut })
       setMapping(revolut ? null : guessMapping(rows))
     } catch (e) {
       setFile(null)
@@ -80,21 +81,21 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
     }
   }
 
-  const result = useMemo(() => {
-    if (!file) return null
+  const [result, oldResult] = useMemo(() => {
     const opts = { categories: prefs.categories, fallbackCurrency: prefs.currency }
-    if (file.revolut) return readRevolut(file.rows, { ...opts, includeInternal })
-    return mapping ? readGeneric(file.rows, mapping, opts) : null
+    const read = (rows: string[][] = []) => {
+      if (!rows.length) return null
+      if (file?.revolut) return readRevolut(rows, { ...opts, includeInternal })
+      return mapping ? readGeneric(rows, mapping, opts) : null
+    }
+    return [read(file?.rows), read(file?.oldRows)]
   }, [file, mapping, includeInternal, prefs.categories, prefs.currency])
 
   const stats = useMemo(() => (result ? previewStats(result.rows) : null), [result])
-  const ids = useMemo(() => result?.rows.map((r) => r.id) ?? [], [result])
-  const already = useLiveQuery(() => (ids.length ? savedIds(ids) : new Set<string>()), [ids])
+  const [rows, oldRows] = useMemo(() => [result?.rows ?? [], oldResult?.rows ?? []], [result, oldResult])
+  const already = useLiveQuery(async () => idsIn(rows, oldRows, await savedIds([...rows, ...oldRows].map((r) => r.id))), [rows, oldRows])
   // Imported before and then deleted: importing never brings these back.
-  const deleted = useLiveQuery(async () => {
-    const gone = await ignoredIds()
-    return new Set(ids.filter((id) => gone.has(id)))
-  }, [ids])
+  const deleted = useLiveQuery(async () => idsIn(rows, oldRows, await ignoredIds()), [rows, oldRows])
   // Expenses around the statement's dates (3 days either side, for Apple Pay taps a statement dates later).
   const nearby = useLiveQuery(
     () => (stats?.from && stats.to ? expensesBetween(toKey(addDays(fromKey(stats.from), -3)), toKey(addDays(fromKey(stats.to), 3))) : []),
@@ -129,7 +130,7 @@ export function ImportTab({ prefs, onDone, bankResult = null }: { prefs: MoneyPr
 
       <Card>
         <div className="flex flex-col items-center gap-3 py-3 text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
             <FileSpreadsheet size={22} />
           </span>
           <div>
@@ -326,6 +327,7 @@ function Mapping({
     return { value: i, label: example && example !== head ? `${label} (${example.length > 18 ? `${example.slice(0, 18)}…` : example})` : label }
   })
   const set = (patch: Partial<ColumnMapping>) => onChange({ ...mapping, ...patch })
+  const askOrder = mapping.date >= 0 && isDateOrderAmbiguous(rows.slice(mapping.hasHeader ? 1 : 0).map((r) => r[mapping.date] ?? ''))
 
   const select = (label: string, key: 'date' | 'description' | 'amount' | 'moneyIn' | 'currency', none?: string) => (
     <Field label={label}>
@@ -351,6 +353,14 @@ function Mapping({
         {select(mapping.moneyIn >= 0 ? t('Money out') : t('Amount'), 'amount')}
         {select(t('Money in (if it’s a separate column)'), 'moneyIn', t('Same column as the amount'))}
         {select(t('Currency'), 'currency', t('None (one currency)'))}
+        {askOrder && (
+          <Field label={t('Date order')}>
+            <select className="field" value={mapping.dateOrder ?? 'dmy'} onChange={(e) => set({ dateOrder: e.target.value as DateOrder })}>
+              <option value="dmy">{t('Day first (31/12/2026)')}</option>
+              <option value="mdy">{t('Month first (12/31/2026)')}</option>
+            </select>
+          </Field>
+        )}
         {mapping.currency < 0 && (
           <Field label={t('Statement currency')}>
             <select

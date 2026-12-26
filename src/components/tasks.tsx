@@ -27,7 +27,7 @@ import { parseTask } from '../lib/parse'
 import { addTaskFromText, deleteTask, isOverdue, reopenTask, saveTask } from '../store'
 import { PRIORITY_LABELS, REPEAT_LABELS, type Priority, type Repeat, type Task, type TaskList } from '../types'
 import { dayWords, finishTask, snoozeWithUndo } from '../features/tasks/actions'
-import { isSnoozed, laterDay, REMIND_OPTIONS, remindLabel, snoozeNote, snoozePatch } from '../features/tasks/logic'
+import { isSnoozed, laterDay, REMIND_OPTIONS, remindLabel, snoozeNote, snoozePatch, unsnoozePatch } from '../features/tasks/logic'
 import { SnoozeOptions, SnoozeSheet } from '../features/tasks/SnoozeMenu'
 import { StepsEditor } from '../features/tasks/Steps'
 import { useLongPress } from '../features/tasks/useLongPress'
@@ -250,7 +250,7 @@ export function TaskRow({
               {task.notes && <NotebookText size={12} />}
               {list && (
                 <span className="inline-flex items-center gap-1">
-                  <span className={cx('h-2 w-2 rounded-full', DOT[asColor(list.color)])} />
+                  <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[asColor(list.color)])} />
                   {list.name}
                 </span>
               )}
@@ -298,7 +298,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
   const [allDone, setAllDone] = useState(false)
   const set = <K extends keyof Task>(k: K, v: Task[K]) => setDraft((d) => ({ ...d, [k]: v }))
   // Changing the date by hand ends a snooze, and a monthly repeat takes its day from the new date.
-  const setDue = (due: string | undefined) => setDraft((d) => ({ ...d, due, dueTime: due ? d.dueTime : undefined, snoozedUntil: undefined, repeatDay: undefined }))
+  const setDue = (due: string | undefined) => setDraft((d) => ({ ...d, due, dueTime: due ? d.dueTime : undefined, snoozedUntil: undefined, snoozedFrom: undefined, repeatDay: undefined }))
   const today = todayKey()
   const shownLists = lists.filter((l) => !l.archived || l.id === draft.listId)
   const plain = shownLists.filter((l) => l.kind !== 'project')
@@ -310,7 +310,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
       delete clean.due
       delete clean.dueTime
     }
-    for (const k of ['dueTime', 'listId', 'repeat', 'remindBefore', 'energy', 'goalId', 'snoozedUntil'] as const) if (!clean[k]) delete clean[k]
+    for (const k of ['dueTime', 'listId', 'repeat', 'remindBefore', 'energy', 'goalId', 'snoozedUntil', 'snoozedFrom'] as const) if (!clean[k]) delete clean[k]
     if (!clean.notes?.trim()) delete clean.notes
     if (!clean.repeat) delete clean.repeatDay
     return clean
@@ -515,7 +515,7 @@ function TaskEditorInner({ task, onClose }: { task: Task; onClose: () => void })
                 haptic()
                 setDraft((d) => ({ ...d, ...snoozePatch(d, day) }))
               }}
-              onUnsnooze={() => set('snoozedUntil', undefined)}
+              onUnsnooze={() => setDraft((d) => ({ ...d, ...unsnoozePatch(d) }))}
             />
             <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
               {draft.snoozedUntil && isSnoozed(draft, today) ? t('Snoozed until {day}. Save to keep it.', { day: dayWords(draft.snoozedUntil) }) : snoozeNote(draft)}

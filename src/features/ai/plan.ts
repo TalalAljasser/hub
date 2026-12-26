@@ -1,4 +1,5 @@
 import { t } from '../../i18n'
+import type { CalEvent } from '../../types'
 
 /**
  * Plan my day: the free gaps between fixed things (events, classes, prayers) and
@@ -35,6 +36,13 @@ export function toMinutes(t: unknown): number | null {
 export function hhmm(min: number): string {
   const m = Math.max(0, Math.min(23 * 60 + 59, Math.round(min)))
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+/** When a timed event frees today, in minutes: midnight for one running past it ("7pm–00:30"). */
+export function busyUntil(e: Pick<CalEvent, 'date' | 'end' | 'endDate'>, start: number): number {
+  const end = toMinutes(e.end)
+  if (end !== null && (end < start || (!!e.endDate && e.endDate > e.date))) return 24 * 60
+  return Math.max(end ?? start + 60, start + 15)
 }
 
 /** The next quarter hour at or after `min`. */

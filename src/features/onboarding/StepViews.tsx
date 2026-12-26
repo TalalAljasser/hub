@@ -1,6 +1,6 @@
 import { useObservable } from 'dexie-react-hooks'
 import { Check, Cloud, ExternalLink, FileText, GraduationCap, Loader2, MapPin, Moon, Music, ShieldCheck, Sparkles, Wallet } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import { Button, Toggle, cx } from '../../components/ui'
 import { APP_NAME, PRIVACY_URL, TERMS_URL } from '../../config'
 import { SYNC_URL, db } from '../../db'
@@ -27,6 +27,10 @@ export interface Draft {
   health: HealthChoice
   music: MusicApp
   currency: string
+  /** Picked at the money step: no suggestion replaces it */
+  currencyPicked?: boolean
+  /** The country of the "Looks like you’re in" guess, for the money step if no place is chosen */
+  guessedCountry?: string
   second: string
   /** Ticked "I'm 13 or older and agree" */
   agreed: boolean
@@ -96,7 +100,7 @@ function OutLink({ href, icon, children }: { href: string; icon: ReactNode; chil
 export function WelcomeStep() {
   return (
     <div className="flex min-h-[60dvh] flex-col justify-center text-center">
-      <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mx-auto mb-6 h-20 w-20 rounded-[22px] shadow-lg shadow-slate-900/10" />
+      <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mx-auto mb-6 h-20 w-20 shrink-0 rounded-[22px] shadow-lg shadow-slate-900/10" />
       <h1 className="text-[32px] leading-tight font-bold tracking-tight">{t('Welcome to {app}', { app: APP_NAME })}</h1>
       <p className="mx-auto mt-3 max-w-sm text-[15px] text-slate-500 dark:text-slate-400">
         {t('Tasks, calendar, habits, money and the rest of life in one place. It works offline, and your things stay on your device unless you choose to sync.')}
@@ -198,12 +202,18 @@ export function PlaceStep({ draft, update }: StepProps) {
   // Guess once, when the step opens with nothing chosen yet.
   const [needGuess] = useState(!chosen)
   const [guessing, setGuessing] = useState(needGuess)
+  // Kept for the money step, in case no place gets chosen.
+  const noteGuess = useEffectEvent((g: Place) => update({ guessedCountry: g.country }))
 
   useEffect(() => {
     if (!needGuess) return
     let live = true
     guessHome()
-      .then((g) => live && setGuess(g))
+      .then((g) => {
+        if (!live) return
+        setGuess(g)
+        if (g) noteGuess(g)
+      })
       .catch(() => {})
       .finally(() => live && setGuessing(false))
     return () => {
@@ -296,7 +306,7 @@ export function SectionsStep({ draft, update }: StepProps) {
       <div className="space-y-2.5">
         <SectionSwitch
           icon={
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-500">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-500">
               <Moon size={18} />
             </span>
           }
@@ -307,7 +317,7 @@ export function SectionsStep({ draft, update }: StepProps) {
         />
         <SectionSwitch
           icon={
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-500">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-indigo-500">
               <GraduationCap size={18} />
             </span>
           }
@@ -340,7 +350,7 @@ export function MoneyStep({ draft, update }: StepProps) {
         <span className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold">
           <Wallet size={15} className="text-emerald-500" /> {t('Main currency')}
         </span>
-        <CurrencySelect label={t('Main currency')} value={draft.currency} onChange={(currency) => update({ currency })} />
+        <CurrencySelect label={t('Main currency')} value={draft.currency} onChange={(currency) => update({ currency, currencyPicked: true })} />
       </label>
       <label className="mt-6 block">
         <span className="mb-1.5 block text-sm font-semibold">{t('Second currency (optional)')}</span>
@@ -411,7 +421,7 @@ export function DoneStep({ name }: { name: string }) {
   ].filter((tip): tip is string => !!tip)
   return (
     <div className="pt-6">
-      <div className="mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
+      <div className="mb-6 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-emerald-500 text-white shadow-lg shadow-emerald-500/30">
         <Check size={30} strokeWidth={2.5} />
       </div>
       <Title>{first ? t('You’re all set, {name}.', { name: first }) : t('You’re all set.')}</Title>

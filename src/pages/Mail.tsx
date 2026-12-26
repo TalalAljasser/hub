@@ -38,6 +38,7 @@ import {
   mailAction,
   newDraft,
   polish,
+  preferredProvider,
   replyRecipients,
   saveDraft,
   sendMail,
@@ -131,14 +132,21 @@ function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
       setCompose({ draft: d })
     } else if (composeParam) {
       handled.current = k
-      setCompose({ draft: newDraft(defaultProvider) })
+      // Read from what's saved: the connected accounts may not be loaded on this first render.
+      void preferredProvider().then((p) => setCompose({ draft: newDraft(p) }))
     }
-  }, [draftParam, composeParam, drafts, defaultProvider])
+  }, [draftParam, composeParam, drafts])
 
   const flash = useCallback((text: string) => {
     setNote(text)
     setTimeout(() => setNote((n) => (n === text ? '' : n)), 3500)
   }, [])
+
+  const [moreError, setMoreError] = useState('')
+  const loadOlder = () => {
+    setMoreError('')
+    void Promise.all(inbox.more.map(loadMore)).catch((e) => setMoreError(errText(e)))
+  }
 
   const unread = inbox.items.filter((m) => m.unread).length
   const triage = useTriage(inbox.items)
@@ -246,9 +254,14 @@ function Inbox({ go, params }: { go: Go; params: URLSearchParams }) {
           )}
           {inbox.more.length > 0 && online && (
             <div className="border-t border-slate-100 p-2 text-center dark:border-slate-800">
-              <Button size="sm" variant="ghost" onClick={() => void Promise.all(inbox.more.map(loadMore)).catch((e) => flash(errText(e)))}>
+              <Button size="sm" variant="ghost" onClick={loadOlder}>
                 {t('Older emails')}
               </Button>
+              {moreError && (
+                <p role="alert" className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                  {moreError}
+                </p>
+              )}
             </div>
           )}
         </section>
@@ -449,7 +462,7 @@ function MessageSheet({
                 rel="noreferrer"
                 aria-label={t('Open in {provider}', { provider: item.provider === 'google' ? 'Gmail' : 'Outlook' })}
                 title={t('Open in {provider}', { provider: item.provider === 'google' ? 'Gmail' : 'Outlook' })}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 <ArrowUpRight size={18} className="rtl:-scale-x-100" />
               </a>
@@ -650,17 +663,19 @@ function ComposeSheet({
   }
 
   // No connected account to send from: hand it to the mail app instead.
-  const mailto = `mailto:${encodeURIComponent(d.to)}?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`
-  const outlook = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(d.to)}&subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`
+  // Mail apps don't read the Arabic keyboard's ، and ؛ as separators.
+  const linkTo = d.to.replace(/[،؛]/g, ',')
+  const mailto = `mailto:${encodeURIComponent(linkTo)}?subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`
+  const outlook = `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(linkTo)}&subject=${encodeURIComponent(d.subject)}&body=${encodeURIComponent(d.body)}`
 
   const suggestions = useMemo(() => {
-    const last = d.to.split(/[,;]/).pop()?.trim().toLowerCase() ?? ''
+    const last = d.to.split(/[,;،؛]/).pop()?.trim().toLowerCase() ?? ''
     if (!last || isEmail(last)) return []
     return contacts.filter((c) => c.email.toLowerCase().includes(last) || c.name.toLowerCase().includes(last)).slice(0, 4)
   }, [d.to, contacts])
 
   const pick = (c: Address) => {
-    const parts = d.to.split(/[,;]/)
+    const parts = d.to.split(/[,;،؛]/)
     parts[parts.length - 1] = ` ${c.email}`
     update({ to: `${parts.join(',').trim()}, ` })
   }
@@ -742,7 +757,7 @@ function ComposeSheet({
               ))}
             </div>
           )}
-          {badTo.length > 0 && !suggestions.length && d.to.trim().endsWith(',') === false && (
+          {badTo.length > 0 && !suggestions.length && !/[,،]$/.test(d.to.trim()) && (
             <p className="mt-1 ms-14 text-xs text-slate-400">{t('Pick a suggestion or type a full email address.')}</p>
           )}
         </div>

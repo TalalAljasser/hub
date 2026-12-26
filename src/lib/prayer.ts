@@ -114,13 +114,13 @@ export function prayerTimesFor(s: PrayerSettings, date: Date): PrayerTime[] | nu
     .filter((p) => !Number.isNaN(p.time.getTime()))
 }
 
-/** The next prayer from `now`, rolling over to tomorrow's Fajr after Isha. */
+/**
+ * The next prayer from `now`: the earliest still to come of yesterday's, today's and tomorrow's.
+ * Far north, yesterday's Maghrib and Isha can come after midnight, or there may be no Fajr.
+ */
 export function nextPrayer(s: PrayerSettings, now: Date = new Date()): PrayerTime | null {
-  const today = prayerTimesFor(s, now)
-  if (!today) return null
-  const upcoming = today.find((p) => p.isPrayer && p.time > now)
-  if (upcoming) return upcoming
-  return prayerTimesFor(s, addDays(now, 1))?.find((p) => p.key === 'fajr') ?? null
+  const coming = [-1, 0, 1].flatMap((n) => prayerTimesFor(s, addDays(now, n)) ?? []).filter((p) => p.isPrayer && p.time > now)
+  return coming.length ? coming.reduce((a, b) => (b.time < a.time ? b : a)) : null
 }
 
 /** "2h 15m", "14m", "under a minute" */

@@ -1,4 +1,5 @@
 import { isValid } from 'date-fns'
+import { t } from '../../i18n'
 import { toKey, toTime } from '../../lib/dates'
 import { privateId } from '../../lib/privateId'
 import { googleCalendarIdFromUrl, hash, type Feed } from '../../lib/feeds'
@@ -85,7 +86,8 @@ export function gcalEventId(calendarId: string, googleId: string): string {
 export function toCalEvent(g: GEvent, cal: Pick<GCalendar, 'id' | 'color' | 'canEdit'>, now: number): CalEvent | null {
   const ev: CalEvent = {
     id: gcalEventId(cal.id, g.id),
-    title: g.title,
+    // The server fills an untitled event in English; say it in the app's language.
+    title: g.title && g.title !== 'No title' ? g.title : t('Untitled'),
     date: '',
     color: g.colorId && GOOGLE_EVENT_HEX[g.colorId] ? hexToColor(GOOGLE_EVENT_HEX[g.colorId]) : cal.color,
     feedId: GCAL_PREFIX + cal.id,

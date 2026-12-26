@@ -115,7 +115,11 @@ function Card({ task, column, list, steps, onOpen }: { task: Task; column: Colum
         canDrag && 'active:cursor-grabbing',
       )}
     >
-      <p className={cx('text-sm leading-snug break-words', task.done && 'text-slate-400 line-through dark:text-slate-500')}>{task.title}</p>
+      {/* A button so keyboards and screen readers can open the card; its click reaches the card's.
+          The mouse goes through it: some browsers won't drag a card by a button. */}
+      <button type="button" className={cx('pointer-events-none block w-full text-start text-sm leading-snug break-words', task.done && 'text-slate-400 line-through dark:text-slate-500')}>
+        {task.title}
+      </button>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
         {task.due && !task.done && (
           <span className={cx('inline-flex items-center gap-1', late && 'font-medium text-rose-600 dark:text-rose-400')}>
@@ -156,7 +160,7 @@ function MoveButton({ onClick, icon, label, strong }: { onClick: (e: MouseEvent)
       type="button"
       onClick={onClick}
       className={cx(
-        'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition',
+        'tap-target relative inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition',
         strong
           ? 'bg-accent-600 text-white hover:bg-accent-700'
           : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700',

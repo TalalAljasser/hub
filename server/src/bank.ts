@@ -18,7 +18,10 @@ const MAX_PAGES = 30
 const CACHE_MS = 10 * MINUTE
 
 export interface BankAccount {
+  /** The bank link's id for it: good for this link only, a new one every time you link. */
   uid: string
+  /** Ours, the same every time you link: the app tells transactions apart by it. Missing on older links: the uid. */
+  key?: string
   name: string
   currency: string
   /** Last 4 of the IBAN / account number, to tell accounts apart. */
@@ -35,6 +38,18 @@ interface BankLink {
   /** The bank said the consent is over (expired or withdrawn). */
   expired?: boolean
 }
+
+/** An account linked before, so it keeps its key when it's linked again (even after unlinking). */
+export interface KnownAccount {
+  key: string
+  /** From the bank link itself; older links didn't keep it. */
+  hash?: string
+  /** Which account it is, for those older links: a hash of the bank, last 4 digits and currency. */
+  like: string
+}
+
+const KNOWN = 'bank-keys'
+const MAX_KNOWN = 50
 
 /** One transaction as the app gets it. amount: positive = money out, negative = money in. */
 export interface BankTx {
@@ -174,7 +189,7 @@ export async function bankStatus(env: Env): Promise<Response> {
   const configured = bankConfigured(env) && (providerOpen(env, 'bank') || !!link)
   if (!link) return json({ configured, connected: false })
   const expired = link.expired || Date.parse(link.validUntil) <= Date.now()
-  return json({ configured, connected: !expired, expired, bank: link.aspsp.name, country: link.aspsp.country, accounts: link.accounts, validUntil: link.validUntil, connectedAt: link.connectedAt })
+  return json({ configured, connected: !expired, expired, bank: link.aspsp.name, country: link.aspsp.country, accounts: shown(link.accounts), validUntil: link.validUntil, connectedAt: link.connectedAt })
 }
 
 /** Starts linking: returns the bank's sign-in page for the app to open. */
@@ -210,7 +225,53 @@ interface SessionAccount {
   product?: string
   currency?: string
   account_id?: { iban?: string; other?: { identification?: string } }
+  /** Made from the account number: the same each time you link. */
+  identification_hash?: string
 }
+
+const likeOf = (bank: string, a: Pick<BankAccount, 'last4' | 'currency'>) => sha256hex(`${bank}|${a.last4 ?? ''}|${a.currency}`)
+
+/** Every account linked so far, including any on `link` from before they were kept. */
+async function knownAccounts(env: Env, link: BankLink | null): Promise<KnownAccount[]> {
+  const known = (await getJson<KnownAccount[]>(env, KNOWN)) ?? []
+  for (const a of link?.accounts ?? []) {
+    const key = a.key ?? a.uid
+    if (!known.some((k) => k.key === key)) known.push({ key, like: await likeOf(link!.aspsp.name, a) })
+  }
+  return known
+}
+
+/**
+ * Gives each newly linked account the key it had last time, or a new one. `known` gets
+ * the new ones, newest last. One number can hold several currencies: each is its own account.
+ */
+export async function keepKeys(bank: string, accounts: { account: BankAccount; hash?: string }[], known: KnownAccount[]): Promise<KnownAccount[]> {
+  const out = [...known]
+  const used = new Set<KnownAccount>()
+  // Ones with a number first, so a bare one can't take a key that is surely another's.
+  for (const { account, hash: h } of [...accounts].sort((a, b) => Number(!a.hash) - Number(!b.hash))) {
+    const hash = h ? `${h}|${account.currency}` : undefined
+    const like = await likeOf(bank, account)
+    const free = out.filter((k) => !used.has(k))
+    let k = (hash && free.find((x) => x.hash === hash)) || free.find((x) => x.like === like && !(hash && x.hash))
+    if (k) {
+      if (hash) k.hash = hash
+    } else {
+      // Never one that's taken: two pockets can share a number and a currency.
+      const base = hash ? (await sha256hex(hash)).slice(0, 32) : account.uid
+      let key = base
+      for (let n = 2; out.some((x) => x.key === key); n++) key = `${base}-${n}`
+      k = { key, ...(hash ? { hash } : {}), like }
+      out.push(k)
+    }
+    used.add(k)
+    account.key = k.key
+  }
+  return out.slice(-MAX_KNOWN)
+}
+
+/** Accounts as the app sees them. */
+const shown = (accounts: BankAccount[]) => accounts.map((a) => ({ ...a, key: undefined }))
 
 /** What the bank sent back, kept until the app claims it. */
 export interface BankSignIn {
@@ -241,6 +302,7 @@ export async function bankClaim(env: Env, { code }: BankSignIn): Promise<Claimed
       body: { code },
     })
     const old = await getJson<BankLink>(env, 'bank')
+    const hashes = new Map((s.accounts ?? []).map((a) => [a.uid, a.identification_hash]))
     const link: BankLink = {
       sessionId: s.session_id,
       aspsp: { name: s.aspsp.name, country: s.aspsp.country },
@@ -256,6 +318,8 @@ export async function bankClaim(env: Env, { code }: BankSignIn): Promise<Claimed
       validUntil: s.access?.valid_until ?? new Date(Date.now() + 90 * DAY).toISOString(),
       connectedAt: Date.now(),
     }
+    const known = await knownAccounts(env, old)
+    await putJson(env, KNOWN, await keepKeys(link.aspsp.name, link.accounts.map((account) => ({ account, hash: hashes.get(account.uid) })), known))
     await putJson(env, 'bank', link)
     await env.HUB.delete('bank-cache')
     // Linking again replaces the old session; close it at the bank.
@@ -314,16 +378,26 @@ function dateKey(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
-async function accountTransactions(env: Env, uid: string, from: string, psu: Record<string, string>): Promise<BankTx[]> {
+async function accountTransactions(env: Env, { uid, key: ours }: BankAccount, from: string, psu: Record<string, string>): Promise<BankTx[]> {
   const out: BankTx[] = []
+  // Without the bank's own reference, two alike on one day (the same coffee twice) look the
+  // same: number them. Pending ones apart, so they can't shift the booked ones' numbers.
+  const alike = new Map<string, number>()
   let key: string | undefined
   for (let page = 0; page < MAX_PAGES; page++) {
     const q = new URLSearchParams({ date_from: from })
     if (key) q.set('continuation_key', key)
     const data = await eb<{ transactions?: EbTransaction[]; continuation_key?: string | null }>(env, `/accounts/${encodeURIComponent(uid)}/transactions?${q}`, { psu })
     for (const t of data.transactions ?? []) {
-      const tx = await toBankTx(uid, t)
-      if (tx) out.push(tx)
+      const tx = await toBankTx(ours ?? uid, t)
+      if (!tx) continue
+      if (!t.entry_reference && !t.transaction_id) {
+        if (!tx.booked) tx.id += '#p'
+        const n = (alike.get(tx.id) ?? 0) + 1
+        alike.set(tx.id, n)
+        if (n > 1) tx.id += `#${n}`
+      }
+      out.push(tx)
     }
     key = data.continuation_key ?? undefined
     if (!key) break
@@ -347,7 +421,7 @@ export async function bankTransactions(req: Request, env: Env): Promise<Response
 
   const cached = await getJson<{ at: number; from: string; sessionId: string; transactions: BankTx[] }>(env, 'bank-cache')
   if (cached && cached.sessionId === link.sessionId && cached.from <= from && Date.now() - cached.at < CACHE_MS) {
-    return json({ from, accounts: link.accounts, validUntil: link.validUntil, transactions: cached.transactions.filter((t) => t.date >= from) })
+    return json({ from, accounts: shown(link.accounts), validUntil: link.validUntil, transactions: cached.transactions.filter((t) => t.date >= from) })
   }
 
   const psu: Record<string, string> = {}
@@ -360,13 +434,13 @@ export async function bankTransactions(req: Request, env: Env): Promise<Response
   try {
     for (const a of link.accounts) {
       try {
-        all.push(...(await accountTransactions(env, a.uid, from, psu)))
+        all.push(...(await accountTransactions(env, a, from, psu)))
       } catch (e) {
         // Past the first minutes after linking, many banks only give the last 90 days.
         const recent = dateKey(Date.now() - 89 * DAY)
         if (!(e instanceof BankApiError) || e.status === 401 || e.status === 403 || from >= recent) throw e
         from = recent
-        all.push(...(await accountTransactions(env, a.uid, from, psu)))
+        all.push(...(await accountTransactions(env, a, from, psu)))
       }
     }
   } catch (e) {
@@ -377,11 +451,13 @@ export async function bankTransactions(req: Request, env: Env): Promise<Response
     throw e
   }
   await putJson(env, 'bank-cache', { at: Date.now(), from, sessionId: link.sessionId, transactions: all }, { expirationTtl: 3600 })
-  return json({ from, accounts: link.accounts, validUntil: link.validUntil, transactions: all })
+  return json({ from, accounts: shown(link.accounts), validUntil: link.validUntil, transactions: all })
 }
 
 export async function bankDisconnect(env: Env): Promise<Response> {
   const link = await getJson<BankLink>(env, 'bank')
+  // Linking again later has to know which accounts these were, or everything imports twice.
+  if (link) await putJson(env, KNOWN, (await knownAccounts(env, link)).slice(-MAX_KNOWN))
   if (link?.sessionId && bankConfigured(env)) await eb(env, `/sessions/${link.sessionId}`, { method: 'DELETE' }).catch(() => null)
   await env.HUB.delete('bank')
   await env.HUB.delete('bank-cache')

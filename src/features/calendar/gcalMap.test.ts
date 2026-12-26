@@ -33,6 +33,13 @@ describe('Google events in Hub', () => {
     expect(day?.endDate).toBeUndefined()
   })
 
+  it('names an untitled event in the app’s words', () => {
+    const g = (title: string): GEvent => ({ id: 'u', title, allDay: true, start: '2026-12-25', end: '2026-12-26' })
+    expect(toCalEvent(g('No title'), cal, 0)?.title).toBe('Untitled')
+    expect(toCalEvent(g(''), cal, 0)?.title).toBe('Untitled')
+    expect(toCalEvent(g('No title yet'), cal, 0)?.title).toBe('No title yet')
+  })
+
   it('uses the event’s own colour, and marks read-only calendars and invitations', () => {
     expect(toCalEvent({ id: 'g5', title: 'X', allDay: true, start: '2026-12-25', end: '2026-12-26', colorId: '11' }, cal, 0)?.color).toBe('rose')
     expect(toCalEvent({ id: 'g6', title: 'X', allDay: true, start: '2026-12-25', end: '2026-12-26' }, { ...cal, canEdit: false }, 0)?.readOnly).toBe(true)

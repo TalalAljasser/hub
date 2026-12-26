@@ -56,6 +56,13 @@ export function TasksPage({ params }: Partial<PageProps> = {}) {
   const goals = useGoals()
   const tasks = useLiveQuery(() => db.tasks.toArray(), []) ?? NO_TASKS
   const [view, setView] = useState<View>(() => startView(params))
+  // A link followed while Tasks is open moves to what it asks for. Tapping tabs leaves the
+  // address alone, so this never undoes your own choice.
+  const [seen, setSeen] = useState(params)
+  if (params !== seen) {
+    setSeen(params)
+    if ([params, seen].some((p) => p?.get('tab') || p?.get('goal'))) setView(startView(params))
+  }
   const [editing, setEditing] = useState<Task | null>(null)
   const [listSheet, setListSheet] = useState<TaskList | 'new-list' | 'new-project' | null>(null)
   const today = todayKey()
@@ -237,7 +244,7 @@ export function TasksPage({ params }: Partial<PageProps> = {}) {
       subtitle={
         <button type="button" className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200" onClick={() => setView('projects')}>
           <ArrowLeft size={15} className="rtl:-scale-x-100" />
-          <span className={cx('h-2.5 w-2.5 rounded-full', DOT[asColor(project.color)])} />
+          <span className={cx('h-2.5 w-2.5 shrink-0 rounded-full', DOT[asColor(project.color)])} />
           {project.name}
         </button>
       }
@@ -322,6 +329,8 @@ export function TasksPage({ params }: Partial<PageProps> = {}) {
           onClose={() => setListSheet(null)}
           onDeleted={() => setView(project ? 'projects' : 'all')}
           onCreated={openList}
+          // A list made into a project (or back) moves to its new page.
+          onSaved={openList}
         />
       )}
     </div>

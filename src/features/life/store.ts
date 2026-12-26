@@ -83,11 +83,6 @@ export async function renameChecklistItem(id: string, text: string) {
 }
 
 
-/** Removes ticked items (groceries bought). */
-export async function clearTicked(listId: string) {
-  await db.checklistItems.where('listId').equals(listId).filter((i) => i.done === 1).delete()
-}
-
 /** Unticks everything so a list (like packing) can be used again. */
 export async function untickAll(listId: string) {
   const now = Date.now()

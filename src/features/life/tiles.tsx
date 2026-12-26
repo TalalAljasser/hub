@@ -9,7 +9,7 @@ import { fromKey, toKey, todayKey } from '../../lib/dates'
 import type { SquareProps } from '../types'
 import { MOODS, moodOf } from './kinds'
 import { useRecordWhoopDays } from './insightsData'
-import { comingUp, journalId, whenWords, type ComingItem } from './logic'
+import { comingUp, journalId, squareParams, whenWords, type ComingItem } from './logic'
 import { saveJournal } from './store'
 
 function note(item: ComingItem): string {
@@ -45,10 +45,9 @@ export function LifeSquare({ go, now, size = 'small' }: SquareProps) {
   }, [today])
   const entry = useLiveQuery(() => getOwn(db.journal, journalId(today)).then((e) => e ?? null), [today])
   const mood = moodOf(entry?.mood)
-  const first = items?.[0]
 
   return (
-    <Square section="life" go={go} size={size} params={first?.kind === 'birthday' ? { tab: 'people' } : first?.kind === 'trip' ? { tab: 'trips', trip: first.id } : first ? { tab: 'renewals' } : undefined}>
+    <Square section="life" go={go} size={size} params={squareParams(items)}>
       {!items ? null : items.length === 0 ? (
         <p className="text-sm leading-snug text-slate-500 dark:text-slate-400">{t('Nothing coming up in the next 30 days.')}</p>
       ) : (

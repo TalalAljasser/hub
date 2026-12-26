@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Button, Card, Field, IconButton, Sheet, cx } from '../../components/ui'
 import { LOCALE, formatDateFns, formatNumber, t, tn } from '../../i18n'
 import { fromKey, todayKey } from '../../lib/dates'
+import { normalizeDigits } from '../../lib/digits'
 import { useNow } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
 import { DEFAULT_QURAN, MUSHAF_PAGES, khatmaPercent, lastDays, lastKnownPage, quranStreak, type QuranPrefs } from './quran'
@@ -90,13 +91,11 @@ export function QuranProgress() {
             <Field label={t('Or set the page you reached')}>
               <input
                 className="field"
-                type="number"
+                type="text"
                 inputMode="numeric"
-                min={1}
-                max={MUSHAF_PAGES}
                 placeholder={page ? t('Now on page {page}', { page }) : `${formatNumber(1)}–${formatNumber(MUSHAF_PAGES)}`}
                 value={reached}
-                onChange={(e) => setReached(e.target.value)}
+                onChange={(e) => setReached(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
               />
             </Field>
           </div>
@@ -203,12 +202,10 @@ function GoalSheet({ goal, onClose, onSave }: { goal: number; onClose: () => voi
         <Field label={t('Pages a day')} hint={t('20 pages a day finishes the Quran in a month.')}>
           <input
             className="field"
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={1}
-            max={MUSHAF_PAGES}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => setValue(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
             autoFocus
           />
         </Field>

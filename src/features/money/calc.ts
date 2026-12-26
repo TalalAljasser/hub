@@ -253,6 +253,15 @@ export function renewDayOf(s: Pick<SubscriptionRow, 'next' | 'renewDay'>): numbe
 }
 
 /**
+ * The renewal day after editing: from a newly picked date, else as saved (a 31st stays
+ * the 31st after February). Weekly ones move on without it, so theirs is out of date.
+ */
+export function editedRenewDay(was: Pick<SubscriptionRow, 'next' | 'renewDay' | 'cycle'>, edited: Pick<SubscriptionRow, 'next' | 'cycle'>, isNew: boolean): number | undefined {
+  const fromDate = isNew || edited.next !== was.next || (was.cycle === 'weekly' && edited.cycle !== 'weekly')
+  return renewDayOf(fromDate ? { next: edited.next } : was)
+}
+
+/**
  * When a renewal date has passed, move it forward by whole cycles until it's
  * today or later. Counts from the original date so the 31st stays the 31st
  * (or the month's last day) instead of drifting to the 28th; `day` (the day of

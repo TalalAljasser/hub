@@ -256,6 +256,14 @@ describe('buildSchedule tasks', () => {
 })
 
 describe('buildPrayerSchedule', () => {
+  it('keeps last night’s Isha when it comes after midnight', () => {
+    const s = { lat: 59.33, lng: 18.07, place: 'Stockholm', method: 'MuslimWorldLeague', madhab: 'shafi' } as const
+    const isha = buildPrayerSchedule(s, new Date(2026, 5, 20, 12, 0), 1).find((r) => r.tag === 'prayer-2026-06-20-isha')!
+    const again = buildPrayerSchedule(s, new Date(isha.at - 60_000), 1)
+    expect(again.filter((r) => r.tag === isha.tag)).toEqual([isha])
+    expect(again.map((r) => r.at)).toEqual([...again.map((r) => r.at)].sort((a, b) => a - b))
+  })
+
   it('gives five prayers a day for a set location', () => {
     const items = buildPrayerSchedule({ lat: 24.7136, lng: 46.6753, place: 'Riyadh', method: 'UmmAlQura', madhab: 'shafi' }, new Date(2026, 11, 7, 0, 0), 2)
     expect(items.length).toBe(10)

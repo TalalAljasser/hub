@@ -9,6 +9,7 @@ import { parseEvent, parseTask } from '../../lib/parse'
 import type { MoneyPrefs } from '../../lib/prefs'
 import { addEventFromText, addIdea, addTaskFromText } from '../../store'
 import { SECTION_BY_ROUTE } from '../../sections'
+import { shiftKey } from '../calendar/time'
 import { formatExpense } from '../money/format'
 import { parseQuickAdd } from '../money/parse'
 import { addExpense, deleteExpense } from '../money/store'
@@ -60,11 +61,14 @@ export function commandRows(commands: Command[], ctx: { go: Go; money: MoneyPref
       case 'event': {
         const p = parseEvent(c.text)
         const date = p.hasDate ? p.date : todayKey()
+        // Just past midnight isn't a range of days (as in the calendar's own quick add).
+        const overnight = p.start && p.end && p.end <= p.start && p.endDate === shiftKey(p.date, 1)
+        const lastDay = overnight ? undefined : p.endDate
         rows.push({
           key: 'cmd-event',
           icon: CalendarPlus,
           title: t('New event: {title}', { title: p.title }),
-          sub: [relativeDay(date), p.start ? `${formatTime(p.start)}–${formatTime(p.end ?? p.start)}` : t('all day')].join(' · '),
+          sub: [lastDay ? `${relativeDay(date)} – ${relativeDay(lastDay)}` : relativeDay(date), p.start ? `${formatTime(p.start)}–${formatTime(p.end ?? p.start)}` : t('all day')].join(' · '),
           run: async () => {
             const ev = await addEventFromText(c.text, todayKey())
             if (ev) toast(t('Event added: {title}', { title: short(ev.title) }), { undo: () => db.events.delete(ev.id), action: { label: t('Open'), run: () => ctx.go('calendar', { d: ev.date }) } })

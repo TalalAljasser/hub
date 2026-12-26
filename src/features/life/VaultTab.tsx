@@ -11,7 +11,7 @@ import { tx } from '../../i18n/react'
 import { formatDate } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import type { VaultItem } from '../../types'
-import { VAULT_PREF, addFile, changePassphrase, eraseVault, holdOpen, lockVault, readTitle, setUpVault, sizeWords, touchVault, unlock, useVaultKey } from './vault'
+import { VAULT_PREF, addFile, changePassphrase, dropDraft, eraseVault, holdOpen, lockVault, openDraft, type NoteDraft, readTitle, setUpVault, sizeWords, touchVault, unlock, useVaultKey } from './vault'
 import { passphraseProblem } from './vaultCrypto'
 import { VaultFileSheet, VaultNoteSheet } from './VaultSheets'
 import { TabSkeleton } from '../help/Loading'
@@ -67,7 +67,7 @@ function SetUp() {
     <div className="mx-auto max-w-lg">
       <div className="card p-5">
         <div className="mb-4 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
             <KeyRound size={20} />
           </span>
           <div>
@@ -93,7 +93,7 @@ function SetUp() {
           </Field>
           <Warning />
           <label className="flex items-start gap-2 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-accent-600" checked={ok} onChange={(e) => setOk(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-accent-600" checked={ok} onChange={(e) => setOk(e.target.checked)} />
             {t('I understand that if I forget it, what’s inside is gone for good.')}
           </label>
           {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
@@ -130,7 +130,7 @@ function Unlock({ count }: { count: number }) {
   return (
     <div className="mx-auto max-w-sm">
       <div className="card p-5 text-center">
-        <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
+        <span className="mx-auto mb-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-slate-900 text-white dark:bg-white dark:text-slate-900">
           <Lock size={22} />
         </span>
         <h2 className="text-lg font-semibold">{t('Vault locked')}</h2>
@@ -205,6 +205,29 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
   const [changing, setChanging] = useState(false)
   const [adding, setAdding] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const [draft, setDraft] = useState<NoteDraft | null>(null)
+
+  // A note that was being written when the vault locked opens again.
+  useEffect(() => {
+    let live = true
+    void openDraft(vaultKey).then(async (d) => {
+      if (!d) return
+      // Deleted elsewhere meanwhile: offered as a new note, so the writing isn't lost.
+      const item = d.id ? await db.vault.get(d.id) : undefined
+      if (!live) return
+      setDraft(d)
+      setOpen(item ?? 'new-note')
+    })
+    return () => {
+      live = false
+    }
+  }, [vaultKey])
+
+  function closeNote() {
+    dropDraft()
+    setDraft(null)
+    setOpen(null)
+  }
 
   // Titles are encrypted too: open them while the vault is unlocked.
   useEffect(() => {
@@ -309,8 +332,8 @@ function Unlocked({ vaultKey }: { vaultKey: CryptoKey }) {
         </ul>
       )}
 
-      {open === 'new-note' && <VaultNoteSheet vaultKey={vaultKey} item={null} title="" onClose={() => setOpen(null)} />}
-      {current?.kind === 'note' && <VaultNoteSheet vaultKey={vaultKey} item={current} title={titleOf(current) ?? ''} onClose={() => setOpen(null)} />}
+      {open === 'new-note' && <VaultNoteSheet vaultKey={vaultKey} item={null} title="" draft={draft?.id && items?.some((i) => i.id === draft.id) ? null : draft} onClose={closeNote} />}
+      {current?.kind === 'note' && <VaultNoteSheet key={current.id} vaultKey={vaultKey} item={current} title={titleOf(current) ?? ''} draft={draft?.id === current.id ? draft : null} onClose={closeNote} />}
       {current?.kind === 'file' && <VaultFileSheet vaultKey={vaultKey} item={current} title={titleOf(current) ?? t('File')} onClose={() => setOpen(null)} />}
       {changing && <ChangeSheet vaultKey={vaultKey} onClose={() => setChanging(false)} />}
     </div>

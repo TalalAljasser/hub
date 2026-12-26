@@ -40,6 +40,8 @@ export interface BedtimePlan {
   /** What you're up for */
   wakeFor: 'fajr' | 'wake'
   needHours: number
+  /** No bedtime is suggested before this (9 pm, or a while after Isha). */
+  earliest: Date
   /** Sleep you'd get going to bed at `bedtime`. */
   sleepHours: number
   /** Minutes short of your need (e.g. Fajr is early in summer far from the equator). */
@@ -97,10 +99,18 @@ export function planNight(o: NightOptions): BedtimePlan {
     windDown: new Date(bed - Math.max(0, o.lead) * 60_000),
     wake,
     wakeFor,
+    earliest: new Date(Math.ceil(earliest / five) * five),
     needHours: need,
     sleepHours: sleepMin / 60,
     shortBy: Math.max(0, Math.round(need * 60 - sleepMin)),
   }
+}
+
+/** The coach's "go to bed earlier", never before the earliest bedtime; null when there's no room. */
+export function earlierBed(p: Pick<BedtimePlan, 'bedtime' | 'earliest'>, minutes: number): { at: Date; minutes: number } | null {
+  const at = Math.max(p.bedtime.getTime() - minutes * 60_000, p.earliest.getTime())
+  const by = Math.round((p.bedtime.getTime() - at) / 60_000)
+  return by > 0 ? { at: new Date(at), minutes: by } : null
 }
 
 /** Tonight's plan; in the small hours, still last night's (until you're up). */

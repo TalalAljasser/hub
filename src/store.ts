@@ -1,11 +1,11 @@
-import { addDays } from 'date-fns'
 import { removeWithUndo, toast } from './components/Toast'
 import { db, newId } from './db'
-import { isLate, nextRepeat, snoozePatch } from './features/tasks/logic'
+import { isLate, nextRepeat, snoozePatch, unsnoozePatch } from './features/tasks/logic'
 import { t, tn } from './i18n'
-import { fromKey, repeatDayOf, toKey, todayKey } from './lib/dates'
+import { repeatDayOf, todayKey } from './lib/dates'
 import { haptic } from './lib/haptics'
-import { extractTags, parseEvent, parseTask } from './lib/parse'
+import { normalizeDigits } from './lib/digits'
+import { eventFields, extractTags, parseEvent, parseTask } from './lib/parse'
 import { COLORS, type CalEvent, type ColorName, type Idea, type Task, type TaskList } from './types'
 
 /* ---------- Lists ---------- */
@@ -14,7 +14,9 @@ export async function findOrCreateList(name: string): Promise<TaskList> {
   // One read-write transaction at a time, so quick adds can't create duplicates.
   return db.transaction('rw', db.lists, async () => {
     const all = await db.lists.toArray()
-    const hit = all.find((l) => l.name.toLowerCase() === name.toLowerCase())
+    // "صف٢" and "صف2" are the same list.
+    const same = (s: string) => normalizeDigits(s).toLowerCase()
+    const hit = all.find((l) => same(l.name) === same(name))
     if (hit) return hit
     const list: TaskList = {
       id: newId(),
@@ -126,30 +128,18 @@ export async function completeTask(task: Task, now: Date = new Date()): Promise<
     const { due: next, repeatDay } = nextRepeat(cur, now)
     const steps = await db.tasks.where('parentId').equals(cur.id).toArray()
     await db.transaction('rw', db.tasks, async () => {
-      await db.tasks.update(cur.id, { due: next, repeatDay, completedAt: stamp, snoozedUntil: undefined, status: undefined, updatedAt: stamp })
+      await db.tasks.update(cur.id, { due: next, repeatDay, completedAt: stamp, snoozedUntil: undefined, snoozedFrom: undefined, status: undefined, updatedAt: stamp })
       for (const s of steps) if (s.done) await db.tasks.update(s.id, { done: 0, completedAt: undefined, updatedAt: stamp })
     })
     return { next, undo: restore([cur, ...steps]) }
   }
-  await db.tasks.update(cur.id, { done: 1, completedAt: stamp, snoozedUntil: undefined, updatedAt: stamp })
+  await db.tasks.update(cur.id, { done: 1, completedAt: stamp, snoozedUntil: undefined, snoozedFrom: undefined, updatedAt: stamp })
   return { undo: restore([cur]) }
 }
 
 /** Untick a finished task. */
 export async function reopenTask(task: Task, changes: Partial<Task> = {}) {
   await db.tasks.update(task.id, { done: 0, completedAt: undefined, ...changes, updatedAt: Date.now() })
-}
-
-/**
- * Tick or untick a task. Repeating tasks jump to their next date instead of being
- * marked done. Returns the new due date for repeating tasks.
- */
-export async function toggleTask(task: Task): Promise<string | undefined> {
-  if (task.done) {
-    await reopenTask(task)
-    return undefined
-  }
-  return (await completeTask(task)).next
 }
 
 /**
@@ -201,7 +191,10 @@ export async function snoozeTask(task: Task, day: string): Promise<() => Promise
 }
 
 export async function unsnoozeTask(id: string) {
-  await db.tasks.update(id, { snoozedUntil: undefined, updatedAt: Date.now() })
+  await db.transaction('rw', db.tasks, async () => {
+    const cur = await db.tasks.get(id)
+    if (cur) await db.tasks.update(id, { ...unsnoozePatch(cur), updatedAt: Date.now() })
+  })
 }
 
 /** Board: To do / Doing / Done. Done ticks the task off (returns undo); the others reopen it if needed. */
@@ -285,15 +278,8 @@ export function isOverdue(t: Task, today = todayKey()): boolean {
 /** `fallbackDate` is used when the text doesn't mention a day. */
 export async function addEventFromText(text: string, fallbackDate?: string, color: ColorName = 'teal'): Promise<CalEvent | null> {
   if (!text.trim()) return null
-  const { hasDate, ...p } = parseEvent(text)
-  if (!hasDate && fallbackDate) {
-    p.date = fallbackDate
-    // "7pm-1am" on the chosen day ends the day after it.
-    if (p.endDate) p.endDate = toKey(addDays(fromKey(fallbackDate), 1))
-  }
   const now = Date.now()
-  const ev: CalEvent = { id: newId(), ...p, color, createdAt: now, updatedAt: now }
-  for (const k of ['start', 'end', 'endDate', 'repeat'] as const) if (!ev[k]) delete ev[k]
+  const ev: CalEvent = { id: newId(), ...eventFields(parseEvent(text), fallbackDate), color, createdAt: now, updatedAt: now }
   await db.events.add(ev)
   return ev
 }
@@ -337,7 +323,7 @@ export async function deleteIdea(id: string) {
 
 /** Turn an idea into a task (the idea is archived, not lost). */
 export async function ideaToTask(idea: Idea): Promise<Task> {
-  const firstLine = idea.text.split('\n')[0].replace(/(^|\s)#[\p{L}\p{N}_-]+/gu, ' ').replace(/\s+/g, ' ').trim()
+  const firstLine = idea.text.split('\n')[0].replace(/(^|\s)#[\p{L}\p{M}\p{N}_-]+/gu, ' ').replace(/\s+/g, ' ').trim()
   const task = await addTask({
     title: firstLine.slice(0, 140) || t('Idea'),
     notes: idea.text,

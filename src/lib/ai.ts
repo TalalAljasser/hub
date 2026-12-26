@@ -181,7 +181,11 @@ export async function imageForAi(file: Blob, maxSide = 1568): Promise<AiImage> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(bitmap.width * scale))
   canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const ctx = canvas.getContext('2d')!
+  // JPEG has no transparency and would turn it black: paint it white.
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
   const blob = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error(t('Couldn’t read that picture.')))), 'image/jpeg', 0.85))
   const bytes = new Uint8Array(await blob.arrayBuffer())

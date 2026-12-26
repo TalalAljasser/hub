@@ -10,11 +10,11 @@ import { formatClock, fromKey, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useNow, useOnline } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
-import { parseAmount } from '../money/csv'
-import { formatMoney } from '../money/format'
+import { parseTyped } from '../money/csv'
+import { formatMoney, roundMoney } from '../money/format'
 import { useRates } from '../money/fx'
 import { useMoneyPrefs } from '../money/hooks'
-import { balances, totals } from '../money/ious'
+import { balances, totalsIn } from '../money/ious'
 import { totalSaved } from '../money/savings'
 import { Approx } from '../money/second'
 import { countdownDays, hijriLabel, hijriOf, nextHijriAnniversary } from './calendar'
@@ -55,8 +55,11 @@ function toDraft(i: ZakatInputs | undefined): Draft {
   }
 }
 
+/** Something typed that isn't an amount ("12+5", "20 g"): it would count as nothing. */
+const unreadable = (s: string) => !!s.trim() && !Number.isFinite(parseTyped(s))
+
 const num = (s: string) => {
-  const n = parseAmount(s)
+  const n = parseTyped(s)
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
@@ -92,14 +95,16 @@ function Calculator({ prefs, update, currency }: { prefs: ZakatPrefs; update: (p
   const online = useOnline()
   const inputs = useMemo(() => fromDraft(draft), [draft])
   const r = useMemo(() => calculateZakat(inputs), [inputs])
+  const bad = Object.entries(draft).some(([k, v]) => k !== 'basis' && unreadable(String(v)))
   const set = (k: keyof Draft, v: string) => setDraft((d) => ({ ...d, [k]: v }))
 
-  // Prefill helpers: savings goals and IOUs, in the main currency.
+  // Prefill helpers: savings goals and IOUs, converted into the main currency.
   const rates = useRates(currency)
   const goals = useLiveQuery(() => db.savingsGoals.toArray(), [])
   const ious = useLiveQuery(() => db.ious.where('settled').equals(0).toArray(), [])
-  const saved = goals ? totalSaved(goals, currency, rates).total : 0
-  const owed = ious ? totals(balances(ious), currency) : { owedToMe: 0, iOwe: 0 }
+  const savings = totalSaved(goals ?? [], currency, rates)
+  const saved = roundMoney(savings.total, currency)
+  const owed = totalsIn(balances(ious ?? []), currency, rates)
 
   async function getPrices() {
     setFetching(true)
@@ -151,7 +156,7 @@ function Calculator({ prefs, update, currency }: { prefs: ZakatPrefs; update: (p
               </Chip>
             )}
           </div>
-          <Button variant="primary" className="mt-4 w-full" onClick={() => void save()}>
+          <Button variant="primary" className="mt-4 w-full" disabled={bad} onClick={() => void save()}>
             <Save size={15} /> {t('Save this calculation')}
           </Button>
           {prefs.savedAt && (
@@ -172,10 +177,11 @@ function Calculator({ prefs, update, currency }: { prefs: ZakatPrefs; update: (p
           <div className="space-y-4">
             <Money label={t('Cash, bank and savings')} currency={currency} value={draft.cash} onChange={(v) => set('cash', v)}>
               {saved > 0 && <Use onClick={() => set('cash', String(saved))}>{t('Use savings goals: {amount}', { amount: money(saved) })}</Use>}
+              <LeftOut count={savings.leftOut} />
             </Money>
             <div className="grid grid-cols-[1fr_auto] items-end gap-3">
               <Field label={t('Gold (grams)')}>
-                <input className="field tabular-nums" inputMode="decimal" value={draft.goldGrams} onChange={(e) => set('goldGrams', e.target.value)} placeholder="0" />
+                <NumberInput value={draft.goldGrams} onChange={(v) => set('goldGrams', v)} />
               </Field>
               <Field label={t('Purity')}>
                 <select className="field" value={draft.goldKarat} onChange={(e) => setDraft((d) => ({ ...d, goldKarat: Number(e.target.value) as Karat }))}>
@@ -188,14 +194,16 @@ function Calculator({ prefs, update, currency }: { prefs: ZakatPrefs; update: (p
               </Field>
             </div>
             <Field label={t('Silver (grams)')}>
-              <input className="field tabular-nums" inputMode="decimal" value={draft.silverGrams} onChange={(e) => set('silverGrams', e.target.value)} placeholder="0" />
+              <NumberInput value={draft.silverGrams} onChange={(v) => set('silverGrams', v)} />
             </Field>
             <Money label={t('Shares, funds and crypto')} hint={t('What they’d sell for today.')} currency={currency} value={draft.investments} onChange={(v) => set('investments', v)} />
             <Money label={t('Money owed to you')} hint={t('Only what you expect to get back.')} currency={currency} value={draft.owedToYou} onChange={(v) => set('owedToYou', v)}>
               {owed.owedToMe > 0 && <Use onClick={() => set('owedToYou', String(owed.owedToMe))}>{t('Use IOUs: {amount}', { amount: money(owed.owedToMe) })}</Use>}
+              <LeftOut count={owed.leftOutOwedToMe} />
             </Money>
             <Money label={t('Debts due now')} hint={t('Bills and debts you have to pay now, not a whole mortgage.')} currency={currency} value={draft.debts} onChange={(v) => set('debts', v)}>
               {owed.iOwe > 0 && <Use onClick={() => set('debts', String(owed.iOwe))}>{t('Use IOUs: {amount}', { amount: money(owed.iOwe) })}</Use>}
+              <LeftOut count={owed.leftOutIOwe} />
             </Money>
           </div>
         </Card>
@@ -252,26 +260,43 @@ function Line({ label, value }: { label: string; value: string }) {
   )
 }
 
+function NumberInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const bad = unreadable(value)
+  return (
+    <>
+      <input className="field tabular-nums" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" aria-invalid={bad || undefined} />
+      {bad && <span className="mt-1 block text-xs text-rose-600 dark:text-rose-400">{t('Type just the number.')}</span>}
+    </>
+  )
+}
+
 function Money({ label, hint, currency, value, onChange, children }: { label: string; hint?: string; currency: string; value: string; onChange: (v: string) => void; children?: ReactNode }) {
   return (
     <div>
       <Field label={`${label} (${currency})`} hint={hint}>
-        <input className="field tabular-nums" inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} placeholder="0" />
+        <NumberInput value={value} onChange={onChange} />
       </Field>
       {children}
     </div>
   )
 }
 
+/** Under a prefill button: what it couldn't include. */
+function LeftOut({ count }: { count: number }) {
+  if (!count) return null
+  return <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">{t('{count} in other currencies left out (no exchange rate yet).', { count })}</p>
+}
+
 function Use({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
+    // The 44px touch area reaches down, not up, where it would take taps meant for the field.
     <button
       type="button"
       onClick={() => {
         haptic()
         onClick()
       }}
-      className="mt-1 text-xs font-medium text-accent-600 dark:text-accent-400"
+      className="relative tap-target before:-top-1! before:-bottom-6! mt-1 text-xs font-medium text-accent-600 dark:text-accent-400"
     >
       {children}
     </button>

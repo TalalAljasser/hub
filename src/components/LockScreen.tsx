@@ -2,6 +2,7 @@ import { Delete, Loader2, ScanFace } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { APP_NAME } from '../config'
 import { formatNumber, t } from '../i18n'
+import { normalizeDigits } from '../lib/digits'
 import { afterWrongPin, checkBiometric, checkPin, lockMessage, readLockWait, type LockConfig, type LockWait } from '../lib/lock'
 import { useProfile } from '../lib/profile'
 import { biometricName, platform } from '../platform'
@@ -111,7 +112,9 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) press(e.key)
+      // An Arabic keyboard types ٠-٩.
+      const key = normalizeDigits(e.key)
+      if (/^\d$/.test(key)) press(key)
       else if (e.key === 'Backspace') back()
       else if (e.key === 'Escape') setPin('')
     }
@@ -132,7 +135,7 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
       aria-label={t('{app} is locked', { app: APP_NAME })}
     >
       <div className="animate-panel flex flex-col items-center">
-        <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mb-4 h-14 w-14 rounded-2xl shadow-md shadow-slate-900/10" />
+        <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="mb-4 h-14 w-14 shrink-0 rounded-2xl shadow-md shadow-slate-900/10" />
         <h1 className="text-lg font-semibold">{first ? t('Welcome back, {name}', { name: first }) : t('{app} is locked', { app: APP_NAME })}</h1>
         <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{config.credentialId ? t('Use {method} or your PIN', { method: bioName }) : t('Enter your PIN')}</p>
 
@@ -142,7 +145,7 @@ export function LockScreen({ config, onUnlock }: { config: LockConfig; onUnlock:
             <span
               key={i}
               className={cx(
-                'h-3.5 w-3.5 rounded-full border-2 transition duration-150',
+                'h-3.5 w-3.5 shrink-0 rounded-full border-2 transition duration-150',
                 i < pin.length || checking ? 'scale-110 border-accent-600 bg-accent-600 dark:border-accent-500 dark:bg-accent-500' : 'border-slate-400 dark:border-slate-500',
               )}
             />

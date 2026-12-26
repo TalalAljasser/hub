@@ -1,4 +1,5 @@
 import { msg } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import type { Assessment, Course } from '../../types'
 
 /** GPA out of 4.0 or 5.0. */
@@ -14,6 +15,8 @@ export interface GpaPref {
   customTargets?: number[]
   /** A term GPA to aim for. */
   gpaGoal?: number
+  /** The goal as typed, and on which scale, kept across scale switches. */
+  gpaGoalFrom?: Course['gradePointsFrom']
 }
 
 export const DEFAULT_GPA_PREF: GpaPref = { scale: 4 }
@@ -75,6 +78,16 @@ export function bandForPoints(points: number, scale: GpaScale): GradeBand {
 export function convertPoints(points: number, from: GpaScale, to: GpaScale): number {
   if (from === to) return points
   return bandForPercent(bandForPoints(points, from).min, to).points
+}
+
+/**
+ * Points moved to another scale, always converted from what was first entered, so
+ * switching back gives the same number. `original` counts only while it still explains
+ * `value` (an older app may have changed the value and left it behind).
+ */
+export function moveScale(value: number, original: Course['gradePointsFrom'], from: GpaScale, to: GpaScale) {
+  const kept = original && convertPoints(original.points, original.scale, from) === value ? original : { scale: from, points: value }
+  return { points: convertPoints(kept.points, kept.scale, to), original: kept }
 }
 
 type Item = Pick<Assessment, 'weight' | 'score'>
@@ -173,7 +186,7 @@ export function gpa(entries: { credits?: number; points: number | null | undefin
  * "18 / 20"). Returns undefined when blank or not understood.
  */
 export function parseScore(text: string): number | undefined {
-  const s = text.trim().replace(',', '.')
+  const s = normalizeDigits(text).replace(/٪/g, '%').trim().replace(',', '.')
   if (!s) return undefined
   const frac = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(s)
   if (frac) {
@@ -218,7 +231,8 @@ export function targetsFor(set: TargetSet, scale: GpaScale, custom: number[] = D
 
 /** Reads "70, 60 50%" -> [70, 60, 50] */
 export function parseTargets(text: string): number[] {
-  return (text.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.'))).filter((n) => n > 0 && n <= 100)
+  // A comma is a decimal mark only before a single digit ("62,5"); "70,60" is two targets.
+  return (normalizeDigits(text).match(/\d+(?:\.\d+|,\d(?!\d))?/g) ?? []).map((n) => Number(n.replace(',', '.'))).filter((n) => n > 0 && n <= 100)
 }
 
 /**
@@ -237,7 +251,8 @@ export interface NeedRow extends Target {
 
 export function whatDoINeed(items: Item[], targets: Target[]): { remaining: number; rows: NeedRow[] } {
   const { percent } = courseGrade(items)
-  let remaining = 0
+  // Set even with no targets, so ungraded work isn't reported as "everything's graded".
+  let remaining = neededForTarget(items, 0)?.remaining ?? 0
   const rows = targets.map((t): NeedRow => {
     const need = neededForTarget(items, t.percent)
     if (!need) return { ...t, status: percent !== null && percent >= t.percent ? 'met' : 'missed' }
@@ -247,6 +262,11 @@ export function whatDoINeed(items: Item[], targets: Target[]): { remaining: numb
     return { ...t, status: 'needed', score: Math.ceil(clean(need.score) * 10) / 10 }
   })
   return { remaining, rows }
+}
+
+/** The weight still unused, for a new assessment (without float noise like 14.299999999999997). */
+export function weightLeft(items: Item[]): number {
+  return clean(100 - courseGrade(items).totalWeight)
 }
 
 /** Is everything in this course graded (nothing left that could change the grade)? */

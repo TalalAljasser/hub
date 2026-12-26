@@ -8,7 +8,7 @@ import { msg, t } from '../../i18n'
 import { AI_CONFIGURED } from '../../lib/ai'
 import { haptic } from '../../lib/haptics'
 import { useSetting, type Go } from '../../lib/hooks'
-import { MorningBriefCard } from '../ai/MorningBrief'
+import { MorningBriefCard, useBriefPushSync } from '../ai/MorningBrief'
 import { ServerGated } from '../profile/ServerNote'
 import { openSheet, type HubSheet } from './sheetStore'
 import { reviewId, reviewWeek } from './streak'
@@ -17,6 +17,7 @@ import { reviewId, reviewWeek } from './streak'
 
 /** The morning brief, near the top until midday. */
 export function MorningBriefSlot({ go, now }: { go: Go; now: Date; className?: string }) {
+  useBriefPushSync()
   const h = now.getHours()
   if (!AI_CONFIGURED || h < 4 || h >= 12) return null
   return <MorningBriefCard go={go} />

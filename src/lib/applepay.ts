@@ -12,6 +12,8 @@ import { serverApi } from './push'
 export interface ApplePayPrefs {
   /** A pay link exists, so devices collect payments. */
   on: boolean
+  /** When the current link was made (ms): an older copy on another device is no longer shown */
+  made?: number
   /** Last time payments were added (ms), and how many */
   lastAt?: number
   lastAdded?: number
@@ -20,10 +22,11 @@ export interface ApplePayPrefs {
 export const PAY_LINK_KEY = 'pay-link'
 export const DEFAULT_APPLE_PAY: ApplePayPrefs = { on: false }
 
-export async function createPayLink(): Promise<string> {
+export async function createPayLink(): Promise<{ url: string; made: number }> {
   const { url } = await serverApi<{ url: string }>('/pay-link', 'POST')
-  await setPref<ApplePayPrefs>('applepay', { on: true })
-  return url
+  const made = Date.now()
+  await setPref<ApplePayPrefs>('applepay', { on: true, made })
+  return { url, made }
 }
 
 export async function removePayLink(): Promise<void> {

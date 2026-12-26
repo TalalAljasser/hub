@@ -10,7 +10,7 @@ import { nextPrayer, prayerTimesFor } from '../../lib/prayer'
 import type { PrayerMark } from '../../types'
 import { useLocation } from '../profile/useLocation'
 import type { SquareProps } from '../types'
-import { isRamadan } from './fasting'
+import { isRamadan, noSuhoor } from './fasting'
 import { useFastingTimes } from './hooks'
 import { inCountdown, prayerName } from './labels'
 import { PRAYERS, prayerLogId } from './prayerLog'
@@ -49,7 +49,7 @@ export function FaithSquare({ go, now, size = 'small' }: SquareProps) {
                 className={cx(
                   'flex justify-between gap-1',
                   size === 'wide' && 'flex-col items-center',
-                  p.key === next.key && next.time.getDate() === now.getDate() ? 'font-semibold text-violet-600 dark:text-violet-400' : 'text-slate-500 dark:text-slate-400',
+                  p.time.getTime() === next.time.getTime() ? 'font-semibold text-violet-600 dark:text-violet-400' : 'text-slate-500 dark:text-slate-400',
                 )}
               >
                 <span>{prayerName(p.key)}</span>
@@ -78,7 +78,7 @@ function PrayedDots({ today }: { today: string }) {
   return (
     <p className="mt-1.5 flex items-center gap-1" aria-label={t('{done} of {total} prayers marked today', { done, total: 5 })}>
       {PRAYERS.map((p) => (
-        <span key={p} className={cx('h-1.5 w-1.5 rounded-full', marks[p] ? DOT[marks[p]!] : 'bg-slate-200 dark:bg-slate-700')} />
+        <span key={p} className={cx('h-1.5 w-1.5 shrink-0 rounded-full', marks[p] ? DOT[marks[p]!] : 'bg-slate-200 dark:bg-slate-700')} />
       ))}
     </p>
   )
@@ -109,6 +109,7 @@ function Quran({ now }: { now: Date }) {
 function Iftar({ now }: { now: Date }) {
   const times = useFastingTimes(now)
   if (!times) return null
+  if (noSuhoor(times.phase, now)) return <Quran now={now} />
   const fasting = times.phase === 'fasting'
   return (
     <p className="text-xs text-slate-500 dark:text-slate-400">

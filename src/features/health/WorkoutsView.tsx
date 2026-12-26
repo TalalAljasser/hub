@@ -30,7 +30,7 @@ import { PlatesSheet } from './PlatesSheet'
 import { newRecords } from './progress'
 import { RecordsCard } from './RecordsCard'
 import { formatStrain } from './recovery'
-import { RestTimer } from './RestTimer'
+import { RestTimer, stopRest } from './RestTimer'
 import { addStarterSplit, saveTemplate, saveWorkout } from './store'
 import {
   bestSets,
@@ -230,7 +230,7 @@ function WorkoutItem({ workout: w, whoop, now }: { workout: Workout; whoop: Whoo
         </div>
         <IconButton
           label={t('Delete {name} workout', { name: w.name })}
-          className="-mt-1 -me-2 h-8 w-8 hover:text-rose-600 dark:hover:text-rose-400"
+          className="-mt-1 -me-2 h-8 w-8 shrink-0 hover:text-rose-600 dark:hover:text-rose-400"
           onClick={() => void removeWithUndo('workouts', w.id, t('{name} workout deleted', { name: w.name }))}
         >
           <Trash2 size={15} />
@@ -410,6 +410,7 @@ function Logger({
   function discard() {
     const before = draft
     setDraft(null)
+    void stopRest()
     haptic('warning')
     toast(t('Workout discarded.'), { undo: () => changeDraft((cur) => cur ?? before) })
   }
@@ -434,6 +435,7 @@ function Logger({
       const records = newRecords(workouts, sets)
       await saveWorkout({ date: draft.date, name: draft.name, templateId: draft.templateId, sets })
       setDraft(null)
+      void stopRest()
       haptic('success')
       if (records.length) {
         toast(

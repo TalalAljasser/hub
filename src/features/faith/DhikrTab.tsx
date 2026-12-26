@@ -5,6 +5,7 @@ import { Button, Card, Chip, Field, IconButton, Segmented, Sheet, cx } from '../
 import { setSetting } from '../../db'
 import { LANG, formatNumber, t, tn } from '../../i18n'
 import { todayKey } from '../../lib/dates'
+import { normalizeDigits } from '../../lib/digits'
 import { useNow, useSetting } from '../../lib/hooks'
 import { prayerTimesFor } from '../../lib/prayer'
 import type { Dhikr } from '../../types'
@@ -162,8 +163,9 @@ function DhikrCard({
         </div>
       </header>
       <p
-        dir="rtl"
-        lang="ar"
+        // Your own may be in English: let the text choose its direction.
+        dir={dhikr.own ? 'auto' : 'rtl'}
+        lang={!dhikr.own || /[\u0621-\u064A]/.test(dhikr.text) ? 'ar' : undefined}
         className={cx(
           'mt-3 text-[1.35rem] leading-[2.15] whitespace-pre-line md:text-[1.45rem]',
           complete ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-slate-50',
@@ -212,7 +214,7 @@ function DhikrSheet({ dhikr, period, onClose }: { dhikr: Dhikr | null; period: P
   const [count, setCount] = useState(String(dhikr?.count ?? 1))
   const [when, setWhen] = useState<Dhikr['when']>(dhikr?.when ?? period)
   const n = Number(count)
-  const valid = text.trim().length > 0 && Number.isFinite(n) && n >= 1
+  const valid = text.trim().length > 0 && n >= 1 && n <= 10000
 
   async function save() {
     if (!valid) return
@@ -266,12 +268,11 @@ function DhikrSheet({ dhikr, period, onClose }: { dhikr: Dhikr | null; period: P
         <Field label={t('Times to repeat')}>
           <input
             className="field"
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={1}
-            max={10000}
+            maxLength={5}
             value={count}
-            onChange={(e) => setCount(e.target.value)}
+            onChange={(e) => setCount(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
           />
         </Field>
         <div>

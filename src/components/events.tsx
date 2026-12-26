@@ -6,7 +6,7 @@ import { t } from '../i18n'
 import { asColor } from '../lib/colors'
 import { formatTime, relativeDay } from '../lib/dates'
 import { useOnline } from '../lib/hooks'
-import { parseEvent } from '../lib/parse'
+import { eventFields, parseEvent } from '../lib/parse'
 import { setPref } from '../lib/prefs'
 import { addEventFromText } from '../store'
 import { REPEAT_LABELS, type CalEvent, type Repeat } from '../types'
@@ -15,7 +15,7 @@ import { BLOCK } from '../features/calendar/colors'
 import type { Segment } from '../features/calendar/expand'
 import { OFFLINE_MSG, createGoogleEvent, errorText, useGooglePrefs, useGoogleStatus, type GooglePrefs } from '../features/calendar/gcal'
 import { calendarIdOf, isGoogleEvent } from '../features/calendar/gcalMap'
-import { daysBetween, durationMin, hhmm, shiftKey, timeLabel, timingFromAbs, toMin } from '../features/calendar/time'
+import { daysBetween, durationMin, hhmm, occurrenceOn, shiftKey, timeLabel, timingFromAbs, toMin } from '../features/calendar/time'
 import { toast } from './Toast'
 import { Button, ColorPicker, Field, Sheet, Toggle, cx } from './ui'
 
@@ -32,7 +32,7 @@ export function EventRow({ ev, onOpen, now, seg }: { ev: CalEvent; onOpen: (e: C
   const timed = !!ev.start
   const past = now && timed && end <= nowMin
   const live = now && timed && start <= nowMin && nowMin < end
-  const label = seg?.fromPrev ? (timed ? (seg.toNext ? t('All day') : t('Until {time}', { time: formatTime(hhmm(seg.end)) })) : timeLabel(ev)) : timeLabel(ev)
+  const label = seg?.fromPrev && timed ? (seg.toNext ? t('All day') : t('Until {time}', { time: formatTime(hhmm(seg.end)) })) : timeLabel(seg ? occurrenceOn(ev, seg.occ.date) : ev)
   return (
     <li>
       <button
@@ -82,15 +82,7 @@ export function QuickAddEvent({ date }: { date: string }) {
     if (!value.trim()) return
     setText('')
     if (target && navigator.onLine) {
-      const p = parseEvent(value)
-      const ev: CalEvent = { id: newId(), title: p.title, date: p.hasDate ? p.date : date, color: 'teal', createdAt: 0, updatedAt: 0 }
-      if (p.start) {
-        ev.start = p.start
-        ev.end = p.end
-        // "7pm-1am" ends the next day.
-        if (p.end && p.end <= p.start) ev.endDate = shiftKey(ev.date, 1)
-      }
-      if (p.repeat) ev.repeat = p.repeat
+      const ev: CalEvent = { id: newId(), ...eventFields(parseEvent(value), date), color: 'teal', createdAt: 0, updatedAt: 0 }
       try {
         await createGoogleEvent(target, ev)
         done(t('Added to Google Calendar for {day}', { day: relativeDay(ev.date) }))
@@ -104,7 +96,9 @@ export function QuickAddEvent({ date }: { date: string }) {
     if (ev) done(target ? t('You’re offline, so it’s saved in {app} for {day}', { app: APP_NAME, day: relativeDay(ev.date) }) : t('Added for {day}', { day: relativeDay(ev.date) }))
   }
 
-  const overnight = preview?.start && preview.end && preview.end <= preview.start
+  // Just past midnight reads "next day"; any other last day ("dec 28-30") is shown as its date.
+  const overnight = preview?.start && preview.end && preview.end <= preview.start && preview.endDate === shiftKey(preview.date, 1)
+  const lastDay = !overnight && preview?.endDate
   const range = preview?.start ? `${formatTime(preview.start)}–${formatTime(preview.end ?? preview.start)}` : ''
   return (
     <div>
@@ -129,8 +123,10 @@ export function QuickAddEvent({ date }: { date: string }) {
         <p className="mt-1 px-1 text-xs text-slate-500 dark:text-slate-400">
           {preview.title} ·{' '}
           {relativeDay(preview.hasDate ? preview.date : date)}
+          {lastDay && ` – ${relativeDay(lastDay)}`}
           {range ? ` · ${overnight ? t('{range} next day', { range }) : range}` : ` · ${t('all day')}`}
           {preview.repeat && ` · ${t(REPEAT_LABELS[preview.repeat]).toLowerCase()}`}
+          {preview.repeatUntil && ` · ${t('Until {day}', { day: relativeDay(preview.repeatUntil) })}`}
           {target && ' · Google Calendar'}
         </p>
       )}
@@ -206,7 +202,8 @@ function EventEditorInner({ event, onClose }: { event: CalEvent; onClose: () => 
     setErr('')
     try {
       if (isNew) {
-        if (dest !== g.saveTo) await setPref<GooglePrefs>('gcal', { saveTo: dest })
+        // Only a calendar picked here: '' can also mean Google just isn't ready on this device.
+        if (target !== null && dest !== g.saveTo) await setPref<GooglePrefs>('gcal', { saveTo: dest })
         await saveAnyEvent(null, clean, dest || undefined)
       } else await saveAnyEvent(event, clean)
       onClose()

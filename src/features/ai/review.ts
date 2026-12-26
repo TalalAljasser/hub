@@ -51,7 +51,7 @@ export interface ReviewDraft {
 const lines = (v: unknown, max: number): string[] =>
   (Array.isArray(v) ? v : [])
     .filter((s): s is string => typeof s === 'string')
-    .map((s) => s.replace(/^[\s•\-*\d.)]+/, '').replace(/\s+/g, ' ').trim().slice(0, 300))
+    .map((s) => s.replace(/^\s*(?:(?:[•*]+|-(?=\s)|\d{1,2}[.)](?=\s))\s*)+/, '').replace(/\s+/g, ' ').trim().slice(0, 300))
     .filter(Boolean)
     .slice(0, max)
 

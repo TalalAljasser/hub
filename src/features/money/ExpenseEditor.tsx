@@ -9,9 +9,9 @@ import type { MoneyPrefs } from '../../lib/prefs'
 import { useProfile } from '../../lib/profile'
 import type { Expense } from '../../types'
 import { learnCategory } from './aiCategories'
-import { AMOUNT_MISSING } from './applepay'
+import { AMOUNT_MISSING, showNote } from './applepay'
 import { INCOME, OTHER, categoryLabel, findCategory } from './categories'
-import { parseAmount } from './csv'
+import { parseTyped } from './csv'
 import { currencyOptions, formatExpense, formatMoney, round } from './format'
 import { convert, useRates } from './fx'
 import { removeExpenses, saveExpense } from './store'
@@ -43,7 +43,7 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
   const [profile] = useProfile()
   const second = profile.secondCurrency?.toUpperCase() || ''
 
-  const value = Math.abs(parseAmount(amountText))
+  const value = Math.abs(parseTyped(amountText))
   const valid = Number.isFinite(value) && value > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
 
   const categories = useMemo(() => {
@@ -96,7 +96,7 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
 
   async function remove() {
     onClose()
-    await removeExpenses(expense.id, expense.note ? t('Deleted “{name}”', { name: expense.note }) : t('Expense deleted'))
+    await removeExpenses(expense.id, expense.note ? t('Deleted “{name}”', { name: showNote(expense.note) }) : t('Expense deleted'))
   }
 
   return (
@@ -166,7 +166,7 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
         </div>
         {converted !== null && (
           <label className="-mt-1 flex items-start gap-2.5 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-accent-600" checked={convertIt} onChange={(e) => setConvertIt(e.target.checked)} />
+            <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-accent-600" checked={convertIt} onChange={(e) => setConvertIt(e.target.checked)} />
             <span>
               {t('Save as {amount} so it counts in your totals', { amount: formatMoney(converted, prefs.currency) })}
               <span className="block text-xs text-slate-500 dark:text-slate-400">
@@ -203,13 +203,13 @@ function Editor({ expense, prefs, onClose }: { expense: Expense; prefs: MoneyPre
           <label className="flex items-start gap-2.5 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-800/50">
             <input
               type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-accent-600"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-accent-600"
               checked={applyAll}
               onChange={(e) => setApplyAll(e.target.checked)}
             />
             <span>
               {tn(similar.length, 'Also file the {n} other “{note}” expense under {category}', 'Also file the {n} other “{note}” expenses under {category}', {
-                note: expense.note ?? '',
+                note: showNote(expense.note),
                 category: categoryLabel(category),
               })}
             </span>

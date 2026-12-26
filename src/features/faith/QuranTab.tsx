@@ -8,10 +8,10 @@ import { LANG, formatDateFns, formatNumber, isRtl, t, tn } from '../../i18n'
 import { todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useNow } from '../../lib/hooks'
-import { usePref } from '../../lib/prefs'
+import { updatePref, usePref } from '../../lib/prefs'
 import { ARABIC_FONT } from './arabic'
-import { BOOKMARKS_KEY, DEFAULT_BOOKMARKS, DEFAULT_QURAN, continueSpot, type BookmarkPrefs, type QuranPrefs } from './quran'
-import { SURAHS, ayahRef, bareArabic, pageOf, pageStart, revelationName, savedSurahs, surahName } from './quranApi'
+import { BOOKMARKS_KEY, DEFAULT_BOOKMARKS, DEFAULT_QURAN, continueSpot, restoreBookmark, type BookmarkPrefs, type QuranPrefs } from './quran'
+import { ayahRef, pageOf, pageStart, revelationName, savedSurahs, searchSurahs, surahName } from './quranApi'
 import { QuranProgress } from './QuranProgress'
 import { QuranReader } from './QuranReader'
 import { useQuranLogs } from './store'
@@ -69,20 +69,17 @@ function ReadView({ saved, onOpen }: { saved: Set<number>; onOpen: (surah: numbe
   const pagesToday = logs.find((l) => l.date === today)?.pages ?? 0
   const goal = Math.max(1, prefs.dailyPages)
 
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return SURAHS
-    const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
-    const pq = plain(q)
-    const aq = bareArabic(q)
-    return SURAHS.filter((s) => String(s.number) === q || (pq && (plain(s.name).includes(pq) || plain(s.meaning).includes(pq))) || bareArabic(s.arabic).includes(aq))
-  }, [query])
+  const list = useMemo(() => searchSurahs(query), [query])
 
   function removeMark(surah: number, ayah: number) {
-    const before = marks.items
-    void setMarks({ items: before.filter((b) => !(b.surah === surah && b.ayah === ayah)) })
+    const mark = marks.items.find((b) => b.surah === surah && b.ayah === ayah)
+    if (!mark) return
+    void setMarks({ items: marks.items.filter((b) => b !== mark) })
     haptic('warning')
-    toast(t('Bookmark removed'), { undo: () => setMarks({ items: before }) })
+    // Undo adds just this one back: others removed or added since stay as they are.
+    toast(t('Bookmark removed'), {
+      undo: () => updatePref<BookmarkPrefs>(BOOKMARKS_KEY, (saved) => ({ items: restoreBookmark(saved?.items ?? [], mark) })).then(() => undefined),
+    })
   }
 
   return (

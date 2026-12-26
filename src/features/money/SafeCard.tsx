@@ -75,7 +75,7 @@ export function SafeCard({ now, onSetBudget }: { now: Date; onSetBudget: () => v
               setOpen((v) => !v)
             }}
             aria-expanded={open}
-            className="flex w-full items-center justify-between gap-2 text-start text-xs font-medium text-slate-500 dark:text-slate-400"
+            className="relative tap-target flex w-full items-center justify-between gap-2 text-start text-xs font-medium text-slate-500 dark:text-slate-400"
           >
             <span>{tn(s.upcoming.length, '{n} bill still to come: {amount}', '{n} bills still to come: {amount}', { amount: formatMoney(s.upcomingTotal, cur) })}</span>
             <ChevronDown size={14} className={cx('transition', open && 'rotate-180')} />

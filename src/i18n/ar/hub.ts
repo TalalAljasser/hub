@@ -405,6 +405,7 @@ export const HUB_AR: Catalogue = {
   'No emails in this group right now.': 'لا رسائل في هذه المجموعة حاليًا.',
   'Nothing in your inbox. Nice.': 'لا شيء في بريدك الوارد. رائع.',
   'Older emails': 'رسائل أقدم',
+  'Add this: {name}': 'إضافة هذا: {name}',
   'Connect your email': 'اربط بريدك',
   'See your inbox here, turn emails into tasks, and write emails by typing or talking. Claude tidies them up and {app} sends them.':
     'اطّلع على بريدك الوارد هنا، وحوّل الرسائل إلى مهام، واكتب رسائلك كتابةً أو بالصوت. يُحسّنها Claude ويرسلها {app}.',

@@ -5,17 +5,20 @@ import { Button, Card, cx } from '../../components/ui'
 import { APP_NAME } from '../../config'
 import { t, tn } from '../../i18n'
 import { tx } from '../../i18n/react'
-import { formatClock, relativeDay, todayKey } from '../../lib/dates'
+import { formatClock, midSentence, relativeDay, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import { useOnline } from '../../lib/hooks'
 import { PUSH_URL } from '../../lib/push'
+import { currentLink } from '../connect/linkCopy'
+import { serverErrorMessage } from '../profile/serverAccess'
 import { createHealthLink, pullHealthDays, removeHealthLink, savedHealthLink, useAppleHealthPrefs } from './appleHealthApi'
 
 /** Connecting Apple Health through an iPhone Shortcut: the secret link and step-by-step setup. */
 export function AppleHealthCard({ startOpen }: { startOpen: boolean }) {
   const [prefs] = useAppleHealthPrefs()
   const online = useOnline()
-  const [link, setLink] = useState(savedHealthLink)
+  const [saved, setSaved] = useState(savedHealthLink)
+  const link = currentLink(saved, prefs)
   const [open, setOpen] = useState(startOpen)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -27,7 +30,7 @@ export function AppleHealthCard({ startOpen }: { startOpen: boolean }) {
     try {
       await fn()
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('Something went wrong. Try again.'))
+      setError(serverErrorMessage(e, t('Something went wrong. Try again.')))
     } finally {
       setBusy(false)
     }
@@ -36,7 +39,7 @@ export function AppleHealthCard({ startOpen }: { startOpen: boolean }) {
   const make = () =>
     run(async () => {
       if (prefs.on && !confirm(t('Make a new link? The old one stops working, so you’ll need to paste the new one into your Shortcut.'))) return
-      setLink(await createHealthLink())
+      setSaved(await createHealthLink())
       setOpen(true)
       haptic('success')
     })
@@ -45,7 +48,7 @@ export function AppleHealthCard({ startOpen }: { startOpen: boolean }) {
     run(async () => {
       if (!confirm(t('Turn off the Apple Health link? Your Shortcut stops working. Days already in {app} are kept.', { app: APP_NAME }))) return
       await removeHealthLink()
-      setLink('')
+      setSaved({ url: '' })
       haptic('warning')
     })
 
@@ -89,7 +92,7 @@ export function AppleHealthCard({ startOpen }: { startOpen: boolean }) {
       <p className="text-sm text-slate-600 dark:text-slate-300">
         {prefs.on
           ? prefs.lastAt
-            ? t('Last update {day} at {time}.', { day: relativeDay(todayKey(new Date(prefs.lastAt))).toLowerCase(), time: formatClock(new Date(prefs.lastAt)) })
+            ? t('Last update {day} at {time}.', { day: midSentence(relativeDay(todayKey(new Date(prefs.lastAt)))), time: formatClock(new Date(prefs.lastAt)) })
             : t('Linked. Numbers show here after your Shortcut runs.')
           : t('Bring in steps, active energy, weight, resting heart rate and sleep with a Shortcut on your iPhone that runs every evening.')}
       </p>

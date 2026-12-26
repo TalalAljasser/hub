@@ -38,7 +38,7 @@ export function LanguageCard() {
             <p className="text-sm font-medium">{t('Numbers')}</p>
             <Segmented<'latn' | 'arab'>
               value={arabicDigits() ? 'arab' : 'latn'}
-              onChange={(v) => v === 'arab' !== arabicDigits() && setArabicDigits(v === 'arab')}
+              onChange={(v) => (v === 'arab') !== arabicDigits() && setArabicDigits(v === 'arab')}
               options={[
                 { value: 'latn', label: '123' },
                 { value: 'arab', label: '١٢٣' },

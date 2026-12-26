@@ -69,7 +69,8 @@ export function StopArrivals({ stop, max = 6, compact }: { stop: SavedStop; max?
           </li>
         ))}
       </ul>
-      {!compact && live.at > 0 && (
+      {/* The hub's small card says so too when updates fail: its minutes are old, not live. */}
+      {(!compact || live.error) && live.at > 0 && (
         <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
           {live.error ? t('{error} Showing {time}.', { error: live.error, time: formatClock(new Date(live.at)) }) : t('Updated {time}', { time: formatClock(new Date(live.at)) })}
         </p>

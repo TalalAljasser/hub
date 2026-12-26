@@ -115,7 +115,7 @@ export function newRecords(before: Workout[], sets: WorkoutSet[]): NewRecord[] {
         kind: 'e1rm',
         text: t('{exercise}: {weight} × {reps}, best estimated max yet', { exercise: r.exercise, weight: formatKg(r.bestE1rm.weight), reps: r.bestE1rm.reps }),
       })
-    } else if (r.mostReps && (!p.mostReps || r.mostReps.reps > p.mostReps.reps) && !r.best) {
+    } else if (r.mostReps && p.mostReps && r.mostReps.reps > p.mostReps.reps && !r.best) {
       out.push({ exercise: r.exercise, kind: 'reps', text: tn(r.mostReps.reps, '{exercise}: {n} reps, your most yet', '{exercise}: {n} reps, your most yet', { exercise: r.exercise }) })
     }
   }

@@ -4,7 +4,7 @@
  * Separate from the Siri link, so making a new Siri link doesn't break this one.
  */
 import { rememberLink } from './users'
-import { HttpError, getJson, json, putJson, randomToken, readBody, sameHex, sha256hex, type Env } from './util'
+import { HttpError, getJson, json, normalizeDigits, putJson, randomToken, readBody, sameHex, sha256hex, type Env } from './util'
 
 export interface Payment {
   id: string
@@ -77,7 +77,7 @@ export async function pay(req: Request, env: Env, token: string): Promise<Respon
   const amount = pick(fields, ['amount', 'Amount', 'total', 'price']).slice(0, 40)
   const named = pick(fields, ['merchant', 'Merchant', 'name', 'shop', 'store'])
   // iPhone sometimes sends the shop without the amount: keep it, the app marks it "amount missing".
-  if (!/\d/.test(amount) && !named) throw new HttpError(400, 'Nothing to log.')
+  if (!/\d/.test(normalizeDigits(amount)) && !named) throw new HttpError(400, 'Nothing to log.')
   const merchant = (named || 'Apple Pay').replace(/\s+/g, ' ').slice(0, 120)
   const card = pick(fields, ['card', 'Card', 'pass', 'Pass', 'cardOrPass']).replace(/\s+/g, ' ').slice(0, 60)
   // Refunds: the Shortcut may send a type ("Refund") or a refund flag; a minus amount is kept as it is.

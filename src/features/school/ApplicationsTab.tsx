@@ -87,14 +87,16 @@ export function ApplicationsTab({ now }: { now: Date }) {
   const [showClosed, setShowClosed] = useState(false)
 
   const kindsHere = useMemo(() => KINDS.filter((k) => apps?.some((a) => a.kind === k)), [apps])
-  const shown = useMemo(() => (apps ?? []).filter((a) => filter === 'all' || a.kind === filter), [apps, filter])
+  // The chips go when one kind is left, so a filter on a kind that's gone falls back to All.
+  const active: Filter = filter !== 'all' && kindsHere.includes(filter) ? filter : 'all'
+  const shown = useMemo(() => (apps ?? []).filter((a) => active === 'all' || a.kind === active), [apps, active])
   const groups = useMemo(() => groupByStatus(shown), [shown])
 
   if (!apps) return <TabSkeleton />
   const open = groups.filter((g) => !isClosed(g.status))
   const closed = groups.filter((g) => isClosed(g.status))
   const closedCount = closed.reduce((n, g) => n + g.items.length, 0)
-  const add = (kind: ApplicationKind = filter === 'all' ? 'university' : filter) => {
+  const add = (kind: ApplicationKind = active === 'all' ? 'university' : active) => {
     haptic()
     setEditing({ kind })
   }
@@ -139,14 +141,14 @@ export function ApplicationsTab({ now }: { now: Date }) {
                 <button
                   key={k}
                   type="button"
-                  aria-pressed={filter === k}
+                  aria-pressed={active === k}
                   onClick={() => {
                     haptic()
                     setFilter(k)
                   }}
                   className={cx(
                     'shrink-0 rounded-full px-3 py-1 text-sm font-medium transition active:scale-95',
-                    filter === k ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700',
+                    active === k ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700',
                   )}
                 >
                   {k === 'all' ? t('All') : t(KIND_LABELS[k])}
@@ -204,6 +206,8 @@ function ApplicationRow({ app: a, today, onOpen }: { app: Application; today: st
   const due = deadlineInfo(a, today)
   const decision = decisionText(a, today)
   const sub = [a.programme, a.via].filter(Boolean).join(' · ')
+  // A row from another device or an import may have no list at all.
+  const links = a.links?.length ?? 0
   return (
     <li className="card overflow-hidden">
       <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 p-3 text-start transition hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
@@ -216,13 +220,13 @@ function ApplicationRow({ app: a, today, onOpen }: { app: Application; today: st
             <span className={cx('shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', STATUS_CHIP[a.status])}>{t(STATUS_LABELS[a.status])}</span>
           </span>
           {sub && <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">{sub}</span>}
-          {(due || decision || a.links.length > 0) && (
+          {(due || decision || links > 0) && (
             <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
               {due && <span className={cx('rounded-full px-2 py-0.5 font-semibold whitespace-nowrap', URGENCY_CHIP[due.urgency])}>{due.text}</span>}
               {decision && <span className="text-slate-500 dark:text-slate-400">{decision}</span>}
-              {a.links.length > 0 && (
+              {links > 0 && (
                 <span className="inline-flex items-center gap-0.5 text-slate-400 dark:text-slate-500">
-                  <Link2 size={12} /> {formatNumber(a.links.length)}
+                  <Link2 size={12} /> {formatNumber(links)}
                 </span>
               )}
             </span>

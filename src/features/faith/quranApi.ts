@@ -1,4 +1,5 @@
 import { LANG, formatNumber, msg, t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { PAGE_STARTS, SURAH_DATA } from './quranData'
 
 /**
@@ -140,6 +141,19 @@ export function bareArabic(text: string): string {
   return text.replace(DIACRITICS, '').replace(/ٱ/g, 'ا').replace(/﻿/g, '')
 }
 
+/** Arabic as people type it: no harakat, and no hamza or madda on the alif. */
+const foldArabic = (text: string) => bareArabic(text.normalize('NFC')).replace(/[أإآ]/g, 'ا')
+
+/** Surahs matching a number (in either digits), an English name or meaning, or an Arabic name. */
+export function searchSurahs(query: string): SurahMeta[] {
+  const q = normalizeDigits(query.trim().toLowerCase())
+  if (!q) return SURAHS
+  const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const pq = plain(q)
+  const aq = foldArabic(q)
+  return SURAHS.filter((s) => String(s.number) === q || (pq && (plain(s.name).includes(pq) || plain(s.meaning).includes(pq))) || foldArabic(s.arabic).includes(aq))
+}
+
 const BASMALA = ['بسم', 'الله', 'الرحمن', 'الرحيم']
 
 /**
@@ -199,8 +213,9 @@ async function getData<T>(path: string): Promise<T> {
     clearTimeout(timer)
   }
   if (!res.ok) throw new Error(t('The Quran server didn’t answer properly. Try again in a minute.'))
-  const body = (await res.clone().json()) as { code?: number; data?: T }
-  if (body.code !== 200 || !body.data) throw new Error(t('The Quran server didn’t answer properly. Try again in a minute.'))
+  // Cut off or not JSON at all: the parser's own message is English.
+  const body = (await res.clone().json().catch(() => null)) as { code?: number; data?: T } | null
+  if (body?.code !== 200 || !body.data) throw new Error(t('The Quran server didn’t answer properly. Try again in a minute.'))
   await cache?.put(url, res).catch(() => undefined)
   return body.data
 }

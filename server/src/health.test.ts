@@ -28,6 +28,10 @@ describe('readNumber', () => {
     expect(readNumber('1,234.5')).toBe(1234.5)
     expect(readNumber('71.2 kg.')).toBe(71.2)
     expect(readNumber('165 lb')).toBeCloseTo(74.84, 2)
+    // A phone set to Arabic
+    expect(readNumber('٨٬٢٣٤ خطوة')).toBe(8234)
+    expect(readNumber('٧٢٫٥')).toBe(72.5)
+    expect(readNumber('۸۲۳۴')).toBe(8234)
   })
 
   it('tells blank apart from nonsense', () => {
@@ -51,6 +55,13 @@ describe('readHours', () => {
     expect(readHours('7 hr 15 min')).toBe(7.25)
     expect(readHours('7 hours, 45 minutes')).toBe(7.75)
     expect(readHours('450 min')).toBe(7.5)
+    expect(readHours('٧:٣٠')).toBe(7.5)
+    expect(readHours('٧ س ٣٠ د')).toBe(7.5)
+    expect(readHours('7 ساعات و15 دقيقة')).toBe(7.25)
+    expect(readHours('٤٥٠ دقيقة')).toBe(7.5)
+    expect(readHours('ساعة و٣٠ دقيقة')).toBe(1.5)
+    expect(readHours('ساعتان و١٥ دقيقة')).toBe(2.25)
+    expect(readHours('an hour and 5 minutes')).toBeNaN()
     expect(readHours('')).toBeNull()
   })
 })
@@ -58,6 +69,7 @@ describe('readHours', () => {
 describe('readDate', () => {
   it('takes yyyy-MM-dd or an ISO time, near today', () => {
     expect(readDate('2026-12-09', now)).toBe('2026-12-09')
+    expect(readDate('٢٠٢٦-١٢-٠٩', now)).toBe('2026-12-09')
     expect(readDate('2026-12-08T23:10:00+00:00', now)).toBe('2026-12-08')
     expect(readDate(undefined, now)).toBeNull()
     expect(readDate('', now)).toBeNull()

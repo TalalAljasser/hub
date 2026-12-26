@@ -32,7 +32,7 @@ export function TransitCard({ onOpen, className }: { onOpen?: () => void; classN
   return (
     <section className={cx('card p-4', className)}>
       <header className="mb-2 flex items-center justify-between gap-2">
-        <button type="button" onClick={open} className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+        <button type="button" onClick={open} className="tap-target relative flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
           <TrainFront size={16} className="shrink-0 text-rose-500" />
           {t('Getting around')}
           <ChevronRight size={15} className="shrink-0 text-slate-400 rtl:-scale-x-100" />
@@ -73,7 +73,7 @@ export function TransitCard({ onOpen, className }: { onOpen?: () => void; classN
                       <li key={l.id} className="flex items-center gap-1.5 rounded-md bg-slate-100 py-0.5 ps-1 pe-2 text-xs dark:bg-slate-800" title={`${lineLabel(l)}: ${statusText(l.status)}`}>
                         <LineSwatch id={l.id} mode={l.mode} className="h-3.5" />
                         <span className="max-w-28 truncate">{lineLabel(l)}</span>
-                        <span className={cx('h-1.5 w-1.5 rounded-full', TONE_DOT[l.tone])} aria-label={statusText(l.status)} />
+                        <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', TONE_DOT[l.tone])} aria-label={statusText(l.status)} />
                       </li>
                     ))}
                   </ul>

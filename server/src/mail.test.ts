@@ -124,4 +124,26 @@ describe('mailSend', () => {
     expect(sends).toHaveLength(1)
     expect(sends[0].threadId).toBeUndefined()
   })
+
+  it('answers in Outlook with the subject you typed', async () => {
+    kv.clear()
+    kv.set('mail:microsoft', JSON.stringify({ access: 'tok', refresh: 'r', expiresAt: Date.now() + 3_600_000 }))
+    const posts: { url: string; body: { message: Record<string, unknown>; comment?: string } }[] = []
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      posts.push({ url, body: JSON.parse(String(init?.body)) })
+      return new Response(null, { status: 202 })
+    })
+    await mailSend(env, 'microsoft', { to: ['a@x.com'], subject: 'New subject', body: 'Yes', replyTo: 'orig1' })
+    expect(posts).toHaveLength(1)
+    expect(posts[0].url).toContain('/messages/orig1/reply')
+    expect(posts[0].body.message.subject).toBe('New subject')
+    // Outlook refuses a body and a comment together.
+    expect(posts[0].body.message.body).toBeUndefined()
+  })
+
+  it('doesn’t take two addresses joined by an Arabic comma for one', async () => {
+    fakeGmail('found')
+    await expect(mailSend(env, 'google', { to: ['a@x.com،b@y.com'], subject: 'Hi', body: 'x' })).rejects.toMatchObject({ status: 400 })
+    expect(sends).toHaveLength(0)
+  })
 })

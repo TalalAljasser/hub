@@ -9,7 +9,7 @@ import { formatNumber, t } from '../../i18n'
 import { DOT, asColor } from '../../lib/colors'
 import { eventsOn, formatDate, formatTime, occursOn, relativeDay, toKey, todayKey } from '../../lib/dates'
 import { countdown } from '../../lib/prayer'
-import { DAY_MIN, durationMin, toMin } from '../calendar/time'
+import { DAY_MIN, durationMin, occurrenceOn, toMin } from '../calendar/time'
 import { IdeaText } from '../../pages/Ideas'
 import { sortTasks } from '../../store'
 import type { CalEvent, Task } from '../../types'
@@ -52,7 +52,7 @@ function upcoming(events: CalEvent[], now: Date, limit: number): Upcoming[] {
 
 function whenLabel(next: Upcoming, now: Date): string {
   if (next.live) return t('Now · until {time}', { time: formatTime(next.ev.end!) })
-  if (next.key !== todayKey(now)) return `${relativeDay(next.key, now)} · ${eventTimeLabel(next.ev)}`
+  if (next.key !== todayKey(now)) return `${relativeDay(next.key, now)} · ${eventTimeLabel(occurrenceOn(next.ev, next.key))}`
   const start = new Date(now)
   const [h, m] = next.ev.start!.split(':').map(Number)
   start.setHours(h, m, 0, 0)
@@ -99,9 +99,10 @@ export function CalendarSquare({ go, now, size = 'small' }: SquareProps) {
           ))}
         </ul>
       )}
-      <div className="mt-auto grid grid-cols-7 pt-2 text-center" aria-hidden>
+      {/* The narrowest phones have room for five days in a small tile. */}
+      <div className={cx('mt-auto grid pt-2 text-center', size === 'wide' ? 'grid-cols-7' : 'grid-cols-5 min-[360px]:grid-cols-7')} aria-hidden>
         {days.map(({ d, key, events: evs }, i) => (
-          <div key={key} className="flex flex-col items-center" title={formatDate(d, { weekday: 'long' })}>
+          <div key={key} className={cx('flex flex-col items-center', i > 4 && size !== 'wide' && 'max-[359px]:hidden')} title={formatDate(d, { weekday: 'long' })}>
             <span
               className={cx(
                 'flex h-[22px] w-[22px] items-center justify-center rounded-full text-xs font-semibold tabular-nums',
@@ -112,7 +113,7 @@ export function CalendarSquare({ go, now, size = 'small' }: SquareProps) {
             </span>
             <span className="mt-0.5 flex h-1 gap-px">
               {evs.slice(0, 2).map((ev) => (
-                <span key={ev.id} className={cx('h-1 w-1 rounded-full', DOT[asColor(ev.color)])} />
+                <span key={ev.id} className={cx('h-1 w-1 shrink-0 rounded-full', DOT[asColor(ev.color)])} />
               ))}
             </span>
           </div>

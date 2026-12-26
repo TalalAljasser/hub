@@ -3,18 +3,18 @@ import { autoLocate } from './autolocate'
 import { DEFAULT_APPLE_PAY, pullPayments, type ApplePayPrefs } from './applepay'
 import { syncBankIfDue } from './bank'
 import { SYNC_URL, db, newId } from '../db'
-import { t } from '../i18n'
+import { LANG, t } from '../i18n'
 import { syncGoogleIfDue } from '../features/calendar/gcal'
 import { pullHealthIfDue } from '../features/health/appleHealthApi'
-import { knownServerAccess } from '../features/profile/serverAccess'
+import { knownServerAccess, serverErrorMessage } from '../features/profile/serverAccess'
 import { inToday } from '../features/tasks/logic'
 import { platform } from '../platform'
 import { addTaskFromText, findOrCreateList } from '../store'
 import type { CalEvent, ColorName, Task } from '../types'
 import { todayKey } from './dates'
-import { DEFAULT_FEEDS, feedWindow, guessKind, guessName, toEvents, toTasks, type Feed, type FeedPrefs } from './feeds'
-import { getPref, setPref } from './prefs'
-import { PUSH_URL, serverApi, serverText } from './push'
+import { DEFAULT_FEEDS, feedWindow, forTasks, guessKind, guessName, seriesTaskId, slotTaskId, toEvents, toTasks, type Feed, type FeedPrefs, type Occurrence } from './feeds'
+import { getPref, setPref, updatePref } from './prefs'
+import { ApiError, PUSH_URL, serverApi, serverText } from './push'
 
 /**
  * Background links to the outside: the Siri inbox, calendar links (Google, Outlook, course sites…),
@@ -54,26 +54,40 @@ export async function pullInbox(): Promise<number> {
 
 /* ---------- Calendar links ---------- */
 
+/** The same link pasted again: webcal:// and https:// are one address. */
+const linkOf = (url: string) => url.replace(/^webcals?:/i, 'https:')
+
 export async function addFeed(url: string, name?: string, color: ColorName = 'violet'): Promise<Feed> {
   const clean = url.trim()
   if (!/^(https|webcals?):\/\//i.test(clean)) throw new Error(t('Paste a link that starts with https:// or webcal://'))
-  const feed: Feed = { id: newId(), name: name?.trim() || guessName(clean), url: clean, kind: guessKind(clean), color }
-  const prefs = await getPref<FeedPrefs>('feeds', DEFAULT_FEEDS)
-  await setPref<FeedPrefs>('feeds', { list: [...prefs.list, feed] })
+  let feed: Feed = { id: newId(), name: name?.trim() || guessName(clean), url: clean, kind: guessKind(clean), color }
+  // Already there (say its first try failed): try that one again rather than add a second.
+  await updatePref<FeedPrefs>('feeds', (saved) => {
+    const list = saved?.list ?? []
+    const had = list.find((f) => linkOf(f.url) === linkOf(clean))
+    if (had) {
+      feed = had
+      return null
+    }
+    return { list: [...list, feed] }
+  })
   await syncFeed(feed)
   return feed
 }
 
+/** Changes the saved list in one go, so a sync finishing late can't bring back a removed link. */
+function changeFeeds(change: (list: Feed[]) => Feed[]): Promise<boolean> {
+  return updatePref<FeedPrefs>('feeds', (saved) => ({ list: change(saved?.list ?? []) }))
+}
+
 export async function updateFeed(id: string, patch: Partial<Feed>): Promise<void> {
-  const prefs = await getPref<FeedPrefs>('feeds', DEFAULT_FEEDS)
-  await setPref<FeedPrefs>('feeds', { list: prefs.list.map((f) => (f.id === id ? { ...f, ...patch } : f)) })
+  await changeFeeds((list) => list.map((f) => (f.id === id ? { ...f, ...patch } : f)))
 }
 
 /** Removes a link, with its events and unfinished tasks (ticked ones stay). */
 export async function removeFeed(id: string): Promise<void> {
-  const prefs = await getPref<FeedPrefs>('feeds', DEFAULT_FEEDS)
-  await setPref<FeedPrefs>('feeds', { list: prefs.list.filter((f) => f.id !== id) })
-  await db.transaction('rw', db.events, db.tasks, async () => {
+  await db.transaction('rw', db.prefs, db.events, db.tasks, async () => {
+    await changeFeeds((list) => list.filter((f) => f.id !== id))
     await db.events.where('feedId').equals(id).delete()
     await db.tasks
       .where('feedId')
@@ -85,6 +99,92 @@ export async function removeFeed(id: string): Promise<void> {
 
 const same = (a: object, b: object, keys: string[]) => keys.every((k) => (a as Record<string, unknown>)[k] === (b as Record<string, unknown>)[k])
 
+/** Whether the link is still there, as the same kind: it can be removed or switched while downloading. */
+async function stillLinked(feed: Feed): Promise<boolean> {
+  return (await getPref<FeedPrefs>('feeds', DEFAULT_FEEDS)).list.some((f) => f.id === feed.id && f.kind === feed.kind)
+}
+
+/** Gives a deadline another id and date, keeping your notes, title and steps. */
+async function moveTask(from: Task, to: Pick<Task, 'id' | 'title' | 'due' | 'dueTime'>, stamp: number): Promise<void> {
+  await db.tasks.put({ ...from, ...to, updatedAt: stamp })
+  await db.tasks.where('parentId').equals(from.id).modify({ parentId: to.id })
+  await db.tasks.delete(from.id)
+}
+
+/** Writes a "tasks" link's deadlines (`all` is everything in the file); returns what the link said about each. */
+async function saveTasks(feed: Feed, all: Occurrence[], occ: Occurrence[], today: string, stamp: number): Promise<Required<Pick<Feed, 'seen' | 'series'>>> {
+  const tasks = toTasks(feed, occ, stamp)
+  const inFile = new Set(all.map((o) => `${o.uid}|${o.slot}`))
+  const before = feed.seen ?? {}
+  const seen: Record<string, string> = {}
+  const series: NonNullable<Feed['series']> = {}
+  for (const [i, t] of tasks.entries()) {
+    const { uid, slot, categories: course } = occ[i]
+    const said = `${t.title}|${t.due ?? ''}|${t.dueTime ?? ''}`
+    let was: string | undefined = before[t.id]
+    if (slot) {
+      const oldId = seriesTaskId(feed, uid)
+      const last = feed.series?.[oldId]
+      if (last?.slot === slot) was = last.said
+      // A repeating event used to be a single task: that one becomes this occurrence's.
+      const old = await db.tasks.get(oldId)
+      const own = await db.tasks.get(t.id)
+      if (!old && !own && before[oldId] && !last) {
+        // Brought in as a single task and then deleted: the whole series stays gone.
+        seen[oldId] = before[oldId]
+        continue
+      }
+      // Empty, not missing: an older version of the app doesn't make it again.
+      seen[oldId] = ''
+      seen[t.id] = said
+      series[oldId] = { slot, said }
+      if (old && !old.done) {
+        // With the title you gave it: only its date was off.
+        if (!own) {
+          await moveTask(old, { id: t.id, title: old.title, due: t.due, dueTime: t.dueTime }, stamp)
+          continue
+        }
+        await db.tasks.where('parentId').equals(oldId).modify({ parentId: t.id })
+        await db.tasks.delete(oldId)
+      }
+      if (last && !own && last.slot >= today && !inFile.has(`${uid}|${last.slot}`)) {
+        // The one brought in is no longer in the series (it now repeats on another day): it moves along.
+        const gone = await db.tasks.get(slotTaskId(feed, uid, last.slot))
+        if (gone && !gone.done) {
+          await moveTask(gone, { id: t.id, title: last.said.startsWith(`${t.title}|`) ? gone.title : t.title, due: t.due, dueTime: t.dueTime }, stamp)
+          continue
+        }
+      }
+    }
+    const existing = await db.tasks.get(t.id)
+    seen[t.id] = said
+    if (existing) {
+      // Only when the link changed it (e.g. a new deadline): your own edits stay otherwise.
+      const next: Task = { ...existing, title: t.title, due: t.due, dueTime: t.dueTime }
+      if (was !== said && !same(existing, next, ['title', 'due', 'dueTime'])) await db.tasks.put({ ...next, updatedAt: stamp })
+    } else if (was === undefined && t.due && t.due >= today) {
+      // Not brought in before; one that was has been deleted (or ticked and cleared), so it stays gone.
+      // Course short name (the event's category on course sites like Moodle) → a list, e.g. "MATH101".
+      const listId = course ? (await findOrCreateList(course)).id : undefined
+      await db.tasks.put({ ...t, listId })
+    }
+  }
+  return { seen, series }
+}
+
+async function saveEvents(feed: Feed, events: CalEvent[]): Promise<void> {
+  const keep = new Set(events.map((e) => e.id))
+  const current = await db.events.where('feedId').equals(feed.id).toArray()
+  const byId = new Map(current.map((e) => [e.id, e]))
+  const stale = current.filter((e) => !keep.has(e.id)).map((e) => e.id)
+  if (stale.length) await db.events.bulkDelete(stale)
+  const changed: CalEvent[] = events.filter((e) => {
+    const old = byId.get(e.id)
+    return !old || !same(old, e, ['title', 'date', 'endDate', 'start', 'end', 'location', 'color'])
+  })
+  if (changed.length) await db.events.bulkPut(changed.map((e) => ({ ...e, createdAt: byId.get(e.id)?.createdAt ?? e.createdAt })))
+}
+
 export async function syncFeed(feed: Feed): Promise<number> {
   try {
     const text = await serverText(`/ical?url=${encodeURIComponent(feed.url)}`)
@@ -94,57 +194,39 @@ export async function syncFeed(feed: Feed): Promise<number> {
     const occ = readCalendar(text, from, to)
     const stamp = Date.now()
     let count = 0
-    let seen: Record<string, string> | undefined
-    if (feed.kind === 'tasks') {
-      const today = todayKey(now)
-      const tasks = toTasks(feed, occ, stamp)
-      const before = feed.seen ?? {}
-      seen = {}
-      for (const [i, t] of tasks.entries()) {
-        const existing = await db.tasks.get(t.id)
-        // Course short name (the event's category on course sites like Moodle) → a list, e.g. "MATH101".
-        const course = occ[i].categories
-        const said = `${t.title}|${t.due ?? ''}|${t.dueTime ?? ''}`
-        seen[t.id] = said
-        if (existing) {
-          // Only when the link changed it (e.g. a new deadline): your own edits stay otherwise.
-          const next: Task = { ...existing, title: t.title, due: t.due, dueTime: t.dueTime }
-          if (before[t.id] !== said && !same(existing, next, ['title', 'due', 'dueTime'])) await db.tasks.put({ ...next, updatedAt: stamp })
-        } else if (!(t.id in before) && t.due && t.due >= today) {
-          // Not brought in before; one that was has been deleted (or ticked and cleared), so it stays gone.
-          const listId = course ? (await findOrCreateList(course)).id : undefined
-          await db.tasks.put({ ...t, listId })
-        }
-        count++
+    // Empty for an "As events" link, so switching back brings its deadlines in again.
+    let said: Pick<Feed, 'seen' | 'series'> = { seen: undefined, series: undefined }
+    // One transaction: removing the link meanwhile can't fall between the check and the writes.
+    const saved = await db.transaction('rw', db.prefs, db.events, db.tasks, db.lists, async () => {
+      if (!(await stillLinked(feed))) return false
+      if (feed.kind === 'tasks') {
+        const today = todayKey(now)
+        const due = forTasks(occ, today)
+        said = await saveTasks(feed, occ, due, today, stamp)
+        count = due.length
+        // Switched from "As events": its events go.
+        await db.events.where('feedId').equals(feed.id).delete()
+      } else {
+        const events = toEvents(feed, occ, stamp)
+        await saveEvents(feed, events)
+        // Switched from "As tasks": its unfinished tasks go (ticked ones stay, as when a link is removed).
+        await db.tasks
+          .where('feedId')
+          .equals(feed.id)
+          .filter((t) => !t.done)
+          .delete()
+        count = events.length
       }
-      // Switched from "As events": its events go.
-      await db.events.where('feedId').equals(feed.id).delete()
-    } else {
-      const events = toEvents(feed, occ, stamp)
-      const keep = new Set(events.map((e) => e.id))
-      await db.transaction('rw', db.events, async () => {
-        const current = await db.events.where('feedId').equals(feed.id).toArray()
-        const byId = new Map(current.map((e) => [e.id, e]))
-        const stale = current.filter((e) => !keep.has(e.id)).map((e) => e.id)
-        if (stale.length) await db.events.bulkDelete(stale)
-        const changed: CalEvent[] = events.filter((e) => {
-          const old = byId.get(e.id)
-          return !old || !same(old, e, ['title', 'date', 'endDate', 'start', 'end', 'location', 'color'])
-        })
-        if (changed.length) await db.events.bulkPut(changed.map((e) => ({ ...e, createdAt: byId.get(e.id)?.createdAt ?? e.createdAt })))
-      })
-      // Switched from "As tasks": its unfinished tasks go (ticked ones stay, as when a link is removed).
-      await db.tasks
-        .where('feedId')
-        .equals(feed.id)
-        .filter((t) => !t.done)
-        .delete()
-      count = events.length
-    }
-    await updateFeed(feed.id, { lastSync: Date.now(), lastError: undefined, count, seen })
+      return true
+    })
+    if (saved) await updateFeed(feed.id, { lastSync: Date.now(), lastError: undefined, count, ...said })
     return count
   } catch (e) {
-    const msg = e instanceof Error ? e.message : t('Couldn’t read that calendar.')
+    // The server's words are English. A 502 here is the calendar itself not answering.
+    const msg =
+      LANG !== 'en' && e instanceof ApiError && e.status === 502
+        ? t('Couldn’t read that calendar. Check the link.')
+        : serverErrorMessage(e, t('Couldn’t read that calendar.'))
     await updateFeed(feed.id, { lastSync: Date.now(), lastError: msg })
     throw e
   }

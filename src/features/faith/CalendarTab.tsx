@@ -1,5 +1,6 @@
 import { Bell, CalendarDays, Check, Sun } from 'lucide-react'
 import { useMemo } from 'react'
+import { removeWithUndo } from '../../components/Toast'
 import { Card, Chip, Field, cx } from '../../components/ui'
 import { formatDateFns, t } from '../../i18n'
 import { fromKey, todayKey } from '../../lib/dates'
@@ -7,9 +8,10 @@ import { haptic } from '../../lib/haptics'
 import { useNow } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
 import { countdownDays, hijriLabel, hijriOf, sunnahFasts, upcomingIslamicDates, type IslamicDate } from './calendar'
+import { fastId } from './fasting'
 import { DEFAULT_FAITH_REMINDERS, FAITH_REMINDERS_KEY, type FaithReminderPrefs } from './faithReminders'
 import { ReminderNote, ToggleLine } from './ReminderNote'
-import { removeFast, setFast, useFasts } from './store'
+import { setFast, useFasts } from './store'
 
 const day = (key: string) => formatDateFns(fromKey(key), 'EEE d MMM yyyy')
 
@@ -101,7 +103,9 @@ function FastsCard({ fasts, today, now }: { fasts: ReturnType<typeof sunnahFasts
                     type="button"
                     onClick={() => {
                       haptic(done ? 'light' : 'success')
-                      void (done ? removeFast(f.date) : setFast(f.date, 'voluntary'))
+                      void (done
+                        ? removeWithUndo('fasts', fastId(f.date), t('Removed the fast on {date}', { date: formatDateFns(fromKey(f.date), 'd MMM') }))
+                        : setFast(f.date, 'voluntary'))
                     }}
                     aria-pressed={done}
                     className={cx(

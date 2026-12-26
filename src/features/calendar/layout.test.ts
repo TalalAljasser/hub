@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hexToColor } from './colors'
-import { absAt, dropEnd, dropStart, tapSlot, type Geom } from './drag'
+import { absAt, dropEnd, dropStart, held, tapSlot, type Geom } from './drag'
 import { layoutColumns, layoutRows } from './layout'
 
 describe('layoutColumns', () => {
@@ -55,6 +55,15 @@ describe('dragging in the grid', () => {
     expect(dropStart(g, 360, 14 * 60 + 7, 20)).toBe(3 * 1440 + 13 * 60 + 45)
     // Can't start after the last column.
     expect(dropStart(g, 9999, 1440, 0)).toBe(7 * 1440 - 15)
+  })
+
+  it('counts a press that hasn’t moved as no drag', () => {
+    const press = { x0: 100, y0: 200, scroll0: 40 }
+    expect(held(press, 100, 200, 40)).toBe(true)
+    expect(held(press, 103, 204, 40)).toBe(true)
+    expect(held(press, 100, 212, 40)).toBe(false)
+    // The grid scrolled under a still pointer: that does move the block.
+    expect(held(press, 100, 200, 88)).toBe(false)
   })
 
   it('resizes to at least 15 minutes', () => {

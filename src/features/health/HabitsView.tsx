@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Check, ChevronDown, ChevronUp, Flame, Minus, Plus, Repeat2, Trash2 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { Button, ColorPicker, Empty, Field, IconButton, Sheet, cx } from '../../components/ui'
 import { formatDateFns, formatNumber, t, tn } from '../../i18n'
 import { normalizeDigits } from '../../lib/digits'
@@ -26,6 +26,8 @@ export function HabitsView() {
   const archived = habits.filter((h) => h.archived).sort((a, b) => a.name.localeCompare(b.name))
   const done = active.filter((h) => isMet(countsFor(counts, h.id)(today), h.target)).length
   const presets = HABIT_PRESETS.map(localPreset)
+  // With one habit left there's no Done button, so reordering ends by itself.
+  const reordering = reorder && active.length > 1
 
   return (
     <div className="space-y-4">
@@ -58,7 +60,7 @@ export function HabitsView() {
                 onClick={() => void addHabit(p)}
                 className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
-                <span className={cx('h-2 w-2 rounded-full', DOT[p.color])} />
+                <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[p.color])} />
                 {presetLabel(p)}
               </button>
             ))}
@@ -76,7 +78,7 @@ export function HabitsView() {
                 streak={streak(countOn, h.target, today)}
                 days={lastDays(countOn, h.target, today)}
                 today={today}
-                reorder={reorder}
+                reorder={reordering}
                 first={i === 0}
                 last={i === active.length - 1}
                 onEdit={() => setEditing(h)}
@@ -139,6 +141,8 @@ function HabitRow({
   onEdit: () => void
 }) {
   const met = isMet(count, h.target)
+  // The row's label replaces what's in it, so the week and streak are read as its description.
+  const summaryId = useId()
   const metDays = days.filter((d) => d.met).length
   return (
     <li className="flex items-center gap-3 px-3 py-3 md:px-4">
@@ -160,7 +164,7 @@ function HabitRow({
         </Ring>
       </button>
 
-      <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-start" aria-label={t('Edit {name}', { name: h.name })}>
+      <button type="button" onClick={onEdit} className="min-w-0 flex-1 text-start" aria-label={t('Edit {name}', { name: h.name })} aria-describedby={summaryId}>
         <span className="flex items-baseline gap-1.5">
           <span className={cx('truncate font-medium', met && 'text-slate-500 dark:text-slate-400')}>{h.name}</span>
           {h.target > 1 && (
@@ -170,14 +174,14 @@ function HabitRow({
             </span>
           )}
         </span>
-        <span className="mt-1.5 flex items-center gap-2.5">
+        <span id={summaryId} className="mt-1.5 flex items-center gap-2.5">
           <span className="flex items-center gap-1" role="img" aria-label={t('Last {days} days: {done} of {days} done', { days: 7, done: metDays })}>
             {days.map((d) => (
               <span
                 key={d.date}
                 title={`${formatDateFns(fromKey(d.date), 'EEE d MMM')}: ${formatNumber(d.count)}`}
                 className={cx(
-                  'h-2 w-2 rounded-full',
+                  'h-2 w-2 shrink-0 rounded-full',
                   d.met ? DOT[h.color] : d.count > 0 ? FAINT[h.color] : 'bg-slate-200 dark:bg-slate-700',
                   d.date === today && 'ring-1 ring-slate-400 ring-offset-1 ring-offset-white dark:ring-slate-500 dark:ring-offset-slate-900',
                 )}
@@ -286,7 +290,7 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
                       : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
                   )}
                 >
-                  <span className={cx('h-2 w-2 rounded-full', DOT[p.color])} />
+                  <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[p.color])} />
                   {presetLabel(p)}
                 </button>
               ))}
@@ -325,6 +329,8 @@ function HabitSheet({ habit, count, onClose }: { habit: Habit | null; count: num
         <Group label={t('Colour')}>
           <ColorPicker value={color} onChange={setColor} />
         </Group>
+        {/* Save is in the sheet's footer: without a submit button here, Enter does nothing. */}
+        <button type="submit" className="sr-only" tabIndex={-1} aria-hidden />
       </form>
     </Sheet>
   )

@@ -11,7 +11,7 @@ import { useProfile } from '../../lib/profile'
 import { useWhoop } from '../../lib/whoop'
 import { haptic } from '../../lib/haptics'
 import { windDownTime } from './recovery'
-import { DEFAULT_SLEEP_PREFS, SLEEP_PREFS_ID, currentNight, hoursLabel, sleepNeed, wakeLabel, windDownMode, type SleepPrefs } from './sleep'
+import { DEFAULT_SLEEP_PREFS, SLEEP_PREFS_ID, currentNight, earlierBed, hoursLabel, sleepNeed, wakeLabel, windDownMode, type SleepPrefs } from './sleep'
 
 /** Minutes before bedtime for the reminder. */
 const LEADS = [0, 15, 30, 60]
@@ -45,7 +45,7 @@ export function SleepCard({ go, bedEarlier = 0 }: { go: Go; bedEarlier?: number 
   const plan = currentNight(now, { needHours: need.hours, lead: reminders.bedtimeLead, fajr, prayer, wakeTime: sleep.wake })
   const mode = windDownMode(reminders.bedtime, sleep.smart)
   const past = now >= plan.bedtime
-  const earlier = bedEarlier > 0 && !past ? new Date(plan.bedtime.getTime() - bedEarlier * 60_000) : null
+  const earlier = past ? null : earlierBed(plan, bedEarlier)
 
   function setMode(m: Mode) {
     haptic()
@@ -79,8 +79,8 @@ export function SleepCard({ go, bedEarlier = 0 }: { go: Go; bedEarlier?: number 
       </p>
       {earlier && (
         <p className="mt-1 text-sm text-violet-600 dark:text-violet-400">
-          {tn(bedEarlier, 'Tonight, try bed by {time} ({n} min earlier) to catch up on last night.', 'Tonight, try bed by {time} ({n} min earlier) to catch up on last night.', {
-            time: formatClock(earlier),
+          {tn(earlier.minutes, 'Tonight, try bed by {time} ({n} min earlier) to catch up on last night.', 'Tonight, try bed by {time} ({n} min earlier) to catch up on last night.', {
+            time: formatClock(earlier.at),
           })}
         </p>
       )}
@@ -134,7 +134,7 @@ export function SleepCard({ go, bedEarlier = 0 }: { go: Go; bedEarlier?: number 
         <button
           type="button"
           onClick={() => setAdjust((a) => !a)}
-          className="flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+          className="tap-target relative flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
           aria-expanded={adjust}
         >
           <ChevronDown size={14} className={cx('transition', adjust && 'rotate-180')} />

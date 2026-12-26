@@ -1,11 +1,11 @@
 import { Download, ExternalLink, Share2, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { removeWithUndo, toast } from '../../components/Toast'
 import { Button, Field, Sheet } from '../../components/ui'
 import { t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { VaultItem } from '../../types'
-import { VaultChangedError, readData, readNote, renameItem, saveNote, sizeWords, touchVault, viewType } from './vault'
+import { VaultChangedError, dropDraft, holdDraft, type NoteDraft, readData, readNote, renameItem, saveNote, sizeWords, touchVault, viewType } from './vault'
 
 /** Renames in the background; says so if the vault changed on another device meanwhile. */
 function rename(vaultKey: CryptoKey, item: VaultItem, name: string) {
@@ -16,17 +16,27 @@ function rename(vaultKey: CryptoKey, item: VaultItem, name: string) {
 const PRIVATE_INPUT = { spellCheck: false, autoCorrect: 'off', autoComplete: 'off' } as const
 
 /** A note in the vault: opened while the sheet is up, sealed again on Save. */
-export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }: { vaultKey: CryptoKey; item: VaultItem | null; title: string; onClose: () => void }) {
-  const [title, setTitle] = useState(initialTitle)
-  const [text, setText] = useState<string | null>(item ? null : '')
+export function VaultNoteSheet({ vaultKey, item, title: initialTitle, draft, onClose }: { vaultKey: CryptoKey; item: VaultItem | null; title: string; draft?: NoteDraft | null; onClose: () => void }) {
+  const [title, setTitle] = useState(draft?.title ?? initialTitle)
+  const [text, setText] = useState<string | null>(draft?.text ?? (item ? null : ''))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const titleTyped = useRef(!!draft)
+  const textTyped = useRef(draft?.text != null)
 
+  // What hasn't been saved, for the vault to keep if it locks now.
+  const unsaved = useRef<NoteDraft | null>(null)
+  useEffect(() => {
+    unsaved.current = titleTyped.current || textTyped.current ? { id: item?.id ?? null, title, text: textTyped.current ? text : null } : null
+  })
+  useEffect(() => holdDraft(() => unsaved.current), [])
+
+  // Runs again whenever anything in the vault changes: it must never replace what's being typed.
   useEffect(() => {
     if (!item) return
     let live = true
     readNote(vaultKey, item)
-      .then((note) => live && setText(note))
+      .then((note) => live && !textTyped.current && setText(note))
       .catch(() => live && setError(t('This note can’t be opened with the current passphrase.')))
     return () => {
       live = false
@@ -38,6 +48,8 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
     setBusy(true)
     try {
       await saveNote(vaultKey, item?.id ?? null, title, text)
+      // It may have locked while saving: don't offer to save it a second time.
+      dropDraft()
       haptic('success')
       onClose()
     } catch (e) {
@@ -73,8 +85,19 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
       }
     >
       <div className="space-y-4" onKeyDown={touchVault}>
+        {draft && <p className="text-sm text-amber-700 dark:text-amber-300">{t('Not saved yet: this is what you were writing when the vault locked.')}</p>}
         <Field label={t('Title')}>
-          <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Passport details')} autoFocus={!item} {...PRIVATE_INPUT} />
+          <input
+            className="field"
+            value={title}
+            onChange={(e) => {
+              titleTyped.current = true
+              setTitle(e.target.value)
+            }}
+            placeholder={t('e.g. Passport details')}
+            autoFocus={!item}
+            {...PRIVATE_INPUT}
+          />
         </Field>
         {error ? (
           <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
@@ -82,7 +105,17 @@ export function VaultNoteSheet({ vaultKey, item, title: initialTitle, onClose }:
           <p className="text-sm text-slate-400">{t('Opening…')}</p>
         ) : (
           <Field label={t('Note')}>
-            <textarea className="field min-h-48 resize-y font-mono text-sm" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('Only you can read this.')} {...PRIVATE_INPUT} />
+            <textarea
+              className="field min-h-48 resize-y font-mono text-sm"
+              rows={8}
+              value={text}
+              onChange={(e) => {
+                textTyped.current = true
+                setText(e.target.value)
+              }}
+              placeholder={t('Only you can read this.')}
+              {...PRIVATE_INPUT}
+            />
           </Field>
         )}
       </div>
@@ -114,7 +147,9 @@ export function VaultFileSheet({ vaultKey, item, title, onClose }: { vaultKey: C
       live = false
       if (url) URL.revokeObjectURL(url)
     }
-  }, [item, vaultKey, type])
+    // The contents only: any change in the vault gives a new object, and the view would reload.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id, item.data, item.iv, vaultKey, type])
 
   const canShare = !!file && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([file.blob], title, { type: file.blob.type })] })
 

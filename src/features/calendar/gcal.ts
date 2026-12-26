@@ -8,6 +8,7 @@ import { useSetting } from '../../lib/hooks'
 import { getPref, setPref, usePref } from '../../lib/prefs'
 import { ApiError, PUSH_URL, serverApi } from '../../lib/push'
 import type { CalEvent } from '../../types'
+import { serverErrorMessage } from '../profile/serverAccessLogic'
 import {
   GCAL_PREFIX,
   calendarIdOf,
@@ -61,6 +62,12 @@ const STATUS_KEY = 'gcal-status'
 const STALE = 5 * 60_000
 const SYNC_EVERY = 15 * 60_000
 
+/**
+ * Counts changes made to Google events on this device (and hiding them). A sync that was
+ * fetching meanwhile has an older list, so it starts over instead of putting it back.
+ */
+let localWrites = 0
+
 /* ---------- Access ---------- */
 
 export async function fetchGoogleStatus(): Promise<GoogleStatus> {
@@ -111,6 +118,7 @@ export async function turnOnGoogle(): Promise<void> {
 export async function turnOffGoogle(): Promise<{ revoked: boolean }> {
   const prefs = await getPref<GooglePrefs>('gcal', DEFAULT_GOOGLE)
   await setPref<GooglePrefs>('gcal', { on: false, saveTo: prefs.calendars.some((c) => c.id === prefs.saveTo) ? '' : prefs.saveTo, lastSync: undefined, lastError: undefined })
+  localWrites++
   await db.events.where('feedId').startsWith(GCAL_PREFIX).delete()
   const res = await serverApi<{ ok: boolean; revoked: boolean }>('/gcal', 'DELETE')
   await fetchGoogleStatus().catch(() => {})
@@ -120,6 +128,7 @@ export async function turnOffGoogle(): Promise<{ revoked: boolean }> {
 /** Hides Google Calendar on your devices but keeps access, so it can come back in a tap. */
 export async function hideGoogle(): Promise<void> {
   await setPref<GooglePrefs>('gcal', { on: false, lastError: undefined })
+  localWrites++
   await db.events.where('feedId').startsWith(GCAL_PREFIX).delete()
 }
 
@@ -138,7 +147,10 @@ export async function setCalendarShown(id: string, on: boolean): Promise<void> {
     saveTo: !on && prefs.saveTo === id ? '' : prefs.saveTo,
   })
   if (on) await syncGoogle({ only: [id] })
-  else await db.events.where('feedId').equals(GCAL_PREFIX + id).delete()
+  else {
+    localWrites++
+    await db.events.where('feedId').equals(GCAL_PREFIX + id).delete()
+  }
 }
 
 /* ---------- Keeping events in step ---------- */
@@ -162,6 +174,7 @@ export function syncGoogle(opts: { from?: Date; to?: Date; only?: string[] } = {
 }
 
 async function doSync({ from, to, only }: { from?: Date; to?: Date; only?: string[] }): Promise<void> {
+  const writesBefore = localWrites
   const prefs = await getPref<GooglePrefs>('gcal', DEFAULT_GOOGLE)
   if (!prefs.on || !PUSH_URL) return
   const full = !from && !to && !only
@@ -174,7 +187,8 @@ async function doSync({ from, to, only }: { from?: Date; to?: Date; only?: strin
   const stamp = Date.now()
   const fromK = toKey(f)
   const toK = toKey(t)
-  await db.transaction('rw', db.events, async () => {
+  const applied = await db.transaction('rw', db.events, async () => {
+    if (localWrites !== writesBefore) return false
     for (const [i, r] of results.entries()) {
       if (r.status !== 'fulfilled') continue
       const cal = cals[i]
@@ -200,7 +214,10 @@ async function doSync({ from, to, only }: { from?: Date; to?: Date; only?: strin
       .filter((e) => !shown.has(e.feedId!))
       .primaryKeys()
     if (orphans.length) await db.events.bulkDelete(orphans)
+    return true
   })
+  // Fetched again here, not queued: createGoogleEvent waits for the queue.
+  if (!applied) return doSync({ from, to, only })
   const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected')
   if (failed?.reason instanceof ApiError && failed.reason.status === 409) await fetchGoogleStatus().catch(() => {})
   if (full || failed) await setPref<GooglePrefs>('gcal', { ...(full ? { lastSync: Date.now() } : {}), lastError: failed ? errorText(failed.reason) : undefined })
@@ -269,7 +286,10 @@ export async function createGoogleEvent(calendarId: string, ev: CalEvent): Promi
     return null
   }
   const saved = toCalEvent(event, cal, Date.now())
-  if (saved) await db.events.put(saved)
+  if (saved) {
+    localWrites++
+    await db.events.put(saved)
+  }
   return saved
 }
 
@@ -285,6 +305,7 @@ export async function updateGoogleEvent(before: CalEvent, after: CalEvent): Prom
   const saved = toCalEvent(event, cal, Date.now())
   if (!saved) throw new Error(t('Google Calendar sent back something {app} didn’t understand.', { app: APP_NAME }))
   // putOwn: an event still under its old id (see lib/privateId.ts) doesn't stay behind as a copy.
+  localWrites++
   await putOwn(db.events, { ...saved, createdAt: before.createdAt })
   return saved
 }
@@ -294,9 +315,10 @@ export async function deleteGoogleEvent(ev: CalEvent): Promise<void> {
   const calendarId = calendarIdOf(ev)
   if (!calendarId || !ev.externalId) throw new Error(t('That isn’t a Google Calendar event.'))
   await writeCall(() => serverApi(`/gcal/events?calendar=${encodeURIComponent(calendarId)}&id=${encodeURIComponent(ev.externalId!)}`, 'DELETE'))
+  localWrites++
   await db.events.delete(ev.id)
 }
 
 export function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : t('Something went wrong.')
+  return serverErrorMessage(e)
 }

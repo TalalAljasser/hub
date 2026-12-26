@@ -15,9 +15,10 @@ import {
   User,
   type LucideIcon,
 } from 'lucide-react'
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useMoneyPrefs } from '../features/money/hooks'
 import { parseCommand } from '../features/hub/commands'
+import { bestMatches, matches } from '../features/hub/match'
 import { commandRows } from '../features/hub/runCommand'
 import { openSheet } from '../features/hub/sheetStore'
 import { useEnabledSections, useFeatures } from '../features/profile/hooks'
@@ -28,11 +29,12 @@ import { APP_NAME } from '../config'
 import { db } from '../db'
 import { formatNumber, msg, t } from '../i18n'
 import { relativeDay } from '../lib/dates'
+import { fold } from '../lib/fold'
 import type { Go, Route } from '../lib/hooks'
 import { SECTIONS } from '../sections'
 import { addTaskFromText } from '../store'
 import { toast } from './Toast'
-import { cx, usePresence, useScrollLock } from './ui'
+import { cx, useModal, usePresence, useScrollLock } from './ui'
 
 interface Result {
   key: string
@@ -118,10 +120,6 @@ interface Scope {
   has: Record<Needs, boolean>
 }
 
-function matches(q: string, ...fields: (string | undefined)[]): boolean {
-  return fields.some((f) => f && f.toLowerCase().includes(q))
-}
-
 /** Everything searchable, loaded while the search is open. */
 function useEverything(open: boolean) {
   return useLiveQuery(async () => {
@@ -146,10 +144,11 @@ function useEverything(open: boolean) {
 }
 
 function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string, scope: Scope): Result[] {
-  const q = raw.trim().toLowerCase()
+  const q = fold(raw.trim())
   if (!q) return []
   const out: Result[] = []
-  const push = (r: Result) => out.length < MAX * 2 && out.push(r)
+  // Everything that matches is kept until ranked, so a good match found late isn't lost.
+  const push = (r: Result) => out.push(r)
   const school = scope.sections.has('school')
 
   const sections = SECTIONS.filter((s) => scope.sections.has(s.route))
@@ -192,12 +191,7 @@ function search(all: NonNullable<ReturnType<typeof useEverything>>, raw: string,
   for (const x of all.expenses)
     if (matches(q, x.note, x.category)) push({ key: `m-${x.id}`, icon: Receipt, title: x.note || x.category, sub: `${formatNumber(x.amount)} ${x.currency} · ${relativeDay(x.date)}`, route: 'money' })
 
-  // Titles that start with the query first.
-  return out
-    .map((r, i) => ({ r, rank: (r.title.toLowerCase().startsWith(q) ? 0 : 1) * 10_000 + i }))
-    .sort((a, b) => a.rank - b.rank)
-    .slice(0, MAX)
-    .map((x) => x.r)
+  return bestMatches(out, q, MAX)
 }
 
 /** One row in the list: a command, a search result, or "Add task". */
@@ -225,6 +219,8 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
   const [sel, setSel] = useState(0)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLUListElement>(null)
   const all = useEverything(true)
   const [money] = useMoneyPrefs()
   const sections = useEnabledSections()
@@ -252,6 +248,11 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
   const active = Math.min(sel, Math.max(rows.length - 1, 0))
 
   useScrollLock(!closing)
+  useModal(box, !closing)
+  // After useModal (not autoFocus), so it remembers what to give focus back to.
+  useEffect(() => {
+    if (!closing) input.current?.focus()
+  }, [closing])
 
   const choose = async (row: Row | undefined) => {
     if (!row || busy) return
@@ -267,14 +268,19 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
     }
   }
 
+  // Keyboard moves only, so hovering never nudges the list.
+  const move = (to: number) => {
+    setSel(to)
+    list.current?.querySelectorAll('[role="option"]')[to]?.scrollIntoView({ block: 'nearest' })
+  }
+
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') onClose()
-    else if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setSel(Math.min(active + 1, rows.length - 1))
+      move(Math.max(Math.min(active + 1, rows.length - 1), 0))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
-      setSel(Math.max(active - 1, 0))
+      move(Math.max(active - 1, 0))
     } else if (e.key === 'Enter' && rows.length > 0) {
       e.preventDefault()
       void choose(rows[active])
@@ -283,7 +289,17 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
 
   return (
     <div
-      className={cx('fixed inset-0 z-50 flex justify-center md:items-start md:pt-[12vh]', closing && 'pointer-events-none')}
+      ref={box}
+      tabIndex={-1}
+      // Here rather than on the input, so it works from any result; and search alone closes,
+      // not the editor or section under it.
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+      }}
+      className={cx('fixed inset-0 z-50 flex justify-center outline-none md:items-start md:pt-[12vh]', closing && 'pointer-events-none')}
       role="dialog"
       aria-modal="true"
       aria-label={t('Search')}
@@ -300,11 +316,11 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
           <SearchIcon size={18} className="shrink-0 text-slate-400" />
           <input
             ref={input}
-            autoFocus
             value={q}
             onChange={(e) => {
               setQ(e.target.value)
               setSel(0)
+              list.current?.scrollTo(0, 0)
             }}
             onKeyDown={onKey}
             placeholder={t('Search, or type a command…')}
@@ -317,7 +333,7 @@ function SearchBox({ closing, onClose, go }: { closing: boolean; onClose: () => 
             {t('Cancel')}
           </button>
         </div>
-        <ul className="flex-1 overflow-y-auto overscroll-contain p-2" role="listbox" aria-label={t('Results')}>
+        <ul ref={list} className="flex-1 overflow-y-auto overscroll-contain p-2" role="listbox" aria-label={t('Results')}>
           {rows.map((r, i) => {
             const Icon = r.icon
             const prevKind = rows[i - 1]?.kind

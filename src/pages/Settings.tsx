@@ -2,12 +2,13 @@ import { Bell, ChevronRight, Cloud, CloudOff, Download, ExternalLink, HardDrive,
 import { useObservable } from 'dexie-react-hooks'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { APP_NAME, PRIVACY_URL } from '../config'
-import { SYNC_URL, db, eraseEverything, exportBackup, getSetting, importBackup } from '../db'
+import { SYNC_URL, db, eraseEverything, exportBackup, importBackup } from '../db'
 import { Button, Card, Field, Sheet, Toggle, cx } from '../components/ui'
 import { LOCALE, formatNumber, msg, t, tn } from '../i18n'
 import { tx } from '../i18n/react'
 import { crashReportsAvailable } from '../lib/crash'
 import { formatClock } from '../lib/dates'
+import { normalizeDigits } from '../lib/digits'
 import { useOnline, useSetting, type Go, type Theme } from '../lib/hooks'
 import { FaithRemindersCard } from '../features/faith/settings'
 import { EmailCard } from '../features/mail/settings'
@@ -26,6 +27,7 @@ import { LocationCard } from '../features/profile/LocationCard'
 import { WhatsInHubCard, YouCard } from '../features/profile/ProfileCards'
 import { ServerGated, ServerNote, ServerUnavailableCard } from '../features/profile/ServerNote'
 import { noteServerError, resetServerAccess, serverErrorMessage, useServerAccess } from '../features/profile/serverAccess'
+import { signOut } from '../features/profile/signOut'
 import { ThemePicker } from '../features/profile/ThemePicker'
 import type { PaletteId } from '../lib/palette'
 import { SETTINGS_BREAKS, SETTINGS_PAGES, settingsPageFor, type SettingsPageId } from './settingsPages'
@@ -37,7 +39,6 @@ import {
   PUSH_URL,
   deviceName,
   listDevices,
-  rememberDeviceOwner,
   sendTest,
   setPrayerReminders,
   turnOff,
@@ -434,27 +435,6 @@ function SyncCard() {
   )
 }
 
-/**
- * Dexie Cloud's sign-out empties every table on the device, the per-device kv too. Put the
- * device's own settings back (app lock, location, hub layout, and its reminder
- * registration: without it signing in again registers a second device and every reminder
- * arrives twice), then stop this device's reminders, as a signed-out device can't keep them
- * current. Account things (secret links, Whoop data) stay cleared.
- */
-const KEEP_ON_SIGN_OUT = ['lock', 'push', 'push-once', 'prayer', 'auto-located', 'hub-grid']
-
-async function signOut() {
-  await rememberDeviceOwner()
-  const kept = await db.kv.where('key').anyOf(KEEP_ON_SIGN_OUT).toArray()
-  try {
-    await db.cloud.logout()
-  } finally {
-    await db.kv.bulkPut(kept)
-    resetServerAccess()
-  }
-  if (PUSH_CONFIGURED && (await getSetting<PushState>('push', DEFAULT_PUSH)).on) await turnOff().catch(() => {})
-}
-
 /* ---------- Reminders ---------- */
 
 /** "iPhone, Mac" in the app's language. */
@@ -716,7 +696,7 @@ function PinSheet({ onClose, onSave }: { onClose: () => void; onSave: (pin: stri
             maxLength={6}
             value={pin}
             autoFocus
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+            onChange={(e) => setPin(normalizeDigits(e.target.value).replace(/\D/g, ''))}
           />
         </Field>
         <Field label={t('Repeat PIN')} hint={again && !match ? t('PINs don’t match') : undefined}>
@@ -727,7 +707,7 @@ function PinSheet({ onClose, onSave }: { onClose: () => void; onSave: (pin: stri
             autoComplete="new-password"
             maxLength={6}
             value={again}
-            onChange={(e) => setAgain(e.target.value.replace(/\D/g, ''))}
+            onChange={(e) => setAgain(normalizeDigits(e.target.value).replace(/\D/g, ''))}
           />
         </Field>
       </div>

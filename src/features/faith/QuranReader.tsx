@@ -1,7 +1,7 @@
 import { Bookmark, BookmarkCheck, BookOpenCheck, ChevronLeft, ChevronRight, Loader2, Pause, Play, Settings2, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from '../../components/Toast'
-import { Button, IconButton, cx, useScrollLock } from '../../components/ui'
+import { Button, IconButton, cx, useModal, useScrollLock } from '../../components/ui'
 import { db, deleteOwn, putOwn } from '../../db'
 import { LANG, formatNumber, t, tn } from '../../i18n'
 import { todayKey } from '../../lib/dates'
@@ -31,6 +31,9 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
   const [settings, setSettings] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const scroller = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
+  // Takes the focus, keeps Tab inside and hides the list behind from screen readers.
+  useModal(dialog, true)
   const current = useRef<number>(ayah ?? 1)
 
   const reciter = RECITERS.find((r) => r.id === prefs.reciter) ?? RECITERS[0]
@@ -112,7 +115,8 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
   const marked = useMemo(() => new Set(marks.items.filter((b) => b.surah === surah).map((b) => b.ayah)), [marks.items, surah])
 
   function close() {
-    void setPrefs({ last: { surah, ayah: current.current, at: Date.now() } })
+    // A surah that never showed isn't a new place.
+    if (ready) void setPrefs({ last: { surah, ayah: current.current, at: Date.now() } })
     onClose()
   }
 
@@ -142,7 +146,7 @@ export function QuranReader({ surah, ayah, onClose, onOpen }: { surah: number; a
   const transSize = TRANSLATION_SIZE[prefs.size] ?? TRANSLATION_SIZE.m
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-white dark:bg-slate-950" role="dialog" aria-modal="true" aria-label={t('{name}, surah {n}', { name, n: surah })}>
+    <div ref={dialog} tabIndex={-1} className="fixed inset-0 z-50 flex flex-col bg-white outline-none dark:bg-slate-950" role="dialog" aria-modal="true" aria-label={t('{name}, surah {n}', { name, n: surah })}>
       <header className="flex items-center gap-1 border-b border-slate-100 px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2 dark:border-slate-800">
         <IconButton label={t('Close')} onClick={close}>
           <X size={20} />

@@ -56,6 +56,19 @@ describe('readBank', () => {
     ])
   })
 
+  it('knows a payment from before the bank was linked again', () => {
+    const old = expense({ id: 'bank-old', source: 'import', via: 'Revolut' })
+    const opts = { categories: CATS, existing: [old], via: 'Revolut' }
+    expect(readBank([tx({})], opts)).toEqual({ rows: [], skipped: [{ reason: SKIP_DUPLICATE, count: 1 }] })
+    // A second one that day is new, and so is the same amount at another bank or on another day.
+    expect(readBank([tx({}), tx({ id: 'r2' })], opts).rows).toHaveLength(1)
+    expect(readBank([tx({})], { ...opts, via: 'Monzo' }).rows).toHaveLength(1)
+    expect(readBank([tx({ date: '2026-12-02' })], opts).rows).toHaveLength(1)
+    // One this sync still has is itself, not an old copy.
+    const mine = expense({ id: bankId(tx({})), source: 'import', via: 'Revolut' })
+    expect(readBank([tx({}), tx({ id: 'r2' })], { ...opts, existing: [mine] }).rows.map((r) => r.id)).toContain(bankId(tx({ id: 'r2' })))
+  })
+
   it('doesn’t add what you typed in by hand (within a day)', () => {
     const typed = expense({ date: '2026-11-30' })
     const { rows, skipped } = readBank([tx({}), tx({ id: 'r2' })], { categories: CATS, existing: [typed] })

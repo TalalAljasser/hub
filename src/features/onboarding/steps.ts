@@ -51,6 +51,28 @@ export function suggestedCurrency(country: string, saved: string | undefined, gu
   return (country && currencyForCountry(country)) || saved || guess
 }
 
+/**
+ * What the money step opens with: what was picked there, else (see suggestedCurrency) the
+ * currency of the place chosen, or of the one guessed and shown at the place step.
+ */
+export function moneyStepCurrency(
+  d: { currency: string; currencyPicked?: boolean; place: { country: string } | null; manual: { country: string } | null; guessedCountry?: string },
+  saved: string | undefined,
+  guess: string,
+): string {
+  if (d.currencyPicked) return d.currency
+  const chosen = d.place ?? d.manual
+  return suggestedCurrency((chosen ? chosen.country : d.guessedCountry) ?? '', saved, guess)
+}
+
+/**
+ * Signed in, with the account's things not here yet: saving a new person's defaults now
+ * would sync over the account's own profile.
+ */
+export function waitingForAccount(a: { hasProfile: boolean; signedIn: boolean; pulled: boolean; phase?: string }): boolean {
+  return a.signedIn && !a.hasProfile && !a.pulled && a.phase !== 'in-sync'
+}
+
 /** "Good to meet you, Sam" / "Good to meet you". */
 export function welcomeLine(name: string): string {
   const first = name.trim().split(/\s+/)[0]

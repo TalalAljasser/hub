@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays } from 'date-fns'
+import { addDays, addMonths, differenceInCalendarDays, differenceInCalendarMonths } from 'date-fns'
 import { t } from '../../i18n'
 import { formatDate, formatTime, fromKey, toKey } from '../../lib/dates'
 import type { CalEvent } from '../../types'
@@ -86,23 +86,67 @@ export function timingFromAbs(day0: string, startAbs: number, endAbs: number): T
   return { date, start: hhmm(startAbs - sDay * DAY_MIN), end: hhmm(endAbs - eDay * DAY_MIN), endDate: endKey > date ? endKey : undefined }
 }
 
-const shiftUntil = (ev: CalEvent, days: number) => (ev.repeatUntil ? { repeatUntil: shiftKey(ev.repeatUntil, days) } : {})
+/** Daily and weekday repeats go by no particular day, so they keep theirs: only their times move. */
+export function keepsDays(ev: Pick<CalEvent, 'repeat'>): boolean {
+  return ev.repeat === 'daily' || ev.repeat === 'weekdays'
+}
+
+type Series = { date: string; repeatUntil?: string }
+
+/** Where a series starts (and ends) when the occurrence on `from` is moved to `to`. */
+function movedSeries(ev: CalEvent, from: string, to: string): Series {
+  if (from === to || keepsDays(ev)) return { date: ev.date, repeatUntil: ev.repeatUntil }
+  if (ev.repeat === 'monthly' || ev.repeat === 'yearly') return movedByMonths(ev, from, to)
+  const days = daysBetween(from, to)
+  return { date: shiftKey(ev.date, days), repeatUntil: ev.repeatUntil && shiftKey(ev.repeatUntil, days) }
+}
+
+/**
+ * Monthly and yearly repeats go by the day of the month, so they move by whole months and
+ * take the dropped day's number. Counting days would drift across short months.
+ */
+function movedByMonths(ev: CalEvent, from: string, to: string): Series {
+  const start = fromKey(ev.date)
+  const step = ev.repeat === 'yearly' ? 12 : 1
+  const months = differenceInCalendarMonths(fromKey(to), fromKey(from))
+  const day = fromKey(to).getDate()
+  // Start in the first of its months that has that day (not every one has a 31st or a 29 February).
+  let m = months
+  while (new Date(start.getFullYear(), start.getMonth() + m, day).getDate() !== day) m += step
+  const date = toKey(new Date(start.getFullYear(), start.getMonth() + m, day))
+  if (!ev.repeatUntil) return { date }
+  // It ends after the same repeat as before: `k` months in, and before the one after that.
+  let k = Math.floor(differenceInCalendarMonths(fromKey(ev.repeatUntil), start) / step) * step
+  if (toKey(addMonths(start, k)) > ev.repeatUntil) k -= step
+  const last = Math.max(0, k - (m - months))
+  const min = toKey(addMonths(fromKey(date), last))
+  const max = toKey(addDays(addMonths(fromKey(date), last + step), -1))
+  const until = shiftKey(ev.repeatUntil, daysBetween(from, to))
+  return { date, repeatUntil: until < min ? min : until > max ? max : until }
+}
 
 /**
  * Where an event goes when one occurrence of it (starting on `occDate`) is moved to
- * `to`. A repeating event moves as a whole: every repeat shifts by the same days and
- * takes the new times.
+ * `to`. A repeating event moves as a whole: every repeat takes the new times, and moves
+ * to the new day too unless it's daily or on weekdays.
  */
 export function moveOccurrence(ev: CalEvent, occDate: string, to: Timing): Timing {
-  const days = daysBetween(occDate, to.date)
-  const date = shiftKey(ev.date, days)
+  const { date, repeatUntil } = movedSeries(ev, occDate, to.date)
   const endDate = to.endDate && to.endDate > to.date ? shiftKey(date, daysBetween(to.date, to.endDate)) : undefined
-  return { date, start: to.start, end: to.end, endDate, ...shiftUntil(ev, days) }
+  return { date, start: to.start, end: to.end, endDate, ...(repeatUntil ? { repeatUntil } : {}) }
 }
 
-/** An all-day event moved by whole days (keeping how many days it covers). */
-export function shiftAllDay(ev: CalEvent, days: number): Timing {
-  return { date: shiftKey(ev.date, days), endDate: ev.endDate ? shiftKey(ev.endDate, days) : undefined, ...shiftUntil(ev, days) }
+/** An all-day event moved by whole days (keeping how many days it covers), from the occurrence on `occDate`. */
+export function shiftAllDay(ev: CalEvent, days: number, occDate = ev.date): Timing {
+  const to = shiftKey(occDate, days)
+  return moveOccurrence(ev, occDate, { date: to, endDate: ev.endDate ? shiftKey(to, daysBetween(ev.date, ev.endDate)) : undefined })
+}
+
+/** A repeating event as it falls on `date`, so its labels show that day and not the series' first. */
+export function occurrenceOn<T extends Timed>(ev: T, date: string): T {
+  if (date === ev.date) return ev
+  const span = spanDays(ev)
+  return { ...ev, date, endDate: span ? shiftKey(date, span) : undefined }
 }
 
 /** The event with new timing; fields that become empty are removed rather than kept as undefined. */

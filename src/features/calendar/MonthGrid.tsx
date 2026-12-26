@@ -85,9 +85,9 @@ export function MonthGrid({
               {/* Phone: dots. Laptop: names. */}
               <span className="mt-1 flex justify-center gap-0.5 md:hidden">
                 {info.segs.slice(0, 3).map((s) => (
-                  <span key={s.occ.key} className={cx('h-1.5 w-1.5 rounded-full', DOT[asColor(s.occ.ev.color)])} />
+                  <span key={s.occ.key} className={cx('h-1.5 w-1.5 shrink-0 rounded-full', DOT[asColor(s.occ.ev.color)])} />
                 ))}
-                {info.tasks > 0 && <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />}
+                {info.tasks > 0 && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-slate-400" />}
               </span>
               <span className="mt-1 hidden min-w-0 flex-col gap-0.5 md:flex">
                 {info.segs.slice(0, 3).map((s) => {

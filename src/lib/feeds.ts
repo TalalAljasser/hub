@@ -27,6 +27,12 @@ export interface Feed {
    * a task stay until the link itself changes it.
    */
   seen?: Record<string, string>
+  /**
+   * Tasks links: for each repeating event (by its `seriesTaskId`), the occurrence last brought
+   * in and what the link said about it. Kept apart from `seen`, which app 1.1.1 rewrites
+   * without the occurrences it doesn't know.
+   */
+  series?: Record<string, { slot: string; said: string }>
 }
 
 export interface FeedPrefs {
@@ -75,6 +81,8 @@ export interface Occurrence {
   allDay: boolean
   location?: string
   categories?: string
+  /** For one occurrence of a repeating event: the day it falls on in the series (it keeps it when moved). */
+  slot?: string
 }
 
 /** Course sites like Moodle: "Essay 2 is due" → "Essay 2". */
@@ -82,10 +90,35 @@ function cleanTitle(t: string): string {
   return t.replace(/\s+(is due|is due to be graded|should be completed|closes|opens)$/i, '').trim()
 }
 
+const taskId = (feed: Feed, key: string) => `feed-${hash(`${feed.id}|${key}`)}`
+
+/**
+ * What becomes a task: every single event, and of each repeating one only the next (from
+ * `today`, a YYYY-MM-DD day). Occurrences come sorted by date.
+ */
+export function forTasks(occ: Occurrence[], today: string): Occurrence[] {
+  const taken = new Set<string>()
+  return occ.filter((o) => {
+    if (!o.slot) return true
+    if (toKey(o.start) < today || taken.has(o.uid)) return false
+    taken.add(o.uid)
+    return true
+  })
+}
+
+/** The id of one occurrence's task. */
+export const slotTaskId = (feed: Feed, uid: string, slot: string) => taskId(feed, `${uid}|${slot}`)
+
+/**
+ * The id a repeating event's one task had before each occurrence got its own (it was
+ * dated to the last one, months ahead).
+ */
+export const seriesTaskId = (feed: Feed, uid: string) => taskId(feed, uid)
+
 /** Feed occurrences as tasks (one per deadline). `listFor` maps a course to a list id. */
 export function toTasks(feed: Feed, occ: Occurrence[], now: number): Omit<Task, 'listId'>[] {
   return occ.map((o) => ({
-    id: `feed-${hash(`${feed.id}|${o.uid}`)}`,
+    id: o.slot ? slotTaskId(feed, o.uid, o.slot) : taskId(feed, o.uid),
     title: cleanTitle(o.title),
     due: toKey(o.start),
     dueTime: o.allDay ? undefined : toTime(o.start),

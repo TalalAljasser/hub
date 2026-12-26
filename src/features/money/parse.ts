@@ -88,7 +88,8 @@ export function parseQuickAdd(text: string, categories: string[], now: Date = ne
       date = toKey(addDays(now, -1))
       return
     }
-    if (!currency && /^[a-z]{3}$/i.test(t) && isCurrencyCode(t) && !AMBIGUOUS.has(t.toUpperCase())) {
+    // "Ron" is a name far more often than Romanian lei: the code counts only in capitals.
+    if (!currency && /^[a-z]{3}$/i.test(t) && isCurrencyCode(t) && !AMBIGUOUS.has(t.toUpperCase()) && (lower !== 'ron' || t === 'RON')) {
       currency = t.toUpperCase()
       return
     }

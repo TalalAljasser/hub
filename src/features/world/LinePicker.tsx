@@ -2,6 +2,7 @@ import { Bus, Check, Plus, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button, Sheet, cx } from '../../components/ui'
 import { t, tn } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { haptic } from '../../lib/haptics'
 import { LineSwatch } from './TransitParts'
 import { TONE_TEXT } from './tones'
@@ -35,7 +36,7 @@ export function LinePicker({ chosen, onSave, onClose }: { chosen: string[]; onSa
   }
 
   async function addBus() {
-    const route = bus.trim().toUpperCase()
+    const route = normalizeDigits(bus).trim().toUpperCase()
     if (!route) return
     if (!isBusRoute(route)) {
       setBusError(t('That doesn’t look like a bus number, e.g. 25 or N29.'))

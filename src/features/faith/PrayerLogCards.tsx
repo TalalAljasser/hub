@@ -5,6 +5,7 @@ import { toast } from '../../components/Toast'
 import { Button, Card, Field, IconButton, Sheet, cx } from '../../components/ui'
 import { formatDateFns, formatNumber, t, tn } from '../../i18n'
 import { formatClock, formatDate, fromKey, toKey } from '../../lib/dates'
+import { normalizeDigits } from '../../lib/digits'
 import { haptic } from '../../lib/haptics'
 import { usePref } from '../../lib/prefs'
 import type { PrayerTime } from '../../lib/prayer'
@@ -20,7 +21,9 @@ import {
   daysOf,
   markCounts,
   onTimeStreak,
+  notYet,
   qadaStatus,
+  todayRows,
   type QadaPrefs,
 } from './prayerLog'
 import { makeOneUp, setPrayerMark } from './prayerStore'
@@ -62,7 +65,7 @@ export function MarkButtons({
               void setPrayerMark(date, prayer, active ? null : m)
             }}
             className={cx(
-              'flex h-8 w-8 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-35',
+              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition disabled:cursor-not-allowed disabled:opacity-35',
               active ? on : 'bg-slate-100 text-slate-400 hover:text-slate-700 dark:bg-slate-800 dark:text-slate-500 dark:hover:text-slate-200',
             )}
           >
@@ -78,7 +81,8 @@ export function MarkButtons({
 export function TodayPrayers({ times, logs, today, now, next }: { times: PrayerTime[] | null; logs: PrayerLog[]; today: string; now: Date; next: PrayerTime | null }) {
   const marks = logs.find((l) => l.date === today)?.marks ?? {}
   const done = PRAYERS.filter((p) => marks[p]).length
-  const rows = times ?? PRAYERS.map((p) => ({ key: p, time: null as Date | null, isPrayer: true }))
+  const rows = todayRows(times)
+  const maghrib = rows.find((p) => p.key === 'maghrib')?.time ?? null
   return (
     <Card title={t('Today')} action={<span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">{t('{done} of {total} marked', { done, total: 5 })}</span>}>
       <ul className="-mx-1">
@@ -97,7 +101,7 @@ export function TodayPrayers({ times, logs, today, now, next }: { times: PrayerT
             >
               <span className={cx('min-w-0 flex-1 truncate', isNext && 'font-semibold text-accent-700 dark:text-accent-300')}>{prayerName(p.key)}</span>
               {time && <span className={cx('w-[4.5rem] shrink-0 text-end whitespace-nowrap tabular-nums', time < now && p.isPrayer && !isNext && 'text-slate-400 dark:text-slate-500')}>{formatClock(time)}</span>}
-              {prayer ? <MarkButtons prayer={prayer} date={today} value={marks[prayer]} disabled={!!time && time > now} /> : <span className="w-[140px]" aria-hidden />}
+              {prayer ? <MarkButtons prayer={prayer} date={today} value={marks[prayer]} disabled={notYet(p.key, time, maghrib, today, now)} /> : <span className="w-[140px]" aria-hidden />}
             </li>
           )
         })}
@@ -165,7 +169,7 @@ export function WeekCard({ logs, today }: { logs: PrayerLog[]; today: string }) 
       <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
         {MARKS.map((m) => (
           <span key={m} className="inline-flex items-center gap-1.5">
-            <span className={cx('h-2.5 w-2.5 rounded-sm', MARK_STYLE[m].dot)} /> {t(MARK_LABELS[m])} <span className="tabular-nums">{formatNumber(counts[m])}</span>
+            <span className={cx('h-2.5 w-2.5 shrink-0 rounded-sm', MARK_STYLE[m].dot)} /> {t(MARK_LABELS[m])} <span className="tabular-nums">{formatNumber(counts[m])}</span>
           </span>
         ))}
       </div>
@@ -186,7 +190,7 @@ function Row({ prayer, days, onOpen }: { prayer: PrayerName; days: { date: strin
             type="button"
             onClick={() => onOpen(d.date)}
             aria-label={t('{prayer}, {day}: {mark}', { prayer: t(PRAYER_LABELS[prayer]), day: formatDateFns(fromKey(d.date), 'EEEE'), mark: m ? t(MARK_LABELS[m]) : t('not marked') })}
-            className={cx('h-6 rounded-md transition hover:opacity-80', m ? MARK_STYLE[m].dot : 'bg-slate-100 dark:bg-slate-800')}
+            className={cx('h-8 rounded-md transition hover:opacity-80', m ? MARK_STYLE[m].dot : 'bg-slate-100 dark:bg-slate-800')}
           />
         )
       })}
@@ -310,7 +314,7 @@ function BacklogSheet({ value, onClose, onSave }: { value: number; onClose: () =
         }}
       >
         <Field label={t('Prayers to make up from before you started logging')} hint={t('Count each prayer: a whole day missed is five. Your best estimate is fine.')}>
-          <input className="field" type="number" inputMode="numeric" min={0} value={text} onChange={(e) => setText(e.target.value)} placeholder="0" autoFocus />
+          <input className="field" type="text" inputMode="numeric" value={text} onChange={(e) => setText(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))} placeholder="0" autoFocus />
         </Field>
       </form>
     </Sheet>

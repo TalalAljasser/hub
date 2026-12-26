@@ -110,7 +110,7 @@ export function syncBank(): Promise<number> {
       if (dates.length) {
         const existing = await expensesBetween(toKey(addDays(fromKey(dates[0]), -3)), toKey(addDays(fromKey(dates[dates.length - 1]), 3)))
         const { categories } = await getPref<MoneyPrefs>('money', DEFAULT_MONEY_PREFS)
-        const { rows } = readBank(res.transactions, { categories, existing })
+        const { rows } = readBank(res.transactions, { categories, existing, via: state.bank ?? t('Bank') })
         added = await importRows(rows, state.bank ?? t('Bank'))
       }
       await setPref<BankState>(BANK_KEY, {

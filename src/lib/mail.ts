@@ -99,6 +99,8 @@ interface InboxCache {
   next?: string
   updatedAt: number
   error?: string
+  /** When "Older emails" last added a page: a refresh keeps those for a while. */
+  olderAt?: number
 }
 
 const EMPTY_INBOX: InboxCache = { messages: [], updatedAt: 0 }
@@ -169,14 +171,35 @@ export async function savedInbox(): Promise<{ items: MailItem[]; updatedAt: numb
 
 /* ---------- Inbox ---------- */
 
+/** How long older pages survive refreshes; then the list starts again from the newest. */
+const KEEP_OLDER = 60 * 60_000
+
+/** The saved inbox after fetching the newest page, keeping older pages that were loaded. */
+export function refreshedInbox(cur: InboxCache | undefined, page: { messages: MailSummary[]; next?: string }, now: number): InboxCache {
+  const fresh: InboxCache = { messages: page.messages, next: page.next, updatedAt: now }
+  if (!cur?.olderAt || now - cur.olderAt > KEEP_OLDER || !page.next) return fresh
+  const ids = new Set(page.messages.map((m) => m.id))
+  // Nothing in common (more than a page of new mail, or another account): the old ones would leave a hole.
+  if (!cur.messages.some((m) => ids.has(m.id))) return fresh
+  const oldest = page.messages.reduce((a, m) => (m.date < a ? m.date : a), page.messages[0].date)
+  const older = cur.messages.filter((m) => !ids.has(m.id) && m.date <= oldest)
+  if (!older.length) return fresh
+  return { ...fresh, messages: [...page.messages, ...older], next: cur.next, olderAt: cur.olderAt }
+}
+
 async function fetchInbox(p: Provider): Promise<void> {
   try {
     const data = await serverApi<{ messages: MailSummary[]; next?: string }>(`/mail/${p}/list`)
-    await db.kv.put({ key: inboxKey(p), value: { messages: data.messages, next: data.next, updatedAt: Date.now() } satisfies InboxCache })
+    await db.transaction('rw', db.kv, async () => {
+      const cur = (await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined
+      await db.kv.put({ key: inboxKey(p), value: refreshedInbox(cur, data, Date.now()) })
+    })
   } catch (e) {
     const cur = ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX
     noteServerError(e)
-    await db.kv.put({ key: inboxKey(p), value: { ...cur, error: serverErrorMessage(e, t('Couldn’t load emails.')) } })
+    // A dropped sign-in may come back as another account: don't keep this one's older pages.
+    const olderAt = e instanceof ApiError && e.status === 409 ? undefined : cur.olderAt
+    await db.kv.put({ key: inboxKey(p), value: { ...cur, olderAt, error: serverErrorMessage(e, t('Couldn’t load emails.')) } })
     // The server dropped a sign-in it can't use: show Connect again.
     if (e instanceof ApiError && e.status === 409) await fetchMailStatus().catch(() => {})
     throw e
@@ -188,8 +211,15 @@ export async function loadMore(p: Provider): Promise<void> {
   const cur = ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined) ?? EMPTY_INBOX
   if (!cur.next) return
   const data = await serverApi<{ messages: MailSummary[]; next?: string }>(`/mail/${p}/list?page=${encodeURIComponent(cur.next)}`)
-  const seen = new Set(cur.messages.map((m) => m.id))
-  await db.kv.put({ key: inboxKey(p), value: { ...cur, messages: [...cur.messages, ...data.messages.filter((m) => !seen.has(m.id))], next: data.next } })
+  // Read again: an email may have been archived or read while the page was coming.
+  await db.transaction('rw', db.kv, async () => {
+    const latest = (await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined
+    // Refreshed or disconnected meanwhile: this page no longer follows on.
+    if (!latest || latest.next !== cur.next) return
+    const seen = new Set(latest.messages.map((m) => m.id))
+    const messages = [...latest.messages, ...data.messages.filter((m) => !seen.has(m.id))]
+    await db.kv.put({ key: inboxKey(p), value: { ...latest, messages, next: data.next, olderAt: Date.now() } satisfies InboxCache })
+  })
 }
 
 /**
@@ -240,6 +270,13 @@ async function patchCached(p: Provider, id: string, change: Partial<MailSummary>
   })
 }
 
+async function restoreCached(p: Provider, m: MailSummary): Promise<void> {
+  await db.transaction('rw', db.kv, async () => {
+    const cur = (await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined
+    if (cur) await db.kv.put({ key: inboxKey(p), value: { ...cur, messages: [...cur.messages.filter((x) => x.id !== m.id), m] } })
+  })
+}
+
 export async function getMessage(p: Provider, id: string): Promise<MailMessage> {
   return serverApi<MailMessage>(`/mail/${p}/message/${encodeURIComponent(id)}`)
 }
@@ -248,11 +285,13 @@ export type MailAction = 'archive' | 'read' | 'unread' | 'trash'
 
 export async function mailAction(item: { provider: Provider; id: string }, action: MailAction): Promise<void> {
   const { provider: p, id } = item
+  const before = ((await db.kv.get(inboxKey(p)))?.value as InboxCache | undefined)?.messages.find((m) => m.id === id)
   await patchCached(p, id, action === 'read' ? { unread: false } : action === 'unread' ? { unread: true } : 'remove')
   try {
     await serverApi(`/mail/${p}/message/${encodeURIComponent(id)}/${action}`, 'POST')
   } catch (e) {
-    // Put it back as it was by reloading the inbox.
+    // Put it back as it was (a reload alone keeps older pages as saved here), then reload.
+    if (before) await restoreCached(p, before)
     void fetchInbox(p).catch(() => {})
     throw e
   }
@@ -262,12 +301,13 @@ export async function mailAction(item: { provider: Provider; id: string }, actio
 
 export function splitAddresses(s: string): string[] {
   return s
-    .split(/[,;\s]+/)
+    // ، and ؛ are what an Arabic keyboard types.
+    .split(/[,;،؛\s]+/)
     .map((a) => a.trim().replace(/^<|>$/g, ''))
     .filter(Boolean)
 }
 
-export const isEmail = (s: string) => /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(s)
+export const isEmail = (s: string) => /^[^\s@<>(),;:"،؛]+@[^\s@<>(),;:"،؛]+\.[^\s@<>(),;:"،؛]+$/.test(s)
 
 /** Where a reply goes: the Reply-To addresses when the email has them, else the sender. */
 export function replyRecipients(m: Pick<MailMessage, 'from' | 'replyToAddresses'>): string {
@@ -396,6 +436,7 @@ interface Recognition {
   onerror: ((e: { error: string }) => void) | null
   start(): void
   stop(): void
+  abort(): void
 }
 
 function recognitionClass(): (new () => Recognition) | undefined {
@@ -422,6 +463,17 @@ export function useDictation(onText: (text: string) => void) {
     rec.current?.stop()
   }, [])
 
+  /** Stops and drops the words still being heard, for when what's there is already being used. */
+  const cancel = useCallback(() => {
+    const r = rec.current
+    if (!r) return
+    rec.current = null
+    r.onresult = null
+    r.abort()
+    setListening(false)
+    setInterim('')
+  }, [])
+
   const start = useCallback(() => {
     if (!Rec) return
     setError('')
@@ -443,6 +495,8 @@ export function useDictation(onText: (text: string) => void) {
       else if (e.error !== 'no-speech' && e.error !== 'aborted') setError(t('Couldn’t hear that. Try again.'))
     }
     r.onend = () => {
+      // An older one ending late mustn't switch off the one listening now.
+      if (rec.current !== r) return
       setListening(false)
       setInterim('')
       rec.current = null
@@ -453,7 +507,7 @@ export function useDictation(onText: (text: string) => void) {
   }, [Rec])
 
   useEffect(() => () => rec.current?.stop(), [])
-  return { supported: !!Rec, listening, interim, error, start, stop }
+  return { supported: !!Rec, listening, interim, error, start, stop, cancel }
 }
 
 export function displayName(a: Address): string {

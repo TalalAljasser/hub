@@ -5,7 +5,7 @@
  * The key is in the query (not the path) so it never shows in the request log.
  */
 import { rememberLink } from './users'
-import { HttpError, getJson, json, putJson, randomToken, readBody, sameHex, sha256hex, type Env } from './util'
+import { HttpError, getJson, json, normalizeDigits, putJson, randomToken, readBody, sameHex, sha256hex, type Env } from './util'
 
 export interface HealthEntry {
   id: string
@@ -48,7 +48,7 @@ export function readNumber(v: unknown, dotThousands = false): number | null {
   if (v === null || v === undefined) return null
   if (typeof v === 'number') return Number.isFinite(v) ? v : NaN
   if (typeof v !== 'string') return NaN
-  const t = v.trim()
+  const t = normalizeDigits(v).trim()
   if (!t) return null
   const lb = /\b(lb|lbs|pounds?)\b/i.test(t)
   const m = /-?\d[\d\s.,'’  ]*/.exec(t)
@@ -70,15 +70,18 @@ export function readNumber(v: unknown, dotThousands = false): number | null {
  */
 export function readHours(v: unknown): number | null {
   if (typeof v !== 'string') return readNumber(v)
-  const t = v.trim().toLowerCase()
+  const t = normalizeDigits(v).trim().toLowerCase()
   if (!t) return null
   const clock = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t)
   if (clock) return Number(clock[1]) + Number(clock[2]) / 60 + Number(clock[3] ?? 0) / 3600
-  const h = /(\d+(?:[.,]\d+)?)\s*(h|hr|hrs|hour|hours)\b/.exec(t)
-  const mins = /(\d+(?:[.,]\d+)?)\s*(m|min|mins|minute|minutes)\b/.exec(t)
+  // In Arabic too: "٧ س ٣٢ د", "7 ساعات و32 دقيقة".
+  const h = /(\d+(?:[.,]\d+)?)\s*(?:(?:h|hr|hrs|hour|hours)\b|(?:ساعات|ساعة|ساعه|س)(?![\u0621-\u064a]))/.exec(t)
+  const mins = /(\d+(?:[.,]\d+)?)\s*(?:(?:m|min|mins|minute|minutes)\b|(?:دقائق|دقيقة|دقيقه|د)(?![\u0621-\u064a]))/.exec(t)
   if (h || mins) {
     const n = (x: RegExpExecArray | null) => (x ? Number(x[1].replace(',', '.')) : 0)
-    return n(h) + n(mins) / 60
+    // Arabic says one and two hours without a number: "ساعة و٣٠ دقيقة", "ساعتان و١٥ دقيقة".
+    const word = h ? 0 : /ساعت(?:ان|ين)/.test(t) ? 2 : /ساع[ةه]/.test(t) ? 1 : /hour/.test(t) ? NaN : 0
+    return n(h) + word + n(mins) / 60
   }
   return readNumber(t)
 }
@@ -104,7 +107,7 @@ function readField(f: Field, raw: unknown): number | undefined {
 /** yyyy-MM-dd (or the start of an ISO time) within the last 400 days and not past tomorrow; null when missing. */
 export function readDate(v: unknown, now: number): string | null {
   if (v === null || v === undefined || v === '') return null
-  const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(v.trim()) : null
+  const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(normalizeDigits(v).trim()) : null
   if (!m) throw new HttpError(400, 'date should look like 2026-12-09.')
   const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
   const d = new Date(t)

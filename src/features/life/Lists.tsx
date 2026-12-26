@@ -11,7 +11,6 @@ import { LIST_KINDS, LIST_KIND_ORDER, openWords, tickedWords } from './kinds'
 import { sortItems } from './logic'
 import {
   addChecklistItem,
-  clearTicked,
   createChecklist,
   deleteChecklist,
   moveChecklistItem,
@@ -178,7 +177,11 @@ function ListDetail({
         <Undo2 size={14} className="rtl:-scale-x-100" /> {t('Untick all')}
       </Button>
     ) : list.kind === 'grocery' || list.kind === 'other' ? (
-      <Button size="sm" variant="ghost" onClick={() => void clearTicked(list.id)}>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={() => void removeWithUndo('checklistItems', ticked.map((i) => i.id), tn(ticked.length, 'Removed {n} item', 'Removed {n} items'))}
+      >
         <Eraser size={14} /> {t('Clear ticked')}
       </Button>
     ) : null
@@ -195,7 +198,7 @@ function ListDetail({
           <ChevronLeft size={16} className="rtl:-scale-x-100" /> {t('Lists')}
         </Button>
         <span className="ms-auto" />
-        {items.length > 1 && (
+        {(items.length > 1 || editing) && (
           <Button size="sm" variant={editing ? 'primary' : 'ghost'} onClick={() => setEditing((v) => !v)} aria-pressed={editing}>
             <ArrowUpDown size={14} /> {editing ? t('Done') : t('Edit items')}
           </Button>

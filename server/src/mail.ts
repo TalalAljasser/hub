@@ -551,7 +551,7 @@ export async function mailAct(env: Env, p: Provider, id: string, action: MailAct
 
 /* ---------- Sending ---------- */
 
-const EMAIL = /^[^\s@<>(),;:"[\]]+@[^\s@<>(),;:"[\]]+\.[^\s@<>(),;:"[\]]+$/
+const EMAIL = /^[^\s@<>(),;،؛:"[\]]+@[^\s@<>(),;،؛:"[\]]+\.[^\s@<>(),;،؛:"[\]]+$/
 
 function addressList(v: unknown, field: string, required: boolean): string[] {
   const list = (Array.isArray(v) ? v : []).map((s) => String(s).trim()).filter(Boolean)
@@ -628,7 +628,7 @@ async function graphSend(env: Env, m: Outgoing): Promise<undefined> {
     try {
       // Outlook adds the earlier messages below the reply, like replying in Outlook itself.
       await post(`${GRAPH}/me/messages/${encodeURIComponent(m.replyTo)}/reply`, {
-        message: { toRecipients: recipients(m.to), ccRecipients: recipients(m.cc) },
+        message: { ...(m.subject ? { subject: m.subject } : {}), toRecipients: recipients(m.to), ccRecipients: recipients(m.cc) },
         comment: textToHtml(m.text),
       })
       return

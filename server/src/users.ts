@@ -31,6 +31,7 @@ export const USER_KEYS = [
   'mail:microsoft',
   'bank',
   'bank-cache',
+  'bank-keys',
   'capture',
   'inbox',
   'pay-link',

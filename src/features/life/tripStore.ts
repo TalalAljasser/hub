@@ -38,6 +38,22 @@ export async function setPlan(id: string, plan: TripStop[]): Promise<void> {
   await db.trips.update(id, { plan: sorted, updatedAt: Date.now() })
 }
 
+/** Undo of a removed flight: puts back just that one, keeping what was added or changed since. */
+export async function restoreFlight(id: string, flight: Flight): Promise<void> {
+  await db.transaction('rw', db.trips, async () => {
+    const cur = await db.trips.get(id)
+    if (cur) await setFlights(id, [...(cur.flights ?? []), flight])
+  })
+}
+
+/** The same for a stop in the day-by-day plan. */
+export async function restoreStop(id: string, stop: TripStop): Promise<void> {
+  await db.transaction('rw', db.trips, async () => {
+    const cur = await db.trips.get(id)
+    if (cur) await setPlan(id, [...(cur.plan ?? []), stop])
+  })
+}
+
 export async function setTripNotes(id: string, notes: string): Promise<void> {
   await db.trips.update(id, { notes: notes.trim() || undefined, updatedAt: Date.now() })
 }

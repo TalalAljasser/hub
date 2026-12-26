@@ -48,6 +48,12 @@ export function toggleBookmark(items: Bookmark[], surah: number, ayah: number, n
   return [{ surah, ayah, at: now }, ...items].slice(0, 200)
 }
 
+/** Bookmarks with a removed one put back in its place (newest first), the rest as they are. */
+export function restoreBookmark(items: Bookmark[], mark: Bookmark): Bookmark[] {
+  if (items.some((b) => b.surah === mark.surah && b.ayah === mark.ayah)) return items
+  return [...items, mark].sort((a, b) => b.at - a.at).slice(0, 200)
+}
+
 /**
  * Where "Continue" opens: the reader's last spot, unless the page tracker moved on
  * since (e.g. reading from a printed mushaf), then the start of that page.
@@ -126,12 +132,18 @@ export function applyReading(
     return { pages: pages + n, lastPage }
   }
   const reached = Math.min(MUSHAF_PAGES, Math.max(1, Math.round(change.reached)))
-  // Where today's reading started: the day before's page, or worked back from today's log.
-  const start = before ?? (today?.lastPage !== undefined ? today.lastPage - pages : undefined)
-  let delta = start !== undefined ? reached - start : 0
-  // From the last pages round to the first: the end of one khatma and the start of the next.
-  if (delta < 0 && delta + MUSHAF_PAGES <= WRAP_MOST) delta += MUSHAF_PAGES
-  return { pages: delta > 0 ? delta : pages, lastPage: reached }
+  // Where today's reading started: the day before's page, or worked back from today's log
+  // (they differ once you've jumped elsewhere today). The smaller forward count wins.
+  const starts = [before, today?.lastPage !== undefined ? today.lastPage - pages : undefined]
+  const deltas = starts
+    .filter((s) => s !== undefined)
+    .map((s) => {
+      const d = reached - s
+      // From the last pages round to the first: the end of one khatma and the start of the next.
+      return d < 0 && d + MUSHAF_PAGES <= WRAP_MOST ? d + MUSHAF_PAGES : d
+    })
+    .filter((d) => d > 0)
+  return { pages: deltas.length ? Math.min(...deltas) : pages, lastPage: reached }
 }
 
 /** 0-100, how far through the mushaf. */

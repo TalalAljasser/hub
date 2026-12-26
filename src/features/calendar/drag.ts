@@ -20,6 +20,11 @@ export interface Geom {
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
+/** Still where it was pressed (within 5px, the grid not scrolled): not a move. */
+export function held(press: { x0: number; y0: number; scroll0: number }, x: number, y: number, scroll: number): boolean {
+  return scroll === press.scroll0 && Math.hypot(x - press.x0, y - press.y0) <= 5
+}
+
 /** The column under x (kept inside the grid). */
 export function colAt(g: Geom, x: number): number {
   const along = g.rtl ? g.left + g.cols * g.colWidth - x : x - g.left

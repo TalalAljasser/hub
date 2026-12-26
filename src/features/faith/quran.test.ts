@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { QuranLog } from '../../types'
-import { applyReading, continueSpot, khatmaPercent, lastDays, lastKnownPage, pagesIfReached, quranStreak, toggleBookmark } from './quran'
+import { applyReading, continueSpot, khatmaPercent, lastDays, lastKnownPage, pagesIfReached, quranStreak, restoreBookmark, toggleBookmark } from './quran'
 
 const log = (date: string, pages: number, lastPage?: number): QuranLog => ({
   id: `q-${date}`,
@@ -107,6 +107,14 @@ describe('applyReading', () => {
     expect(applyReading({ pages: 4 }, 500, { reached: 2 })).toEqual({ pages: 4, lastPage: 2 })
   })
 
+  it('counts from where you jumped to, not from yesterday’s page', () => {
+    // Yesterday page 50, moved to 293 today, then read to 304.
+    expect(applyReading({ pages: 0, lastPage: 293 }, 50, { reached: 304 })).toEqual({ pages: 11, lastPage: 304 })
+    expect(pagesIfReached({ pages: 0, lastPage: 293 }, 50, 304)).toBe(11)
+    // A mistyped page, then the right one: still counted from yesterday’s.
+    expect(applyReading({ pages: 0, lastPage: 50 }, 100, { reached: 105 }).pages).toBe(5)
+  })
+
   it('keeps the page inside the mushaf', () => {
     expect(applyReading(undefined, undefined, { reached: 900 }).lastPage).toBe(604)
     expect(applyReading(undefined, undefined, { reached: 0 }).lastPage).toBe(1)
@@ -165,5 +173,19 @@ describe('finishing one khatma and starting the next', () => {
   })
   it('still treats a big step back as a correction', () => {
     expect(applyReading(undefined, 100, { reached: 50 })).toEqual({ pages: 0, lastPage: 50 })
+  })
+})
+
+describe('restoreBookmark', () => {
+  const a = { surah: 1, ayah: 1, at: 1 }
+  const b = { surah: 2, ayah: 2, at: 2 }
+  const c = { surah: 3, ayah: 3, at: 3 }
+
+  it('puts back only the one removed, in its place', () => {
+    // A and B removed, then A undone: B stays removed; undoing B keeps A.
+    const one = restoreBookmark([c], a)
+    expect(one).toEqual([c, a])
+    expect(restoreBookmark(one, b)).toEqual([c, b, a])
+    expect(restoreBookmark([c, b, a], b)).toEqual([c, b, a])
   })
 })

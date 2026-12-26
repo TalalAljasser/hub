@@ -1,7 +1,7 @@
-import { dayKeyOf, todayKey } from '../../lib/dates'
+import { todayKey } from '../../lib/dates'
 import { useProfile } from '../../lib/profile'
 import { useWhoop, type WhoopSummary } from '../../lib/whoop'
-import { baselineOf, coach, type CoachAdvice, type CoachInput } from './coach'
+import { coach, coachInput, type CoachAdvice, type CoachInput } from './coach'
 import { useWhoopHistory } from './data'
 
 export interface CoachState {
@@ -15,18 +15,7 @@ export function useCoach(now: Date): CoachState | null {
   const [profile] = useProfile()
   const { data } = useWhoop(profile.whoop)
   const history = useWhoopHistory()
-  const today = todayKey(now)
-  const r = data.recovery
-  if (!profile.whoop || !data.connected || !r || dayKeyOf(r.date) !== today) return null
-  const sleepToday = data.sleep && dayKeyOf(data.sleep.date) === today ? data.sleep : undefined
-  const input: CoachInput = {
-    recovery: r.score,
-    hrv: r.hrv,
-    rhr: r.rhr,
-    sleepHours: sleepToday?.hours,
-    needHours: sleepToday?.needHours,
-    strain: data.strain && dayKeyOf(data.strain.date) === today ? data.strain.score : undefined,
-    usual: baselineOf(history, today),
-  }
+  const input = profile.whoop ? coachInput(data, history, todayKey(now)) : null
+  if (!input) return null
   return { advice: coach(input), input, data }
 }

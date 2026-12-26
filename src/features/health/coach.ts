@@ -12,6 +12,8 @@
  */
 
 import { formatNumber, msg, t } from '../../i18n'
+import { dayKeyOf } from '../../lib/dates'
+import type { WhoopSummary } from '../../lib/whoop'
 import { formatPercent } from './format'
 import { formatHours } from './recovery'
 
@@ -136,4 +138,21 @@ export function baselineOf(history: WhoopDay[], today: string): { hrv?: number; 
   const hrv = before.map((d) => d.hrv).filter((n) => n > 0)
   const rhr = before.map((d) => d.rhr).filter((n) => n > 0)
   return { hrv: hrv.length >= 4 ? median(hrv) : undefined, rhr: rhr.length >= 4 ? median(rhr) : undefined }
+}
+
+/** What the coach goes on for `today`, or null without today's recovery. */
+export function coachInput(data: WhoopSummary, history: WhoopDay[], today: string): CoachInput | null {
+  const r = data.recovery
+  if (!data.connected || !r || dayKeyOf(r.date) !== today) return null
+  const sleepToday = data.sleep && dayKeyOf(data.sleep.date) === today ? data.sleep : undefined
+  return {
+    recovery: r.score,
+    hrv: r.hrv,
+    rhr: r.rhr,
+    sleepHours: sleepToday?.hours,
+    needHours: sleepToday?.needHours,
+    // The current cycle began when you fell asleep, often before midnight: with today's recovery it is today's.
+    strain: data.strain?.score,
+    usual: baselineOf(history, today),
+  }
 }

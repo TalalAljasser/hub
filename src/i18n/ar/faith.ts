@@ -380,6 +380,7 @@ export const FAITH_AR: Catalogue = {
   // Zakat
   'Couldn’t get prices.': 'تعذّر جلب الأسعار.',
   'Zakat calculation saved': 'حُفظ حساب الزكاة',
+  'Type just the number.': 'اكتب الرقم فقط.',
   'Zakat due': 'الزكاة المستحقة',
   'Nothing due': 'لا زكاة مستحقة',
   'What you have, less debts': 'ما تملكه بعد خصم الديون',

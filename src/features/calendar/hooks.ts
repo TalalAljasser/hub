@@ -14,6 +14,13 @@ export function useMedia(query: string): boolean {
   return on
 }
 
+/** A touch starting on a swipe row, or on a sheet opened from one, is theirs: not a change of days. */
+export function swipeTaken(target: EventTarget, root: Element): boolean {
+  const own = (target as Element).closest?.('[data-swipe], [role="dialog"]')
+  // Only inside the swiped area: the whole page sits in a dialog too.
+  return !!own && root.contains(own)
+}
+
 /**
  * Touch handlers for swiping between days, weeks or months (mirrored in right-to-left
  * layouts: see swipeDir). `blocked` is checked when the finger lifts (e.g. while an
@@ -24,7 +31,7 @@ export function useSwipe(onSwipe: (dir: 1 | -1) => void, blocked: () => boolean)
   return {
     onTouchStart: (e: TouchEvent) => {
       const t = e.touches[0]
-      start.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, t: Date.now() } : null
+      start.current = e.touches.length === 1 && t && !swipeTaken(e.target, e.currentTarget) ? { x: t.clientX, y: t.clientY, t: Date.now() } : null
     },
     onTouchEnd: (e: TouchEvent) => {
       const s = start.current

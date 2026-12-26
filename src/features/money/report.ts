@@ -31,6 +31,8 @@ export interface MonthReport {
     /** What active subscriptions in the main currency cost a month */
     monthly: number
     active: number
+    /** Active ones in other currencies, not in the figures above */
+    otherCount: number
     /** Renewals that fell in this month */
     renewed: { name: string; date: string; amount: number; currency: string }[]
   }
@@ -125,7 +127,7 @@ export function monthReport(opts: {
     byCategory,
     budget: overall > 0 ? { amount: overall, left: round(overall - sum.spent), tone: budgetTone(sum.spent, overall) } : null,
     biggest,
-    subscriptions: { monthly: round(subsMain.reduce((n, s) => n + monthlyCost(s), 0)), active: active.length, renewed },
+    subscriptions: { monthly: round(subsMain.reduce((n, s) => n + monthlyCost(s), 0)), active: subsMain.length, otherCount: active.length - subsMain.length, renewed },
     trend,
     vsLast: change(sum.spent, before[2].spent),
     vsAverage: change(sum.spent, average),

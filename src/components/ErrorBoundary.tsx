@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<
 export function SectionCrashed({ name, error, retry, onClose }: { name: string; error: Error; retry: () => void; onClose: () => void }) {
   return (
     <div className="card mx-auto mt-6 max-w-md p-5 text-center">
-      <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+      <span className="mx-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
         <AlertTriangle size={22} />
       </span>
       <h2 className="mt-3 font-semibold">{t('{name} hit a problem', { name })}</h2>

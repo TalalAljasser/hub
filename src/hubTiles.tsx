@@ -193,7 +193,7 @@ export function EditHubSheet({ open, onClose }: { open: boolean; onClose: () => 
                     aria-label={t(aria, { title })}
                     title={t(label)}
                     className={cx(
-                      'flex h-7 w-7 items-center justify-center rounded-md transition active:scale-90',
+                      'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition active:scale-90',
                       size === value ? 'bg-white text-accent-600 shadow-sm dark:bg-slate-600 dark:text-white' : 'text-slate-400 hover:text-slate-700 dark:text-slate-500 dark:hover:text-slate-200',
                     )}
                   >

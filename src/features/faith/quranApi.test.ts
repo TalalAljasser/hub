@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { SURAHS, arabicDigits, arabicName, pageOf, pageStart, readAyahs, splitBasmala, surahMeta } from './quranApi'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SURAHS, arabicDigits, arabicName, fetchSurah, pageOf, pageStart, readAyahs, searchSurahs, splitBasmala, surahMeta } from './quranApi'
 
 const BASMALA = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ'
 
@@ -63,5 +63,32 @@ describe('arabicDigits', () => {
   it('writes numbers in Arabic-Indic digits', () => {
     expect(arabicDigits(255)).toBe('٢٥٥')
     expect(arabicDigits(10)).toBe('١٠')
+  })
+})
+
+describe('searchSurahs', () => {
+  const found = (q: string) => searchSurahs(q).map((s) => s.number)
+
+  it('finds every surah by the Arabic name shown', () => {
+    for (const s of SURAHS) expect(found(arabicName(s))).toContain(s.number)
+  })
+
+  it('takes Arabic typed without hamza, and Arabic digits', () => {
+    expect(found('الانعام')).toContain(6)
+    expect(found('الاعراف')).toContain(7)
+    expect(found('ابراهيم')).toContain(14)
+    expect(found('الانسان')).toContain(76)
+    expect(found('١٨')).toEqual([18])
+    expect(found('18')).toEqual([18])
+    expect(found('baqara')).toEqual([2])
+  })
+})
+
+describe('a reply that isn’t JSON', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('gives the app’s message, not the parser’s', async () => {
+    vi.stubGlobal('fetch', async () => new Response('<!DOCTYPE html>', { status: 200 }))
+    await expect(fetchSurah(1)).rejects.toThrow('didn’t answer properly')
   })
 })

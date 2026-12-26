@@ -1,4 +1,6 @@
+import { addDays } from 'date-fns'
 import { msg, t } from '../../i18n'
+import { fromKey, toKey } from '../../lib/dates'
 import { privateId } from '../../lib/privateId'
 import type { Meal } from '../../types'
 
@@ -19,6 +21,15 @@ export const WATER_STEPS = [250, 500]
 
 /** One row per day; private (see lib/privateId.ts). */
 export const waterId = (date: string) => privateId(`w-${date}`)
+
+/**
+ * The Food tab's picked day, moved by `n`. null = follow today (also when the move lands
+ * there), so a tab left open overnight doesn't keep logging to yesterday.
+ */
+export function shiftDay(picked: string | null, today: string, n: number): string | null {
+  const next = toKey(addDays(fromKey(picked ?? today), n))
+  return next >= today ? null : next
+}
 
 export type MealKind = NonNullable<Meal['kind']>
 
@@ -68,9 +79,15 @@ export function sortMeals<T extends Pick<Meal, 'time' | 'createdAt'>>(meals: T[]
 
 /** A whole, non-negative number from an input ("" or nonsense = undefined). */
 export function readAmount(text: string, max = 20000): number | undefined {
-  const n = Number(text.trim().replace(',', '.'))
+  // "1,200" groups thousands; "12,5" is a decimal.
+  const n = Number(text.trim().replace(/,(?=\d{3}(?!\d))/g, '').replace(',', '.'))
   if (!text.trim() || !Number.isFinite(n) || n < 0) return undefined
   return Math.min(max, Math.round(n))
+}
+
+/** The meal's name once an estimate arrives: a name you typed stays; an empty one, or Claude's last one, is replaced. */
+export function nameAfterEstimate(current: string, theirs: string | undefined, found: string): string {
+  return !current.trim() || current === theirs ? found : current
 }
 
 /** Claude's guess from a photo of a meal. */

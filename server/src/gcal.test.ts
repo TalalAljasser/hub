@@ -298,4 +298,19 @@ describe('Google sign-in scopes', () => {
     const body = { calendar: 'primary', event: { title: 'X', allDay: true, date: '2026-12-12' } }
     await expect(gcalRoute(req('POST', '/gcal/events', body), env, 'https://hub.example')).rejects.toMatchObject({ status: 403 })
   })
+
+  it.each([
+    ['all-day', { title: 'X', allDay: true, date: '2026-12-12' }, { date: '2026-12-12', dateTime: null, timeZone: null }],
+    ['timed', { title: 'X', allDay: false, date: '2026-12-12', start: '09:00', end: '10:00', timeZone: 'Europe/London' }, { dateTime: expect.any(String), timeZone: 'Europe/London', date: null }],
+  ])('making an event %s clears its other kind of time', async (_, event, start) => {
+    kv.set('mail:google', JSON.stringify({ ...legacy, scopes: BOTH }))
+    let sent: Record<string, unknown> = {}
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      sent = JSON.parse(String(init?.body))
+      return Response.json({ id: 'e1', summary: 'X', start: { date: '2026-12-12' }, end: { date: '2026-12-13' } })
+    })
+    await gcalRoute(req('PUT', '/gcal/events', { calendar: 'primary', id: 'e1', event }), env, 'https://hub.example')
+    expect(sent.start).toEqual(start)
+    expect(Object.keys(sent.end as object).sort()).toEqual(['date', 'dateTime', 'timeZone'])
+  })
 })

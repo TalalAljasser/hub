@@ -7,7 +7,7 @@ import { formatDateFns, t } from '../../i18n'
 import { formatTime } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import type { Trip, TripStop } from '../../types'
-import { setPlan } from './tripStore'
+import { restoreStop, setPlan } from './tripStore'
 import { flightTitle, sortFlights, tripDays } from './trips'
 
 const dayLabel = (key: string) => formatDateFns(parse(key, 'yyyy-MM-dd', new Date()), 'EEE d MMM')
@@ -111,12 +111,13 @@ export function TripPlan({ trip, today }: { trip: Trip; today: string }) {
             editing.index !== null
               ? () => {
                   const i = editing.index!
+                  const removed = plan[i]
                   void setPlan(
                     trip.id,
                     plan.filter((_, k) => k !== i),
                   )
                   haptic('warning')
-                  toast(t('Removed from the plan'), { undo: () => setPlan(trip.id, plan) })
+                  toast(t('Removed from the plan'), { undo: () => restoreStop(trip.id, removed) })
                 }
               : undefined
           }

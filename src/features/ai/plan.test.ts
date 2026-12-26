@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { fitPlan, freeGaps, hhmm, lengthWords, roundUp, timeline, toMinutes } from './plan'
+import { busyUntil, fitPlan, freeGaps, hhmm, lengthWords, roundUp, timeline, toMinutes } from './plan'
+
+describe('an event past midnight', () => {
+  const e = (end?: string, endDate?: string) => ({ date: '2026-12-09', end, endDate })
+  it('is busy for the rest of the day', () => {
+    expect(busyUntil(e('00:30', '2026-12-10'), 19 * 60)).toBe(24 * 60)
+    expect(busyUntil(e('00:30'), 19 * 60)).toBe(24 * 60)
+  })
+  it('leaves ordinary events as they were', () => {
+    expect(busyUntil(e('20:00'), 19 * 60)).toBe(20 * 60)
+    expect(busyUntil(e('19:00'), 19 * 60)).toBe(19 * 60 + 15)
+    expect(busyUntil(e(), 19 * 60)).toBe(20 * 60)
+  })
+})
 
 describe('times', () => {
   it('reads HH:mm and rejects anything else', () => {

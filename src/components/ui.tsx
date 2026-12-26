@@ -1,5 +1,5 @@
 import { Check, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
+import { useEffect, useInsertionEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from 'react'
 import { msg, t } from '../i18n'
 import { COLORS, type ColorName, type Priority } from '../types'
 import { DOT } from '../lib/colors'
@@ -60,7 +60,7 @@ export function IconButton({
       title={label}
       {...props}
       className={cx(
-        'inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition duration-150 select-none hover:bg-slate-100 hover:text-slate-800 active:scale-90 disabled:active:scale-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
+        'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition duration-150 select-none hover:bg-slate-100 hover:text-slate-800 active:scale-90 disabled:active:scale-100 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100',
         tapArea(className),
         className,
       )}
@@ -172,10 +172,15 @@ function inertAround(dialog: HTMLElement): () => void {
  * which needs tabIndex={-1} so it can take focus itself.
  */
 export function useModal(ref: RefObject<HTMLElement | null>, open: boolean) {
+  const openerRef = useRef<HTMLElement | null>(null)
+  // Noted before an autoFocus field inside takes focus, which happens ahead of ordinary effects.
+  useInsertionEffect(() => {
+    if (open) openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }, [open])
   useEffect(() => {
     const box = ref.current
     if (!open || !box) return
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const opener = openerRef.current
     openDialogs.push(box)
     const undoInert = inertAround(box)
     if (!box.contains(document.activeElement)) box.focus({ preventScroll: true })
@@ -392,12 +397,15 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
   return (
-    <label className="block">
-      <span
-        className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400"
-        // Tapping the label of a row of buttons (e.g. colours) shouldn't press the first one.
-        onClick={(e) => !e.currentTarget.parentElement?.querySelector('input, select, textarea') && e.preventDefault()}
-      >
+    <label
+      className="block"
+      // A label passes a tap on its blank space to its first control. In a row of buttons
+      // (colours, Weekly/Monthly) that would pick the first one.
+      onClick={(e) => {
+        if (e.currentTarget.control?.tagName === 'BUTTON' && !(e.target as Element).closest('button, a, input, select, textarea')) e.preventDefault()
+      }}
+    >
+      <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
         {label}
       </span>
       {children}
@@ -435,7 +443,7 @@ export function Toggle({
     >
       <span
         className={cx(
-          'inline-block h-5 w-5 rounded-full bg-white shadow transition duration-200 ease-[cubic-bezier(0.3,1.4,0.5,1)]',
+          'inline-block h-5 w-5 shrink-0 rounded-full bg-white shadow transition duration-200 ease-[cubic-bezier(0.3,1.4,0.5,1)]',
           checked ? 'translate-x-5.5 rtl:-translate-x-5.5' : 'translate-x-0.5 rtl:-translate-x-0.5',
         )}
       />
@@ -540,9 +548,10 @@ export function ColorPicker({ value, onChange }: { value: ColorName; onChange: (
           key={c}
           type="button"
           aria-label={t(COLOR_NAMES[c])}
+          aria-pressed={value === c}
           onClick={() => onChange(c)}
           className={cx(
-            'h-7 w-7 rounded-full ring-offset-2 transition ring-offset-white dark:ring-offset-slate-900',
+            'h-7 w-7 shrink-0 rounded-full ring-offset-2 transition ring-offset-white dark:ring-offset-slate-900',
             DOT[c],
             value === c && 'ring-2 ring-slate-900 dark:ring-white',
           )}

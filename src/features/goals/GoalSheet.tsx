@@ -148,7 +148,7 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
                 {shownLists.map((l) => (
                   <li key={l.id} className="flex items-center gap-2.5 py-1">
                     <CheckCircle checked={linked.includes(l.id)} label={l.name} onToggle={() => setListIds(toggle(linked, l.id))} />
-                    <span className={cx('h-2 w-2 rounded-full', DOT[asColor(l.color)])} />
+                    <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[asColor(l.color)])} />
                     <span className="text-sm">{l.name}</span>
                     {l.kind === 'project' && <span className="text-xs text-slate-400">{t('Project')}</span>}
                   </li>
@@ -168,7 +168,7 @@ export function GoalSheet({ goal, onClose, onCreated, onDeleted }: { goal: Goal 
                 {shownHabits.map((h) => (
                   <li key={h.id} className="flex items-center gap-2.5 py-1">
                     <CheckCircle checked={habitIds.includes(h.id)} label={h.name} onToggle={() => setHabitIds((ids) => toggle(ids, h.id))} />
-                    <span className={cx('h-2 w-2 rounded-full', DOT[asColor(h.color)])} />
+                    <span className={cx('h-2 w-2 shrink-0 rounded-full', DOT[asColor(h.color)])} />
                     <span className="text-sm">{h.name}</span>
                   </li>
                 ))}

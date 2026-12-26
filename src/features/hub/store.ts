@@ -88,7 +88,15 @@ export async function saveRoutine(input: RoutineInput, id: string | undefined, t
     // Keep today's ticks on the steps that are still there.
     if (prev) {
       const log = await db.routineLogs.get(routineLogId(row.id, today))
-      if (log) await db.routineLogs.put({ ...log, done: remapDone(prev.steps, steps, log.done), updatedAt: now })
+      if (log) await db.routineLogs.put({ ...log, done: remapDone(prev.steps, steps, log.done), total: steps.length, updatedAt: now })
+      // A new step mustn't unfinish past days: note how many there were then.
+      if (prev.steps.length !== steps.length) {
+        await db.routineLogs
+          .where('routineId')
+          .equals(row.id)
+          .filter((l) => l.date !== today && l.total === undefined)
+          .modify({ total: prev.steps.length, updatedAt: now })
+      }
     }
     return row
   })
@@ -101,7 +109,7 @@ export async function tickStep(r: Routine, date: string, step: number): Promise<
     const cur = await db.routineLogs.get(id)
     const before = progressOf(r, cur).complete
     const done = toggleStep(cur?.done ?? [], step)
-    await db.routineLogs.put({ id, routineId: r.id, date, done, updatedAt: Date.now() })
+    await db.routineLogs.put({ id, routineId: r.id, date, done, total: r.steps.length, updatedAt: Date.now() })
     return !before && progressOf(r, { done }).complete
   })
 }

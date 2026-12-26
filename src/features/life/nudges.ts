@@ -1,6 +1,7 @@
 import { addDays, differenceInCalendarDays, format, parse } from 'date-fns'
 import { APP_NAME } from '../../config'
 import { msg, t, tn } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import type { Person } from '../../types'
 
 /**
@@ -149,9 +150,15 @@ const CALLING: Record<string, string> = {
   LB: '961', IQ: '964', SY: '963', YE: '967', SD: '249', LY: '218', SO: '252', ET: '251', GH: '233', PH: '63', TH: '66', VN: '84',
 }
 
+/** The number in plain digits, without the "(0)" written after a country code, which isn't dialled with it. */
+const dialled = (phone: string) =>
+  normalizeDigits(phone)
+    .trim()
+    .replace(/^((?:\+|00)\s*\d{1,3})[\s.-]*\(0\)/, '$1')
+
 /** A number for tel: links (digits and a leading +). */
 export function telNumber(phone: string): string {
-  const t = phone.trim()
+  const t = dialled(phone)
   return (t.startsWith('+') ? '+' : '') + t.replace(/\D/g, '')
 }
 
@@ -160,7 +167,7 @@ export function telNumber(phone: string): string {
  * 0) uses your country's code; null when that can't be worked out.
  */
 export function whatsappNumber(phone: string, country: string): string | null {
-  const t = phone.trim()
+  const t = dialled(phone)
   const digits = t.replace(/\D/g, '')
   if (digits.length < 7) return null
   if (t.startsWith('+')) return digits

@@ -6,6 +6,10 @@ const ai = { ai: true }
 const noAi = { ai: false }
 
 describe('parseCommand', () => {
+  it('offers Ask for a question ending in the Arabic question mark', () => {
+    expect(parseCommand('ماذا عندي هذا الأسبوع؟', ai)).toEqual([{ kind: 'ask', question: 'ماذا عندي هذا الأسبوع؟' }])
+  })
+
   it('reads new task, event and idea', () => {
     expect(parseCommand('new task essay due fri 5pm', noAi)).toEqual([{ kind: 'task', text: 'essay due fri 5pm' }])
     expect(parseCommand('Add event lunch with Sam tomorrow 1pm', noAi)).toEqual([{ kind: 'event', text: 'lunch with Sam tomorrow 1pm' }])

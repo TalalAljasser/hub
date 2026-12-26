@@ -701,5 +701,11 @@ export const DRAFT_SCHEMA = {
   additionalProperties: false,
 }
 
+/** The notification that shows reminders work. */
+export const TEST_PUSH: Record<Lang, { title: string; body: string }> = {
+  en: { title: 'Reminders are on', body: 'Hub will remind you here.' },
+  ar: { title: 'التذكيرات مفعّلة', body: 'سيذكّرك Hub هنا.' },
+}
+
 /** The morning brief notification's title. */
 export const BRIEF_TITLE: Record<Lang, string> = { en: 'Your morning', ar: 'صباحك' }

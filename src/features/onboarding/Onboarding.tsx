@@ -1,6 +1,6 @@
 import { useObservable } from 'dexie-react-hooks'
 import { ChevronLeft, Languages } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button, cx } from '../../components/ui'
 import { APP_NAME, TERMS_VERSION } from '../../config'
 import { SYNC_URL, db } from '../../db'
@@ -13,7 +13,7 @@ import { seedPatch } from '../profile/existing'
 import { adoptExistingInstall } from '../profile/existingDb'
 import { setHome, setHomeByName } from '../profile/location'
 import type { ThemeProps } from '../profile/ThemePicker'
-import { agreement, hasAgreed, healthChoice, healthPatch, stepsFor, suggestedCurrency, type StepId } from './steps'
+import { agreement, hasAgreed, healthChoice, healthPatch, moneyStepCurrency, stepsFor, waitingForAccount, type StepId } from './steps'
 import { AccountStep, AgreeStep, DoneStep, LookStep, MoneyStep, NameStep, PlaceStep, SectionsStep, WelcomeStep, type Draft } from './StepViews'
 
 /** What setup starts with: a saved (partly answered) profile over a new person's defaults. */
@@ -47,6 +47,8 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
   const [moneySaved, setMoneySaved] = useState<string>()
   const [draft, setDraft] = useState<Draft>(() => draftFrom(saved, guessCurrency()))
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
+  // Whether the account's things have arrived since signing in here.
+  const pulled = useRef(false)
   const index = steps.indexOf(step)
 
   // A money currency saved already (only read here; written at the money step).
@@ -110,7 +112,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
       await commit(step)
       const to = steps[index + 1]
       // Starting the money step: suggest the home country's currency.
-      if (to === 'money') update({ currency: suggestedCurrency(draft.place?.country ?? draft.manual?.country ?? '', moneySaved, guessCurrency()) })
+      if (to === 'money') update({ currency: moneyStepCurrency(draft, moneySaved, guessCurrency()) })
       setStep(to)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('Couldn’t save that. Try again.'))
@@ -144,6 +146,9 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
     setError('')
     try {
       const row = await readPref<Partial<Profile>>('profile')
+      if (waitingForAccount({ hasProfile: !!row, signedIn, pulled: pulled.current, phase: db.cloud.syncState.value?.phase })) {
+        throw new Error(t('Still getting your things. Try again in a moment.'))
+      }
       const { onboarded: _o, ...base } = NEW_PROFILE
       await setPref<Profile>('profile', { ...seedPatch(row, base), onboarded: false })
       if (hasAgreed(row, TERMS_VERSION)) {
@@ -161,14 +166,30 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
 
   /** Signed in on the account step: an account that's already set up skips the rest. */
   async function afterSignIn(): Promise<void> {
-    await Promise.race([db.cloud.sync({ wait: true, purpose: 'pull' }), new Promise((r) => setTimeout(r, 20_000))])
-    const p = await readPref<Partial<Profile>>('profile')
-    // Set up already: the gate sees the profile and closes setup.
-    if (p?.onboarded) return
-    if (await adoptExistingInstall()) return
-    // Setup started on another device: carry on from its answers.
-    if (p) setDraft((d) => ({ ...draftFrom(p, d.currency), agreed: d.agreed || hasAgreed(p, TERMS_VERSION) }))
-    setStep(steps[steps.indexOf('account') + 1])
+    // Skip, Back and Next wait: they'd save over, or walk past, what's on its way.
+    setBusy(true)
+    setError('')
+    try {
+      const pull = db.cloud.sync({ wait: true, purpose: 'pull' }).then(() => {
+        pulled.current = true
+      })
+      await Promise.race([pull, new Promise((r) => setTimeout(r, 20_000))])
+      const p = await readPref<Partial<Profile>>('profile')
+      // Set up already: the gate sees the profile and closes setup.
+      if (p?.onboarded) return
+      if (await adoptExistingInstall()) return
+      // Setup started on another device: carry on from its answers.
+      if (p) setDraft((d) => ({ ...d, ...draftFrom(p, d.currency), agreed: d.agreed || hasAgreed(p, TERMS_VERSION) }))
+      // The account's own currency counts as chosen.
+      const currency = (await readPref<Partial<MoneyPrefs>>('money'))?.currency
+      if (currency) {
+        setMoneySaved(currency)
+        update({ currency })
+      }
+      setStep(steps[steps.indexOf('account') + 1])
+    } finally {
+      setBusy(false)
+    }
   }
 
   const middle = steps.slice(1, -1)
@@ -187,7 +208,8 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
                 setError('')
                 setStep(steps[index - 1])
               }}
-              className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[17px] text-accent-600 dark:text-accent-400"
+              disabled={busy}
+              className="flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-[17px] text-accent-600 disabled:opacity-40 dark:text-accent-400"
             >
               <ChevronLeft size={22} strokeWidth={2.25} className="rtl:-scale-x-100" /> {t('Back')}
             </button>
@@ -214,7 +236,7 @@ export function Onboarding({ saved, ...theme }: ThemeProps & { saved?: Partial<P
             <span />
           )}
           {canSkip ? (
-            <button type="button" onClick={() => void skip()} disabled={busy} className="w-16 rounded-lg px-1.5 py-1 text-end text-[15px] text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100">
+            <button type="button" onClick={() => void skip()} disabled={busy} className="w-16 rounded-lg px-1.5 py-1 text-end text-[15px] text-slate-500 hover:text-slate-800 disabled:opacity-40 dark:text-slate-400 dark:hover:text-slate-100">
               {t('Skip')}
             </button>
           ) : (

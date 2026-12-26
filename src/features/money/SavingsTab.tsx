@@ -10,7 +10,7 @@ import { fromKey, todayKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
 import type { MoneyPrefs } from '../../lib/prefs'
 import type { SavingsGoal } from '../../types'
-import { parseAmount } from './csv'
+import { parseTyped } from './csv'
 import { currencyOptions, formatMoney, round } from './format'
 import { useRates } from './fx'
 import { planGoal, progress, sortGoals, totalSaved, type GoalPlan } from './savings'
@@ -167,8 +167,8 @@ function GoalEditor({ goal, onClose }: { goal: SavingsGoal; onClose: () => void 
   const [draft, setDraft] = useState(goal)
   const [targetText, setTargetText] = useState(goal.target ? String(goal.target) : '')
   const [savedText, setSavedText] = useState(goal.saved ? String(goal.saved) : '')
-  const target = Math.abs(parseAmount(targetText))
-  const saved = savedText.trim() ? Math.abs(parseAmount(savedText)) : 0
+  const target = Math.abs(parseTyped(targetText))
+  const saved = savedText.trim() ? Math.abs(parseTyped(savedText)) : 0
   const valid = !!draft.name.trim() && Number.isFinite(target) && target > 0 && Number.isFinite(saved)
 
   async function save() {
@@ -267,7 +267,7 @@ function MoveSheet({ goal, today, onClose }: { goal: SavingsGoal; today: string;
   const [kind, setKind] = useState<'in' | 'out'>('in')
   const [text, setText] = useState('')
   const [date, setDate] = useState(today)
-  const value = Math.abs(parseAmount(text))
+  const value = Math.abs(parseTyped(text))
   const valid = Number.isFinite(value) && value > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) && (kind === 'in' || goal.saved > 0)
   const recent = [...(goal.deposits ?? [])].reverse().slice(0, 5)
 

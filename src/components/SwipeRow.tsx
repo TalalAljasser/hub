@@ -100,6 +100,8 @@ export function SwipeRow({
       <div
         className={cx('relative bg-inherit', !dragging && 'transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1.15)]', leaving && 'duration-200 ease-in')}
         style={{ transform: offset ? `translateX(${offset})` : undefined, touchAction: 'pan-y' }}
+        // Tells the calendar that a sideways swipe here is this row's.
+        data-swipe={!disabled && (left || right) ? '' : undefined}
         onPointerDown={(e) => {
           if (disabled || leaving || (e.pointerType === 'mouse' && e.button !== 0)) return
           start.current = { x: e.clientX, y: e.clientY, id: e.pointerId, t: e.timeStamp, locked: null }

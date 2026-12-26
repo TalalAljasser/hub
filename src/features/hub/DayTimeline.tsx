@@ -36,7 +36,7 @@ export function DayTimeline({ day, now, go, collapsePast = false }: { day: strin
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="flex items-center gap-3">
             <Skeleton className="h-3 w-10" />
-            <span className="skeleton h-2.5 w-2.5 rounded-full" />
+            <span className="skeleton h-2.5 w-2.5 shrink-0 rounded-full" />
             <Skeleton className={cx('h-3', i % 2 ? 'w-1/3' : 'w-1/2')} />
           </div>
         ))}
@@ -87,7 +87,7 @@ export function DayTimeline({ day, now, go, collapsePast = false }: { day: strin
             <button
               type="button"
               onClick={() => setShowPast(true)}
-              className="mb-1 ms-12 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800"
+              className="tap-target relative mb-1 ms-12 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-slate-500 transition hover:bg-slate-100 active:scale-95 dark:text-slate-400 dark:hover:bg-slate-800"
             >
               <ChevronDown size={13} /> {t('Earlier today ({count})', { count: folded })}
             </button>
@@ -112,7 +112,7 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
         <span className="w-14 shrink-0 text-end text-xs whitespace-nowrap font-semibold text-accent-600 tabular-nums dark:text-accent-400">{t('Now')}</span>
         <span className="relative z-10 flex h-2.5 w-2.5 shrink-0 items-center justify-center">
           <span className="absolute h-2.5 w-2.5 animate-ping rounded-full bg-accent-500/40 motion-reduce:animate-none" />
-          <span className="h-2.5 w-2.5 rounded-full bg-accent-500 ring-4 ring-white dark:ring-slate-900" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-accent-500 ring-4 ring-white dark:ring-slate-900" />
         </span>
         <span className="h-px flex-1 bg-accent-500/40" />
       </li>
@@ -134,7 +134,7 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
 
   const sub =
     it.kind === 'event'
-      ? [it.live ? t('Now · until {time}', { time: defaultFmt(minToHhmm(it.end!)) }) : it.end !== undefined ? t('until {time}', { time: defaultFmt(minToHhmm(it.end)) }) : '', it.place].filter(Boolean).join(' · ')
+      ? [it.live ? t('Now · until {time}', { time: defaultFmt(minToHhmm(it.until ?? it.end!)) }) : it.end !== undefined ? t('until {time}', { time: defaultFmt(minToHhmm(it.until ?? it.end)) }) : '', it.place].filter(Boolean).join(' · ')
       : it.kind === 'exam'
         ? it.place
         : ''
@@ -150,12 +150,12 @@ function Row({ it, task, onOpen, now }: { it: TimelineItem; task?: Task; onOpen:
       {it.kind === 'task' && task ? (
         <span className="flex min-w-0 flex-1 items-start gap-2">
           <CheckCircle checked={!!task.done} onToggle={() => void tickTask(task)} priority={task.priority} label={task.done ? t('Reopen {title}', { title: task.title }) : t('Complete {title}', { title: task.title })} />
-          <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-start">
+          <button type="button" onClick={onOpen} className="-my-1.5 min-w-0 flex-1 py-1.5 text-start">
             <span className={cx('block truncate text-sm leading-snug', task.done && 'text-slate-400 line-through dark:text-slate-500')}>{it.title}</span>
           </button>
         </span>
       ) : (
-        <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded-md text-start transition active:opacity-70">
+        <button type="button" onClick={onOpen} className="-my-1.5 min-w-0 flex-1 rounded-md py-1.5 text-start transition active:opacity-70">
           <span className={cx('block truncate text-sm leading-snug', it.kind === 'prayer' ? 'font-medium text-violet-700 dark:text-violet-300' : 'font-medium', it.live && 'font-semibold')}>
             {it.title}
           </span>

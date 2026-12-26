@@ -2,6 +2,7 @@ import { differenceInCalendarDays } from 'date-fns'
 import { t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import type { Priority } from '../../types'
+import { parseTyped } from '../money/csv'
 import { toMinutes } from './plan'
 
 /**
@@ -80,7 +81,7 @@ export function cleanPriority(v: unknown): Priority {
   return Math.max(0, Math.min(3, n)) as Priority
 }
 
-const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/
+const EMAIL = /^[^\s@<>(),;:"،؛]+@[^\s@<>(),;:"،؛]+\.[^\s@<>(),;:"،؛]+$/
 
 export function taskDraft(o: Record<string, unknown>, today: string): TaskDraft | null {
   const title = str(o.title, 140)
@@ -200,9 +201,9 @@ export function parseReceipt(raw: unknown, opts: { categories: string[]; currenc
   }
 }
 
-/** A typed amount ("12.40", "1,234.5") as a positive number, or null. */
+/** A typed amount ("12.40", "1,234.5", "12,40", "١٢٫٥٠") as a positive number, or null ("12+5", "10k"). */
 export function readAmount(s: string): number | null {
-  const n = Number(s.replace(/[,\s]/g, ''))
+  const n = parseTyped(s)
   return Number.isFinite(n) && n > 0 ? Math.round(n * 1000) / 1000 : null
 }
 

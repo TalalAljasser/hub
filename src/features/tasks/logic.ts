@@ -42,11 +42,34 @@ export function isSnoozed(t: Pick<Task, 'snoozedUntil'>, today: string): boolean
   return !!t.snoozedUntil && t.snoozedUntil > today
 }
 
+/**
+ * The date a snooze moved this task from. Only while its date is still the one the snooze
+ * set: once it's been changed (here or on another device), the old one is out of date.
+ */
+function movedFrom(t: Pick<Task, 'due' | 'snoozedUntil' | 'snoozedFrom'>): string | undefined {
+  return t.snoozedUntil && t.due === t.snoozedUntil ? t.snoozedFrom : undefined
+}
+
 /** What snoozing `t` until `day` changes (see the note at the top). */
 export function snoozePatch(t: Task, day: string): Partial<Task> {
   const patch: Partial<Task> = { snoozedUntil: day }
-  if (t.due && t.due < day && !t.repeat && !t.feedId) patch.due = day
+  if (t.due && t.due < day && !t.repeat && !t.feedId) {
+    patch.due = day
+    // Snoozed again: unsnoozing still goes back to the first date.
+    patch.snoozedFrom = movedFrom(t) ?? t.due
+  }
   return patch
+}
+
+/** What unsnoozing changes: a date the snooze moved goes back. */
+export function unsnoozePatch(t: Pick<Task, 'due' | 'snoozedUntil' | 'snoozedFrom'>): Partial<Task> {
+  const from = movedFrom(t)
+  return { snoozedUntil: undefined, snoozedFrom: undefined, ...(from ? { due: from } : {}) }
+}
+
+/** A picked snooze day has to be after this: today, and a date that stays where it is. */
+export function snoozeFloor(t: Pick<Task, 'due'>, today: string): string {
+  return t.due && t.due > today ? t.due : today
 }
 
 /**

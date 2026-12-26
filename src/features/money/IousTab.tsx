@@ -2,7 +2,7 @@ import { ChevronDown, HandCoins, Plus, Split, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { SwipeRow } from '../../components/SwipeRow'
 import { removeWithUndo } from '../../components/Toast'
-import { Button, Empty, cx } from '../../components/ui'
+import { Button, Empty, IconButton, cx } from '../../components/ui'
 import { formatDateFns, t } from '../../i18n'
 import { fromKey } from '../../lib/dates'
 import { haptic } from '../../lib/haptics'
@@ -13,6 +13,8 @@ import { AddIouSheet, SettleSheet, SplitSheet } from './IouSheets'
 import { balances, totals, type PersonBalance } from './ious'
 import { useIous } from './iouStore'
 import { Approx } from './second'
+
+const remove = (id: string) => void removeWithUndo('ious', id, t('IOU deleted'))
 
 /** "Owes you £15", "You owe £12.50 · owes you SAR 40", "All square" */
 function netText(b: PersonBalance): string {
@@ -30,7 +32,7 @@ export function IousTab({ prefs, now }: { prefs: MoneyPrefs; now: Date }) {
   const list = useMemo(() => balances(ious ?? []), [ious])
   const sum = useMemo(() => totals(list, cur), [list, cur])
   const others = useMemo(() => [...new Set(list.flatMap((b) => b.nets.map((n) => n.currency)))].filter((c) => c !== cur), [list, cur])
-  const settled = useMemo(() => (ious ?? []).filter((i) => i.settled).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 30), [ious])
+  const settled = useMemo(() => (ious ?? []).filter((i) => i.settled).sort((a, b) => b.updatedAt - a.updatedAt), [ious])
   const [sheet, setSheet] = useState<'add' | 'split' | null>(null)
   const [settling, setSettling] = useState<PersonBalance | null>(null)
   const [openKey, setOpenKey] = useState<string | null>(null)
@@ -123,7 +125,7 @@ export function IousTab({ prefs, now }: { prefs: MoneyPrefs; now: Date }) {
                       <li key={i.id}>
                         <SwipeRow
                           className="bg-white dark:bg-slate-900"
-                          left={{ label: t('Delete'), icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: () => void removeWithUndo('ious', i.id, t('IOU deleted')) }}
+                          left={{ label: t('Delete'), icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: () => remove(i.id) }}
                         >
                           <IouRow iou={i} />
                         </SwipeRow>
@@ -151,11 +153,11 @@ export function IousTab({ prefs, now }: { prefs: MoneyPrefs; now: Date }) {
           </button>
           {showSettled && (
             <ul className="card mt-2 divide-y divide-slate-100 overflow-hidden dark:divide-slate-800">
-              {settled.map((i) => (
+              {settled.slice(0, 30).map((i) => (
                 <li key={i.id}>
                   <SwipeRow
                     className="bg-white dark:bg-slate-900"
-                    left={{ label: t('Delete'), icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: () => void removeWithUndo('ious', i.id, t('IOU deleted')) }}
+                    left={{ label: t('Delete'), icon: <Trash2 size={16} />, tone: 'bg-rose-500', onAction: () => remove(i.id) }}
                   >
                     <IouRow iou={i} showName />
                   </SwipeRow>
@@ -193,6 +195,10 @@ function IouRow({ iou: i, showName }: { iou: IOU; showName?: boolean }) {
       >
         {formatMoney(i.amount, i.currency)}
       </span>
+      {/* Swiping isn't possible by keyboard or screen reader. */}
+      <IconButton label={t('Delete {name}', { name: i.note || i.person })} className="-my-1 -me-2 shrink-0" onClick={() => remove(i.id)}>
+        <Trash2 size={15} />
+      </IconButton>
     </div>
   )
 }

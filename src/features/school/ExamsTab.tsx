@@ -73,7 +73,7 @@ export function ExamsTab({ exams, courses, now }: { exams: Exam[]; courses: Cour
             type="button"
             onClick={() => setShowPast((v) => !v)}
             aria-expanded={showPast}
-            className="flex items-center gap-1 px-1 py-1 text-xs font-semibold tracking-wide text-slate-400 uppercase hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+            className="tap-target relative flex items-center gap-1 px-1 py-1 text-xs font-semibold tracking-wide text-slate-400 uppercase hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
           >
             <ChevronDown size={14} className={cx('transition', !showPast && '-rotate-90 rtl:rotate-90')} />
             {t('Past ({count})', { count: past.length })}

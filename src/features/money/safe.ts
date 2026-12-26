@@ -47,11 +47,16 @@ export interface SafeToSpend {
 
 const norm = (s: string) => s.trim().toLowerCase()
 
-/** An expense that is (probably) a subscription being paid: its note has the subscription's name. */
+/** An expense that is (probably) a subscription being paid: its note has the subscription's name as a word. */
 export function matchesSubscription(e: Pick<Expense, 'note'>, subs: Pick<Subscription, 'name' | 'active'>[]): boolean {
   const note = norm(e.note ?? '')
   if (!note) return false
-  return subs.some((s) => s.active && norm(s.name).length >= 3 && note.includes(norm(s.name)))
+  return subs.some((s) => {
+    const name = norm(s.name)
+    if (!s.active || name.length < 3) return false
+    // Whole words only ("Max" isn't "TJ Maxx"), allowing the Arabic article.
+    return new RegExp(`(^|[^\\p{L}\\p{N}])(?:ال)?${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(note)
+  })
 }
 
 const isBills = (e: Pick<Expense, 'category'>) => norm(e.category) === 'bills'

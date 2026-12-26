@@ -48,7 +48,7 @@ export function AskSheet({ open, onClose, go, initial }: { open: boolean; onClos
   const end = useRef<HTMLDivElement>(null)
   const asked = useRef('')
   const dictation = useDictation((heard) => setInput((cur) => (cur ? `${cur.replace(/\s+$/, '')} ${heard}` : heard)))
-  const stopTalking = dictation.stop
+  const dropTalking = dictation.cancel
   const shown = dictation.listening && dictation.interim ? `${input} ${dictation.interim}`.trim() : input
   const { faith, student, whoop } = profile
 
@@ -56,7 +56,8 @@ export function AskSheet({ open, onClose, go, initial }: { open: boolean; onClos
     async (question: string, history: Turn[]) => {
       const q = question.trim()
       if (!q) return
-      stopTalking()
+      // What was heard is in the question already, so it mustn't land in the box again.
+      dropTalking()
       const mine: Turn = { id: nextId++, role: 'user', text: q }
       const base = [...history, mine]
       setTurns(base)
@@ -88,7 +89,7 @@ export function AskSheet({ open, onClose, go, initial }: { open: boolean; onClos
         setBusy(false)
       }
     },
-    [faith, student, whoop, stopTalking],
+    [faith, student, whoop, dropTalking],
   )
 
   // Opened with a question: start a fresh chat and ask it straight away.

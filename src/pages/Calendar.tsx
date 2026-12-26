@@ -35,7 +35,7 @@ import { duplicateFeeds, hideDuplicates, isGoogleEvent } from '../features/calen
 import { useMedia, useSwipe } from '../features/calendar/hooks'
 import { MonthGrid } from '../features/calendar/MonthGrid'
 import { daysFor, stepAnchor, type View } from '../features/calendar/nav'
-import { shortDay, timingFromAbs, toMin, withTiming, type Timing } from '../features/calendar/time'
+import { durationMin, keepsDays, shortDay, spanDays, timingFromAbs, toMin, withTiming, type Timing } from '../features/calendar/time'
 import { WeekGrid, type MoveKind } from '../features/calendar/WeekGrid'
 
 const NO_EVENTS: CalEvent[] = []
@@ -196,11 +196,16 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
     setEditingEvent(ev)
   }
 
-  async function onMoveEvent(ev: CalEvent, to: Timing, kind: MoveKind) {
+  async function onMoveEvent(ev: CalEvent, to: Timing, kind: MoveKind, dropped: Timing) {
     const after = withTiming(ev, to)
+    // Dragged to another day but nothing else: say why it stayed.
+    if (keepsDays(ev) && after.start === ev.start && durationMin(after) === durationMin(ev) && spanDays(after) === spanDays(ev)) {
+      toast(ev.repeat === 'daily' ? t('This repeats every day, so it can’t move to another day.') : t('This repeats every weekday, so it can’t move to another day.'))
+      return
+    }
     const google = isGoogleEvent(ev)
     if (google && navigator.onLine) setOptimistic((m) => new Map(m).set(ev.id, after))
-    await moveEvent(ev, after, moveMessage(after, kind))
+    await moveEvent(ev, after, moveMessage(dropped, kind, keepsDays(ev)))
     if (google)
       setOptimistic((m) => {
         const next = new Map(m)
@@ -256,7 +261,7 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
       onOpenTask={setEditingTask}
       onCompleteTask={(t) => void tickTask(t)}
       onNew={newEvent}
-      onMoveEvent={(ev, to, kind) => void onMoveEvent(ev, to, kind)}
+      onMoveEvent={(ev, to, kind, dropped) => void onMoveEvent(ev, to, kind, dropped)}
       onMoveTask={(t, due, time) => void onMoveTask(t, due, time)}
       onPickDay={view === 'week' ? openDay : undefined}
       onDragChange={(on) => (dragging.current = on)}
@@ -394,12 +399,13 @@ export function CalendarPage({ initialDay }: { initialDay?: string | null }) {
   )
 }
 
-/** "Moved to Tue 3 Mar, 10:00", "Now ends at 11:30", "Moved to Sat 20 Dec". */
-function moveMessage(ev: CalEvent, kind: MoveKind): string {
+/** "Moved to Tue 3 Mar, 10:00", "Now ends at 11:30", "Moved to Sat 20 Dec"; only the time when the days stay. */
+function moveMessage(ev: Timing, kind: MoveKind, sameDays: boolean): string {
   if (!ev.start) return t('Moved to {day}', { day: shortDay(ev.date) })
   if (kind === 'resize') {
     const time = formatTime(ev.end ?? ev.start)
     return ev.endDate && ev.endDate > ev.date ? t('Now ends at {time} on {day}', { time, day: shortDay(ev.endDate) }) : t('Now ends at {time}', { time })
   }
+  if (sameDays) return t('Moved to {time}', { time: formatTime(ev.start) })
   return t('Moved to {day}, {time}', { day: shortDay(ev.date), time: formatTime(ev.start) })
 }

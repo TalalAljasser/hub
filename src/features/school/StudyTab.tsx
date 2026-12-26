@@ -16,7 +16,7 @@ import { useRecentSessions, useStudySessions, useStudyTimer } from './data'
 import { STROKE, courseLabel } from './format'
 import { ChartLegend, StudyChart } from './StudyChart'
 import { finishStudy, pauseStudy, resumeStudy, startStudy } from './store'
-import { formatCountdown, formatMinutes, studyStats, studyStreak, weeklyTotals } from './study'
+import { formatCountdown, formatMinutes, studyStats, studyStreak, weeklyTotals, withoutDeletedCourses } from './study'
 
 const WEEKS = 8
 
@@ -40,7 +40,7 @@ export function StudyTab({ courses, go }: { courses: Course[]; go: Go }) {
   const sessions = useStudySessions(0)
   const stats = studyStats(sessions, now)
   const streak = studyStreak(sessions, now)
-  const weeks = useMemo(() => weeklyTotals(sessions, now, WEEKS), [sessions, now])
+  const weeks = useMemo(() => weeklyTotals(withoutDeletedCourses(sessions, byId), now, WEEKS), [sessions, byId, now])
   const [picked, setPicked] = useState<number | null>(null)
   const selected = picked ?? weeks.length - 1
   const week = weeks[selected]

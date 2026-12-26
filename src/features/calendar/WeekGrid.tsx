@@ -8,10 +8,10 @@ import { haptic } from '../../lib/haptics'
 import { prayerTimesFor, type PrayerSettings } from '../../lib/prayer'
 import type { CalEvent, Task } from '../../types'
 import { BLOCK, SOLID } from './colors'
-import { colAt, dropEnd, dropStart, tapSlot, type Geom } from './drag'
+import { colAt, dropEnd, dropStart, held, tapSlot, type Geom } from './drag'
 import { occurrences, segmentsOn, type Segment } from './expand'
 import { layoutColumns, layoutRows } from './layout'
-import { DAY_MIN, daysBetween, durationMin, hhmm, moveOccurrence, shiftAllDay, shiftKey, spanDays, timeLabel, timingFromAbs, toMin, type Timing } from './time'
+import { DAY_MIN, daysBetween, durationMin, hhmm, moveOccurrence, occurrenceOn, shiftAllDay, shiftKey, spanDays, timeLabel, timingFromAbs, toMin, type Timing } from './time'
 
 /**
  * The week (or 3-day, or 1-day) grid: hours down the side, a column per day. Drag an
@@ -51,7 +51,8 @@ export interface WeekGridProps {
   onCompleteTask: (t: Task) => void
   /** A tap on an empty slot (`start` missing: the all-day row). */
   onNew: (date: string, start?: string) => void
-  onMoveEvent: (ev: CalEvent, to: Timing, kind: MoveKind) => void
+  /** `to` is what to save; `dropped` is where the dragged occurrence itself landed. */
+  onMoveEvent: (ev: CalEvent, to: Timing, kind: MoveKind, dropped: Timing) => void
   onMoveTask: (t: Task, due: string, dueTime: string | undefined) => void
   onPickDay?: (day: string) => void
   /** Told when a drag starts and ends, so a swipe doesn't also change the week. */
@@ -71,6 +72,8 @@ interface Drag {
   touch: boolean
   x0: number
   y0: number
+  /** How far the grid was scrolled when pressed */
+  scroll0: number
   active: boolean
   timer?: number
   /** Range minutes (from midnight of the first column) */
@@ -204,6 +207,8 @@ export function WeekGrid(props: WeekGridProps) {
 
   function compute(d: Drag, x: number, y: number): Preview {
     const base = { key: d.key, mode: d.mode, color: d.color, title: d.title, start: d.startAbs, end: d.endAbs, shift: 0, grabCol: d.grabCol }
+    // Pressed and not moved: nothing snaps, so letting go changes nothing.
+    if (held(d, x, y, scrollRef.current?.scrollTop ?? 0)) return base
     if (d.mode === 'shift') return { ...base, shift: colAt(allDayGeom(), x) - d.grabCol }
     const g = geom()
     if (d.mode === 'resize') return { ...base, end: dropEnd(g, x, y, d.startAbs) }
@@ -211,7 +216,7 @@ export function WeekGrid(props: WeekGridProps) {
     return { ...base, start, end: start + (d.endAbs - d.startAbs) }
   }
 
-  function begin(e: PointerEvent<HTMLElement>, d: Omit<Drag, 'el' | 'pointerId' | 'touch' | 'x0' | 'y0' | 'active' | 'grab' | 'grabCol'>) {
+  function begin(e: PointerEvent<HTMLElement>, d: Omit<Drag, 'el' | 'pointerId' | 'touch' | 'x0' | 'y0' | 'scroll0' | 'active' | 'grab' | 'grabCol'>) {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     e.stopPropagation()
     cancel()
@@ -222,7 +227,7 @@ export function WeekGrid(props: WeekGridProps) {
       const col = colAt(g, e.clientX)
       return col * DAY_MIN + Math.min(Math.max((e.clientY - g.top) / PX, 0), DAY_MIN) - d.startAbs
     })()
-    const next: Drag = { ...d, el, pointerId: e.pointerId, touch, x0: e.clientX, y0: e.clientY, active: false, grab, grabCol: d.mode === 'shift' ? colAt(allDayGeom(), e.clientX) : 0 }
+    const next: Drag = { ...d, el, pointerId: e.pointerId, touch, x0: e.clientX, y0: e.clientY, scroll0: scrollRef.current?.scrollTop ?? 0, active: false, grab, grabCol: d.mode === 'shift' ? colAt(allDayGeom(), e.clientX) : 0 }
     drag.current = next
     lastPt.current = { x: e.clientX, y: e.clientY }
     if (!touch) el.setPointerCapture?.(e.pointerId)
@@ -251,7 +256,8 @@ export function WeekGrid(props: WeekGridProps) {
     if (d.mode !== 'shift') {
       const r = el.getBoundingClientRect()
       const { x, y } = lastPt.current
-      const dy = y < r.top + 70 ? -8 : y > r.bottom - 36 ? 8 : 0
+      // Not until the pointer has moved: holding a block near an edge mustn't carry it off.
+      const dy = held(d, x, y, el.scrollTop) ? 0 : y < r.top + 70 ? -8 : y > r.bottom - 36 ? 8 : 0
       const before = el.scrollTop
       if (dy) el.scrollTop += dy
       if (el.scrollTop !== before) setPreview(compute(d, x, y))
@@ -277,12 +283,12 @@ export function WeekGrid(props: WeekGridProps) {
     setPreview(compute(d, e.clientX, e.clientY))
   }
 
-  function cancel() {
+  function cancel(stillDragging = false) {
     const d = drag.current
     if (d?.timer) clearTimeout(d.timer)
     cancelAnimationFrame(raf.current)
     drag.current = null
-    if (d?.active) props.onDragChange?.(false)
+    if (d?.active && !stillDragging) props.onDragChange?.(false)
     setPreview(null)
   }
 
@@ -290,11 +296,14 @@ export function WeekGrid(props: WeekGridProps) {
     const d = drag.current
     if (!d || d.pointerId !== e.pointerId) return
     const p = d.active ? compute(d, e.clientX, e.clientY) : null
-    cancel()
+    cancel(!!p)
     if (!p) return
-    // The click that follows a drag isn't a tap.
+    // The click that follows a drag isn't a tap, and its touchend (still to come) isn't a swipe.
     justDragged.current = true
-    setTimeout(() => (justDragged.current = false), 120)
+    setTimeout(() => {
+      justDragged.current = false
+      if (!drag.current?.active) props.onDragChange?.(false)
+    }, 120)
     commit(d, p)
   }
 
@@ -302,16 +311,18 @@ export function WeekGrid(props: WeekGridProps) {
     if (d.mode === 'shift') {
       if (!p.shift) return
       if (d.task?.due) props.onMoveTask(d.task, shiftKey(d.task.due, p.shift), undefined)
-      else if (d.ev) props.onMoveEvent(d.ev, shiftAllDay(d.ev, p.shift), 'move')
+      else if (d.ev && d.occDate) {
+        props.onMoveEvent(d.ev, shiftAllDay(d.ev, p.shift, d.occDate), 'move', { date: shiftKey(d.occDate, p.shift) })
+      }
       return
     }
     if (p.start === d.startAbs && p.end === d.endAbs) return
     const t = timingFromAbs(first, p.start, p.end)
     if (d.task) props.onMoveTask(d.task, t.date, t.start)
-    else if (d.ev && d.occDate) props.onMoveEvent(d.ev, moveOccurrence(d.ev, d.occDate, t), d.mode === 'resize' ? 'resize' : 'move')
+    else if (d.ev && d.occDate) props.onMoveEvent(d.ev, moveOccurrence(d.ev, d.occDate, t), d.mode === 'resize' ? 'resize' : 'move', t)
   }
 
-  const handlers = { onPointerMove: move, onPointerUp: up, onPointerCancel: cancel, onContextMenu: (e: { preventDefault(): void }) => e.preventDefault() }
+  const handlers = { onPointerMove: move, onPointerUp: up, onPointerCancel: () => cancel(), onContextMenu: (e: { preventDefault(): void }) => e.preventDefault() }
 
   function tapBody(e: MouseEvent<HTMLDivElement>) {
     if (justDragged.current || e.target !== e.currentTarget) return
@@ -338,24 +349,24 @@ export function WeekGrid(props: WeekGridProps) {
               {days.map((d) => {
                 const date = fromKey(d)
                 const isToday = d === today
+                // In the day view there's no day to open, so it isn't a button.
+                const Head = props.onPickDay ? 'button' : 'div'
                 return (
-                  <button
+                  <Head
                     key={d}
-                    type="button"
-                    onClick={() => props.onPickDay?.(d)}
-                    className="flex flex-col items-center py-1.5 text-xs transition hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                    aria-label={longFmt.format(date)}
+                    {...(props.onPickDay && { type: 'button' as const, onClick: () => props.onPickDay?.(d), 'aria-label': longFmt.format(date) })}
+                    className={cx('flex flex-col items-center py-1.5 text-xs', props.onPickDay && 'transition hover:bg-slate-50 dark:hover:bg-slate-800/60')}
                   >
                     <span className={cx('font-medium', isToday ? 'text-accent-600 dark:text-accent-400' : 'text-slate-500 dark:text-slate-400')}>{weekdayFmt.format(date)}</span>
                     <span
                       className={cx(
-                        'mt-0.5 flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold',
+                        'mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
                         isToday ? 'bg-accent-600 text-white' : 'text-slate-800 dark:text-slate-100',
                       )}
                     >
                       {dayNumFmt.format(date)}
                     </span>
-                  </button>
+                  </Head>
                 )
               })}
             </div>
@@ -426,11 +437,12 @@ export function WeekGrid(props: WeekGridProps) {
                   />
                 )}
               </div>
+              {/* The day view shows them all, scrolling if there are many. */}
               {untimed.some((l) => l.length > 0) && (
-                <div className="grid gap-px pb-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+                <div className={cx('grid gap-px pb-1', !props.onPickDay && 'max-h-28 overflow-y-auto')} style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
                   {untimed.map((list, c) => (
                     <div key={days[c]} className="flex min-w-0 flex-col gap-0.5 px-0.5">
-                      {list.slice(0, 2).map((t) => {
+                      {(props.onPickDay ? list.slice(0, 2) : list).map((t) => {
                         const key = `task|${t.id}|chip`
                         return (
                           <div
@@ -441,7 +453,8 @@ export function WeekGrid(props: WeekGridProps) {
                             onPointerDown={(e) => begin(e, { mode: 'shift', key, task: t, color: 'slate', title: t.title, startAbs: 0, endAbs: 0 })}
                             {...handlers}
                             onClick={() => !justDragged.current && props.onOpenTask(t)}
-                            onKeyDown={(e) => e.key === 'Enter' && props.onOpenTask(t)}
+                            // Enter on the tick inside is the tick's own.
+                            onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && props.onOpenTask(t)}
                             className={cx(
                               'flex min-w-0 cursor-grab items-center gap-1 rounded-md border border-dashed border-slate-300 bg-white px-1 text-xs leading-5 select-none [-webkit-touch-callout:none] dark:border-slate-600 dark:bg-slate-900',
                               preview?.key === key && 'opacity-40',
@@ -452,7 +465,7 @@ export function WeekGrid(props: WeekGridProps) {
                           </div>
                         )
                       })}
-                      {list.length > 2 && (
+                      {props.onPickDay && list.length > 2 && (
                         <button type="button" onClick={() => props.onPickDay?.(days[c])} className="text-start text-xs text-slate-500 hover:underline dark:text-slate-400">
                           {t('+{count} more', { count: list.length - 2 })}
                         </button>
@@ -532,7 +545,7 @@ export function WeekGrid(props: WeekGridProps) {
                       e.stopPropagation()
                       if (!justDragged.current) props.onOpenTask(task)
                     }}
-                    onKeyDown={(e) => e.key === 'Enter' && props.onOpenTask(task)}
+                    onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && props.onOpenTask(task)}
                     className={cx(
                       'absolute z-10 flex cursor-grab items-start gap-1 overflow-hidden rounded-md border border-dashed border-slate-400 bg-white/95 px-1 py-0.5 text-xs leading-tight text-slate-700 shadow-sm select-none [-webkit-touch-callout:none] dark:border-slate-500 dark:bg-slate-900/95 dark:text-slate-200',
                       dragged && 'opacity-40',
@@ -557,7 +570,7 @@ export function WeekGrid(props: WeekGridProps) {
                   key={item.key}
                   role="button"
                   tabIndex={0}
-                  title={`${ev.title} · ${timeLabel(ev)}`}
+                  title={`${ev.title} · ${timeLabel(occurrenceOn(ev, seg.occ.date))}`}
                   onPointerDown={movable ? (e) => begin(e, { ...d, mode: 'move' }) : undefined}
                   {...handlers}
                   onClick={(e) => {
@@ -641,7 +654,8 @@ function TaskTick({ task, onDone }: { task: Task; onDone: (t: Task) => void }) {
         e.stopPropagation()
         onDone(task)
       }}
-      className="group mt-[1px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-slate-400 transition hover:border-accent-600 dark:border-slate-500"
+      // A slightly bigger target than the circle; any more would take over dragging the block.
+      className="group relative mt-[1px] flex h-3.5 w-3.5 shrink-0 before:absolute before:-inset-1 items-center justify-center rounded-full border-[1.5px] border-slate-400 transition hover:border-accent-600 dark:border-slate-500"
     >
       <Check size={9} strokeWidth={3} className="opacity-0 transition group-hover:opacity-60" />
     </button>

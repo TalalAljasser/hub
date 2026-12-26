@@ -14,15 +14,15 @@ import {
   CYCLE_PRICE,
   advanceRenewal,
   daysUntil,
+  editedRenewDay,
   inDays,
   monthlyCost,
-  renewDayOf,
   sortSubscriptions,
   subscriptionTotals,
   yearlyCost,
   type SubscriptionRow,
 } from './calc'
-import { parseAmount } from './csv'
+import { parseTyped } from './csv'
 import { currencyOptions, formatMoney, round } from './format'
 import { useSubscriptions } from './hooks'
 import { Approx } from './second'
@@ -154,7 +154,7 @@ export function SubscriptionsTab({ prefs, now, go }: { prefs: MoneyPrefs; now: D
         <Bell size={13} className="mt-0.5 shrink-0" />
         <span>
           {t('Hub reminds you before each renewal. Renewal dates move on by themselves once they pass.')}{' '}
-          <button type="button" onClick={() => go('settings', { focus: 'reminders' })} className="font-medium text-accent-600 dark:text-accent-400">
+          <button type="button" onClick={() => go('settings', { focus: 'reminders' })} className="relative tap-target font-medium text-accent-600 dark:text-accent-400">
             {t('Reminder settings')}
           </button>
         </span>
@@ -174,10 +174,9 @@ function Editor({ sub, today, onClose }: { sub: SubscriptionRow; today: string; 
   const [draft, setDraft] = useState(sub)
   const [amountText, setAmountText] = useState(sub.amount ? String(sub.amount) : '')
   const set = <K extends keyof Subscription>(k: K, v: Subscription[K]) => setDraft((d) => ({ ...d, [k]: v }))
-  const amount = Math.abs(parseAmount(amountText))
+  const amount = Math.abs(parseTyped(amountText))
   const valid = !!draft.name.trim() && Number.isFinite(amount) && amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(draft.next)
-  // The day of the month it renews on: from a newly picked date, else as saved (a 31st stays the 31st after February).
-  const renewDay = isNew || draft.next !== sub.next ? renewDayOf({ next: draft.next }) : renewDayOf(sub)
+  const renewDay = editedRenewDay(sub, draft, isNew)
   const next = valid ? advanceRenewal(draft.next, draft.cycle, today, renewDay) : draft.next
 
   async function save() {

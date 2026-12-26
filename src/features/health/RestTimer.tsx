@@ -2,6 +2,7 @@ import { Timer, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, IconButton } from '../../components/ui'
+import { db } from '../../db'
 import { formatNumber, t } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import { useSetting } from '../../lib/hooks'
@@ -24,6 +25,17 @@ function notify(endsAt: number) {
     KEY,
     endsAt ? { at: endsAt, title: t('Rest over'), body: t('Time for your next set.'), url: '#/health?tab=workouts', tag: KEY } : null,
   )
+}
+
+/** Ends a rest and its notification (the workout was finished or discarded). The last length stays. */
+export async function stopRest(): Promise<void> {
+  notify(0)
+  await db.kv
+    .where('key')
+    .equals(KEY)
+    .modify((row) => {
+      row.value = { ...(row.value as RestSetting), endsAt: 0 }
+    })
 }
 
 /** A rest timer between sets: buzzes when it's time, and sends a notification if the phone is locked. */

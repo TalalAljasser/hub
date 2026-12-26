@@ -40,7 +40,7 @@ import {
   type Refs,
   type Section,
 } from './context'
-import { freeGaps, hhmm, roundUp, toMinutes, type Busy, type Span } from './plan'
+import { busyUntil, freeGaps, hhmm, roundUp, toMinutes, type Busy, type Span } from './plan'
 import { weekDays } from './review'
 
 /**
@@ -318,8 +318,7 @@ export async function gatherPlan(now: Date): Promise<PlanData> {
   for (const e of eventsOn(b.events, today)) {
     const start = toMinutes(e.start)
     if (start === null) continue
-    const end = toMinutes(e.end) ?? start + 60
-    busy.push({ start, end: Math.max(end, start + 15), label: e.title, kind: 'event' })
+    busy.push({ start, end: busyUntil(e, start), label: e.title, kind: 'event' })
   }
   for (const p of await prayerToday(b)) {
     const start = p.time.getHours() * 60 + p.time.getMinutes()

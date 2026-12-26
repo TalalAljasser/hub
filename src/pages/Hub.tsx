@@ -207,7 +207,9 @@ function QuickEmail({ go }: { go: Go }) {
   const shown = dictation.listening && dictation.interim ? `${text} ${dictation.interim}`.trim() : text
   async function start() {
     const said = shown
-    dictation.stop()
+    // `said` has the last words; letting them arrive again would type them into the emptied box.
+    dictation.cancel()
+    setText(said)
     setError('')
     try {
       const id = await draftFromText(said, connectedProviders(status)[0] ?? 'google')
@@ -262,7 +264,7 @@ function HeaderButton({ label, onClick, children }: { label: string; onClick: ()
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-90 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-200/60 hover:text-slate-800 active:scale-90 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
     >
       {children}
     </button>

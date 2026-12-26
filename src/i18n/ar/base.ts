@@ -69,6 +69,8 @@ export const BASE_AR: Catalogue = {
   'Signed in as {email}.': 'تم تسجيل الدخول باسم {email}.',
   'You’re signed in.': 'تم تسجيل دخولك.',
   'Getting your things…': 'جارٍ جلب بياناتك…',
+  'Still getting your things. Try again in a moment.': 'ما زلنا نجلب بياناتك. حاول مرة أخرى بعد لحظات.',
+  'Couldn’t read that calendar. Check the link.': 'تعذّرت قراءة هذا التقويم. تحقّق من الرابط.',
   'Signing in…': 'جارٍ تسجيل الدخول…',
   'Create an account or sign in': 'إنشاء حساب أو تسجيل الدخول',
   'You sign in with your email address and a one-time code. There’s no password to remember.': 'تسجّل الدخول ببريدك الإلكتروني ورمز يُستخدم مرة واحدة، فلا كلمة مرور تحتاج إلى تذكّرها.',
@@ -481,6 +483,10 @@ export const BASE_AR: Catalogue = {
   'Now in Arabic, right to left, with Arabic dates and your choice of digits. Pick a language in Settings → Appearance.': 'التطبيق الآن بالعربية، من اليمين إلى اليسار، بتواريخ عربية وأرقام من اختيارك. اختر اللغة من الإعدادات ← المظهر.',
   'Choose which day your week starts on, in Settings → Appearance.': 'اختر اليوم الذي يبدأ به أسبوعك، من الإعدادات ← المظهر.',
   'AI answers in your language.': 'يجيبك الذكاء الاصطناعي بلغتك.',
+  'Over 140 fixes across the app, from days and times to money, reminders and sync.': 'أكثر من 140 إصلاحًا في التطبيق كله، من الأيام والأوقات إلى المال والتذكيرات والمزامنة.',
+  'Quick add understands more ways of writing a date or time, in English and Arabic.': 'تفهم الإضافة السريعة طرقًا أكثر لكتابة التاريخ والوقت، بالعربية والإنجليزية.',
+  'If the vault locks while you’re writing a note, your text is there when you open it again.': 'إذا أُقفلت الخزنة وأنت تكتب ملاحظة، فستجد ما كتبته عند فتحها من جديد.',
+  'Screens fit small phones better, and the keyboard and screen readers work more smoothly.': 'أصبحت الشاشات تناسب الهواتف الصغيرة أكثر، وصار استخدام لوحة المفاتيح وقارئات الشاشة أسهل.',
   'Quick add reads times and dates better: “lunch 12 to 1” now ends at 1, and “buy 2 m of cable” no longer gets a date.':
     'أصبحت الإضافة السريعة أدق في قراءة الأوقات والتواريخ: فالموعد من 12 إلى 1 ينتهي الآن عند 1، ولم تعد الكميات تُقرأ كأنها تواريخ.',
   'Spending is counted more accurately, and more kinds of bank statement import correctly.':

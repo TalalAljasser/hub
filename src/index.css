@@ -233,6 +233,10 @@
   [role='button'] {
     cursor: pointer;
   }
+  /* Icons keep their shape next to long text. */
+  .lucide {
+    flex-shrink: 0;
+  }
   /* Arabic letters join up: letter spacing (tracking-*) would pull them apart. Capitals
      don't exist in Arabic, so uppercase labels just stay as they are. */
   html:lang(ar) * {

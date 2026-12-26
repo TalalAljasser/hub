@@ -90,7 +90,14 @@ export function TargetChooser({
   custom: number[]
   onChange: (patch: { targetSet?: TargetSet; customTargets?: number[] }) => void
 }) {
-  const [text, setText] = useState(custom.join(', '))
+  const saved = custom.join(', ')
+  const [text, setText] = useState(saved)
+  // Settings load after the first render (and sync can change them), so the box follows the saved value.
+  const [seen, setSeen] = useState(saved)
+  if (seen !== saved) {
+    setSeen(saved)
+    setText(saved)
+  }
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs text-slate-500 dark:text-slate-400">{t('Targets')}</span>
@@ -111,6 +118,7 @@ export function TargetChooser({
           placeholder="70, 60, 50"
           onChange={(e) => setText(e.target.value)}
           onBlur={() => {
+            if (text === saved) return
             const list = parseTargets(text)
             setText(list.join(', '))
             onChange({ customTargets: list })
@@ -136,7 +144,14 @@ export function GpaGoal({
   goal: number | undefined
   onGoal: (g: number | undefined) => void
 }) {
-  const [text, setText] = useState(goal !== undefined ? String(goal) : '')
+  const saved = goal !== undefined ? String(goal) : ''
+  const [text, setText] = useState(saved)
+  // Follows the saved goal: it loads after the first render, and changes with the scale.
+  const [seen, setSeen] = useState(`${scale}:${saved}`)
+  if (seen !== `${scale}:${saved}`) {
+    setSeen(`${scale}:${saved}`)
+    setText(saved)
+  }
   const withCredits = courses.filter((c) => c.credits && c.credits > 0)
   if (!withCredits.length) return null
 
@@ -161,6 +176,8 @@ export function GpaGoal({
           placeholder={fmtPoints(scale === 5 ? 4.5 : 3.5)}
           onChange={(e) => setText(normalizeDigits(e.target.value).replace(/[^\d.,]/g, ''))}
           onBlur={() => {
+            // Leaving it untouched must not rewrite the goal (or forget the scale it was typed on).
+            if (text === saved) return
             const n = Number(text.replace(',', '.'))
             const ok = text.trim() && Number.isFinite(n) && n > 0 && n <= scale
             setText(ok ? String(n) : '')

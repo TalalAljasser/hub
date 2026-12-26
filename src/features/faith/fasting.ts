@@ -72,3 +72,15 @@ export function fastingPhase(
   if (now < today.maghrib) return { phase: 'fasting', next: today.maghrib, label: msg('Iftar') }
   return { phase: 'evening', next: tomorrowFajr, label: msg('Suhoor ends') }
 }
+
+/** On the eve of Eid there's no suhoor to count down to: tomorrow isn't a fasting day. */
+export const noSuhoor = (phase: FastPhase, now: Date) => phase === 'evening' && !isRamadan(addDays(now, 1))
+
+/**
+ * The kind the log form starts on: what that day already holds, else make-up while some
+ * are owed. (So logging the last owed one doesn't flip the form and offer to replace it.)
+ */
+export function defaultFastKind(logged: Fast['kind'] | undefined, remaining: number): 'makeup' | 'voluntary' {
+  if (logged && logged !== 'ramadan') return logged
+  return remaining > 0 ? 'makeup' : 'voluntary'
+}

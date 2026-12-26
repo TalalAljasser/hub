@@ -2,7 +2,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useMemo } from 'react'
 import { Square } from '../../components/Square'
 import { cx } from '../../components/ui'
-import { db } from '../../db'
 import { formatNumber, t } from '../../i18n'
 import { relativeDay, todayKey } from '../../lib/dates'
 import type { SquareProps } from '../types'
@@ -10,6 +9,7 @@ import { budgetStatus, monthName, monthOf, summarize } from './calc'
 import { showNote } from './applepay'
 import { categoryLabel } from './categories'
 import { formatMoney } from './format'
+import { latestExpense } from './store'
 import { useMoneyPrefs, useMonthExpenses, useRollRenewals } from './hooks'
 import { TONE_TEXT } from './tones'
 import { Bar } from './ui'
@@ -21,15 +21,7 @@ export function MoneySquare({ go, now, size = 'small' }: SquareProps) {
   const month = monthOf(now)
   const expenses = useMonthExpenses(month)
   useRollRenewals(today)
-  const last = useLiveQuery(
-    () =>
-      db.expenses
-        .orderBy('date')
-        .reverse()
-        .filter((e) => !e.excluded && e.amount > 0)
-        .first(),
-    [],
-  )
+  const last = useLiveQuery(latestExpense, [])
 
   const cur = prefs.currency
   const summary = useMemo(() => summarize(expenses ?? [], cur), [expenses, cur])

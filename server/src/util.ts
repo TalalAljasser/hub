@@ -115,6 +115,15 @@ export async function readBody(req: Request, max = MAX_BODY): Promise<string> {
   return text
 }
 
+/** Arabic-Indic and Persian digits (and Arabic separators) to plain ones, as src/lib/digits.ts does in the app. */
+export function normalizeDigits(s: string): string {
+  return s
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/٫/g, '.')
+    .replace(/٬/g, ',')
+}
+
 export function parseJson(text: string): Record<string, unknown> {
   try {
     const v = JSON.parse(text || '{}')

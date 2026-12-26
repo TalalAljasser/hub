@@ -27,6 +27,10 @@ describe('parseReview', () => {
     const r = parseReview({ summary: ' A good\nweek. ', wins: ['1. Ran twice', '', 'Read'], patterns: ['- Late nights'], focus: ['a', 'b', 'c', 'd'] })
     expect(r).toEqual({ summary: 'A good week.', wins: ['Ran twice', 'Read'], patterns: ['Late nights'], focus: ['a', 'b', 'c'] })
   })
+  it('keeps numbers a line starts with', () => {
+    const r = parseReview({ wins: ['3 workouts this week', '- 100% of prayers on time', '• 2. Read 20 pages', '-5 kg since June'] })
+    expect(r.wins).toEqual(['3 workouts this week', '100% of prayers on time', 'Read 20 pages', '-5 kg since June'])
+  })
   it('copes with nonsense', () => {
     expect(parseReview(null)).toEqual({ summary: '', wins: [], patterns: [], focus: [] })
   })

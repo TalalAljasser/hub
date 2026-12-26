@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STEPS, agreement, hasAgreed, healthChoice, healthPatch, stepsFor, suggestedCurrency, welcomeLine } from './steps'
+import { STEPS, agreement, hasAgreed, healthChoice, healthPatch, moneyStepCurrency, stepsFor, suggestedCurrency, waitingForAccount, welcomeLine } from './steps'
 
 describe('steps', () => {
   it('starts with welcome and ends with done', () => {
@@ -47,6 +47,41 @@ describe('suggestedCurrency', () => {
     expect(suggestedCurrency('GB', 'EUR', 'USD')).toBe('EUR')
     expect(suggestedCurrency('', undefined, 'USD')).toBe('USD')
     expect(suggestedCurrency('ZZ', 'USD', 'USD')).toBe('USD')
+  })
+})
+
+describe('moneyStepCurrency', () => {
+  const draft = { currency: 'USD', place: null, manual: null }
+
+  it('follows the guessed place when none was chosen (an English phone in Riyadh)', () => {
+    expect(moneyStepCurrency({ ...draft, guessedCountry: 'SA' }, undefined, 'USD')).toBe('SAR')
+    expect(moneyStepCurrency(draft, undefined, 'USD')).toBe('USD')
+  })
+
+  it('puts a chosen place before the guess', () => {
+    expect(moneyStepCurrency({ ...draft, guessedCountry: 'SA', place: { country: 'GB' } }, undefined, 'USD')).toBe('GBP')
+    expect(moneyStepCurrency({ ...draft, guessedCountry: 'SA', manual: { country: '' } }, undefined, 'USD')).toBe('USD')
+  })
+
+  it('never replaces a picked currency', () => {
+    expect(moneyStepCurrency({ ...draft, currency: 'USD', currencyPicked: true, guessedCountry: 'SA' }, undefined, 'USD')).toBe('USD')
+    expect(moneyStepCurrency({ ...draft, guessedCountry: 'SA' }, 'EUR', 'USD')).toBe('EUR')
+  })
+})
+
+describe('waitingForAccount', () => {
+  const signedIn = { hasProfile: false, signedIn: true, pulled: false, phase: 'pulling' }
+
+  it('holds Skip while the account’s profile may still be on its way', () => {
+    expect(waitingForAccount(signedIn)).toBe(true)
+    expect(waitingForAccount({ ...signedIn, phase: 'offline' })).toBe(true)
+  })
+
+  it('lets it through once there’s nothing to overwrite', () => {
+    expect(waitingForAccount({ ...signedIn, signedIn: false })).toBe(false)
+    expect(waitingForAccount({ ...signedIn, hasProfile: true })).toBe(false)
+    expect(waitingForAccount({ ...signedIn, pulled: true })).toBe(false)
+    expect(waitingForAccount({ ...signedIn, phase: 'in-sync' })).toBe(false)
   })
 })
 

@@ -1,7 +1,9 @@
 import { addDays, differenceInCalendarDays } from 'date-fns'
 import { formatDateFns, t } from '../../i18n'
-import { eventsOn, fromKey, timeToMinutes, toKey } from '../../lib/dates'
+import { normalizeDigits } from '../../lib/digits'
+import { fromKey, timeToMinutes, toKey } from '../../lib/dates'
 import type { CalEvent, Course, Exam, Task } from '../../types'
+import { dayItems } from '../calendar/expand'
 
 /**
  * The revision planner: study sessions on the days before an exam, spread out with
@@ -130,12 +132,14 @@ export function firstFreeSlot(busy: Busy[], from: number, until: number, length:
  */
 export function parseTopics(text: string): string[] {
   const lines = text.split('\n').map((l) => l.trim()).filter(Boolean)
-  const parts = lines.length === 1 ? lines[0].split(/[,;]/) : lines
+  const parts = lines.length === 1 ? lines[0].split(/[,;،؛]/) : lines
   const out: string[] = []
   for (const raw of parts) {
-    let topic = raw.trim().replace(/^([-*•·]|\d+[.)])\s*/, '')
+    // Matched with Arabic digits read as 0-9 (same length), so the topic itself stays as typed.
+    let topic = raw.trim()
+    topic = topic.slice(/^([-*•·]|\d+[.)])\s*/.exec(normalizeDigits(topic))?.[0].length ?? 0)
     let n = 1
-    const times = /(?:\s+[x×]|×)\s*(\d+)$/i.exec(topic)
+    const times = /(?:\s+[x×]|×)\s*(\d+)$/i.exec(normalizeDigits(topic))
     if (times) {
       n = Math.max(1, Math.min(6, Number(times[1])))
       topic = topic.slice(0, times.index).trim()
@@ -236,11 +240,9 @@ export function sessionMinutes(task: Pick<Task, 'notes'>): number {
 /** Busy times on a day: timed events (classes too), exams (2 hours each) and other revision sessions. */
 export function busyOn(day: string, data: { events: CalEvent[]; exams: Pick<Exam, 'id' | 'date' | 'time'>[]; tasks: Task[]; skipPrefix?: string }): Busy[] {
   const out: Busy[] = []
-  for (const e of eventsOn(data.events, day)) {
-    if (!e.start) continue
-    const s = timeToMinutes(e.start)
-    const end = e.end && e.end > e.start ? timeToMinutes(e.end) : s + 60
-    out.push({ start: s, end })
+  // Day by day, so a shift past midnight or a longer event is busy on every day it touches.
+  for (const { allDay, start, end } of dayItems(data.events, day)) {
+    if (!allDay) out.push({ start, end: end > start ? end : start + 60 })
   }
   for (const x of data.exams) if (x.date === day && x.time) out.push({ start: timeToMinutes(x.time), end: timeToMinutes(x.time) + 120 })
   for (const t of data.tasks) {

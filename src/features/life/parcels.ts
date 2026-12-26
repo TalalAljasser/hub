@@ -1,6 +1,7 @@
 import { GB } from 'chrono-node/en'
 import { format } from 'date-fns'
 import { msg, t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import type { Parcel } from '../../types'
 
 /**
@@ -69,7 +70,7 @@ export function deviceCountry(): string | undefined {
 
 /** Upper case, no spaces or dashes. */
 export function cleanTracking(s: string): string {
-  return s.toUpperCase().replace(/[\s-]/g, '')
+  return normalizeDigits(s).toUpperCase().replace(/[\s-]/g, '')
 }
 
 /** National posts Hub knows, by country code. */
@@ -208,7 +209,7 @@ export function findTrackingNumbers(text: string): string[] {
 export function statusFromText(text: string): Parcel['status'] {
   const t = text.toLowerCase()
   if (/out for delivery|arriving today|with the driver|driver is on/.test(t)) return 'out'
-  if (/\b(has been|was|been|is now|parcel|package|order) delivered\b|\bdelivered (today|to|at|safely)\b|^delivered\b/.test(t) && !/will be delivered|to be delivered|being delivered|once delivered/.test(t)) return 'delivered'
+  if (/\b(has been|was|been|is now|parcel|package|order) delivered\b|\bdelivered (today|to|at|safely)\b|^delivered\b/.test(t) && !/will be delivered|to be delivered|being delivered|once delivered|(?:\bnot|n['’]t|unable to)(?: yet| been| be)* delivered/.test(t)) return 'delivered'
   if (/dispatched|shipped|on (its|the) way|in transit|posted|handed (it )?to|collected by|tracking/.test(t)) return 'shipped'
   if (/order (confirmed|confirmation|received)|thanks for your order|thank you for your order|we('ve| have) got your order/.test(t)) return 'ordered'
   return 'shipped'

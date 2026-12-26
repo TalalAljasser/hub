@@ -55,3 +55,35 @@ describe('atHome', () => {
     expect(atHome(DEFAULT_PRAYER, {})).toBe(DEFAULT_PRAYER)
   })
 })
+
+describe('nextPrayer around midnight and far north', () => {
+  const paris = { lat: 48.86, lng: 2.35, method: 'MuslimWorldLeague' as const, madhab: 'shafi' as const }
+
+  it('keeps yesterday’s Isha while it is still to come after midnight', () => {
+    const isha = prayerTimesFor(paris, new Date(2027, 5, 20, 12))!.find((p) => p.key === 'isha')!.time
+    const before = new Date(isha.getTime() - 60_000)
+    expect(nextPrayer(paris, before)).toMatchObject({ key: 'isha', time: isha })
+    // Once it has started, Fajr is next.
+    expect(nextPrayer(paris, new Date(isha.getTime() + 60_000))?.key).toBe('fajr')
+  })
+
+  it('rolls over to tomorrow’s Dhuhr where there is no Fajr', () => {
+    const tromso = { lat: 69.65, lng: 18.95, method: 'MuslimWorldLeague' as const, madhab: 'shafi' as const }
+    const asr = prayerTimesFor(tromso, new Date(2027, 5, 20, 12))!.find((p) => p.key === 'asr')!.time
+    expect(nextPrayer(tromso, new Date(asr.getTime() + 60_000))?.key).toBe('dhuhr')
+  })
+})
+
+it('nextPrayer is always the earliest still to come, at 65–66.5° north too', () => {
+  for (const lat of [65, 65.75, 66.4]) {
+    const place = { lat, lng: 20, method: 'MuslimWorldLeague' as const, madhab: 'shafi' as const }
+    for (let d = 1; d < 90; d += 7) {
+      const prayers = [-1, 0, 1].flatMap((n) => prayerTimesFor(place, new Date(2027, 4, d + n, 12)) ?? []).filter((p) => p.isPrayer)
+      for (let h = 0; h < 24; h += 1) {
+        const now = new Date(2027, 4, d, h)
+        const first = Math.min(...prayers.map((p) => p.time.getTime()).filter((x) => x > now.getTime()))
+        expect(nextPrayer(place, now)?.time.getTime()).toBe(first)
+      }
+    }
+  }
+})

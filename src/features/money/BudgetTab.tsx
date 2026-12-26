@@ -6,7 +6,7 @@ import type { MoneyPrefs } from '../../lib/prefs'
 import type { Expense } from '../../types'
 import { budgetStatus, monthOf, summarize, type BudgetStatus } from './calc'
 import { categoryLabel } from './categories'
-import { parseAmount } from './csv'
+import { parseTyped } from './csv'
 import { formatMoney, round } from './format'
 import { useMonthExpenses, useSafeToSpend } from './hooks'
 import { forecastLine } from './safe'
@@ -188,7 +188,7 @@ function OverallCard({ status: s, cur, onEdit, now }: { status: BudgetStatus; cu
 
 function SetOverall({ cur, onSet }: { cur: string; onSet: (v: number) => Promise<void> }) {
   const [text, setText] = useState('')
-  const v = Math.abs(parseAmount(text))
+  const v = Math.abs(parseTyped(text))
   const ok = Number.isFinite(v) && v > 0
   return (
     <section className="card p-4" aria-label={t('Monthly budget')}>
@@ -238,12 +238,16 @@ function BudgetSheet({
     Object.fromEntries(keys.map((k) => [k, prefs.budgets[k] ? String(prefs.budgets[k]) : ''])),
   )
 
+  // Something typed that isn't an amount would otherwise remove that budget on save.
+  const unreadable = keys.some((k) => !!draft[k]?.trim() && !Number.isFinite(parseTyped(draft[k])))
+
   async function save() {
+    if (unreadable) return
     const budgets: Record<string, number> = {}
     // Keep budgets of categories not shown here (e.g. removed ones) untouched.
     for (const [k, v] of Object.entries(prefs.budgets)) if (!keys.includes(k)) budgets[k] = v
     for (const k of keys) {
-      const n = Math.abs(parseAmount(draft[k] ?? ''))
+      const n = Math.abs(parseTyped(draft[k] ?? ''))
       if (Number.isFinite(n) && n > 0) budgets[k] = round(n)
     }
     await update({ budgets })
@@ -251,7 +255,7 @@ function BudgetSheet({
   }
 
   const catTotal = prefs.categories.reduce((n, c) => {
-    const v = Math.abs(parseAmount(draft[c] ?? ''))
+    const v = Math.abs(parseTyped(draft[c] ?? ''))
     return Number.isFinite(v) ? n + v : n
   }, 0)
 
@@ -267,7 +271,7 @@ function BudgetSheet({
             <Button variant="ghost" onClick={onClose}>
               {t('Cancel')}
             </Button>
-            <Button variant="primary" onClick={save}>
+            <Button variant="primary" onClick={save} disabled={unreadable}>
               {t('Save')}
             </Button>
           </div>

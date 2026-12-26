@@ -2,6 +2,7 @@ import { addDays, addMonths, addYears, differenceInCalendarDays } from 'date-fns
 import { t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
 import { privateId } from '../../lib/privateId'
+import { normalizeDigits } from '../../lib/digits'
 import type { ChecklistItem, Cycle, Exam, Expiry, ExpiryKind, JournalEntry, Person, Subscription, Trip } from '../../types'
 
 /* ---------- Days and words ---------- */
@@ -244,6 +245,20 @@ export function comingUp(
     if (inRange(days)) out.push({ kind: 'trip', id: t.id, name: t.name || t.destination, date: t.start, days })
   }
   return out.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name))
+}
+
+/** The digits typed into a birth year, Arabic ones included. */
+export function yearDigits(typed: string): string {
+  return normalizeDigits(typed).replace(/\D/g, '').slice(0, 4)
+}
+
+/** Where the Life square opens: the first thing coming up that has a tab in Life (exams don't). */
+export function squareParams(items: ComingItem[] | undefined): Record<string, string> | undefined {
+  const first = items?.find((i) => i.kind !== 'exam')
+  if (!first) return undefined
+  if (first.kind === 'birthday') return { tab: 'people' }
+  if (first.kind === 'trip') return { tab: 'trips', trip: first.id }
+  return { tab: 'renewals' }
 }
 
 /* ---------- Journal ---------- */

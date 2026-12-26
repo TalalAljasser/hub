@@ -267,9 +267,18 @@ async function createEvent(env: Env, body: Record<string, unknown>): Promise<GEv
 async function updateEvent(env: Env, body: Record<string, unknown>): Promise<GEvent> {
   const calendar = validCalendarId(body.calendar)
   const id = validEventId(body.id)
-  const patch = eventBody(body.event, 'update')
+  const patch = switchTimes(eventBody(body.event, 'update'))
   const raw = await gapi<RawEvent>(env, `/calendars/${enc(calendar)}/events/${enc(id)}?sendUpdates=none`, jsonInit('PATCH', patch), true)
   return toGEvent(raw, calendar) ?? fail()
+}
+
+/**
+ * Google merges a change into what's there, so an event going from timed to all-day (or
+ * back) would end up with both kinds of time and be refused: blank the kind not in use.
+ */
+function switchTimes<T extends { start?: GTime; end?: GTime }>(patch: T) {
+  const only = (t: GTime) => ('date' in t && t.date ? { date: t.date, dateTime: null, timeZone: null } : { ...t, date: null })
+  return { ...patch, ...(patch.start ? { start: only(patch.start) } : {}), ...(patch.end ? { end: only(patch.end) } : {}) }
 }
 
 /** Deletes an event (one occurrence, for a repeating one). Already gone counts as done. */

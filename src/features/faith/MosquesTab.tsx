@@ -38,33 +38,46 @@ export function MosquesTab({ go }: { go: Go }) {
   const now = useNow(60_000).getTime()
   const cache = useLiveQuery(() => db.kv.get(MOSQUES_KEY).then((r) => (r?.value as MosqueCache | undefined) ?? null), [])
   const [radius, setRadius] = useState<Radius | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const tried = useRef(new Set<string>())
+  // The search running and the one that failed, each for one place and radius.
+  const [running, setRunning] = useState<{ key: string; id: number } | null>(null)
+  const [failed, setFailed] = useState<{ key: string; text: string } | null>(null)
+  const tried = useRef('')
+  // Only the latest search may save or report: an earlier one can answer last.
+  const latest = useRef(0)
 
   const r: Radius = radius ?? ((cache && (RADII as readonly number[]).includes(cache.radius) ? cache.radius : 2000) as Radius)
   const fits = located && cacheFits(cache, prayer.lat!, prayer.lng!, r)
+  const key = located ? `${prayer.lat},${prayer.lng},${r}` : ''
+  const busy = running?.key === key
+  const error = failed?.key === key ? failed.text : ''
 
   const search = useCallback(async () => {
     if (!hasLocation(prayer)) return
-    setBusy(true)
-    setError('')
+    const mine = ++latest.current
+    setRunning({ key, id: mine })
+    setFailed(null)
     try {
       const items = await findMosques(prayer.lat, prayer.lng, r)
+      if (latest.current !== mine) return
       await setSetting(MOSQUES_KEY, { lat: prayer.lat, lng: prayer.lng, radius: r, at: Date.now(), items } satisfies MosqueCache)
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('Couldn’t search just now.'))
+      if (latest.current !== mine) return
+      setFailed({ key, text: e instanceof Error ? e.message : t('Couldn’t search just now.') })
     } finally {
-      setBusy(false)
+      setRunning((v) => (v?.id === mine ? null : v))
     }
-  }, [prayer, r])
+  }, [prayer, r, key])
 
-  // Search by itself the first time (or for a new place or radius), once per visit.
+  // Search by itself the first time (or for a new place or radius).
   const needed = located && cache !== undefined && (!fits || now - cache!.at > STALE_MS)
-  const key = located ? `${prayer.lat},${prayer.lng},${r}` : ''
+  // A new place or radius: whatever is still running was for the old one.
   useEffect(() => {
-    if (!needed || !online || tried.current.has(key)) return
-    tried.current.add(key)
+    latest.current++
+    tried.current = ''
+  }, [key])
+  useEffect(() => {
+    if (!needed || !online || tried.current === key) return
+    tried.current = key
     void search()
   }, [needed, online, key, search])
 

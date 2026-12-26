@@ -91,16 +91,21 @@ async function serverBrief(today: string, allowed: LinkId[]): Promise<Pick<Store
 /** A fresh snapshot is sent at most this often while the app is open. */
 const RESEND = 30 * 60_000
 
-let uploading = false
+/** Uploads go one after another, so turning it off mid-upload isn't lost. */
+let pushing: Promise<void> = Promise.resolve()
+
+function syncBriefPush(on: boolean, time: string, haveToday: boolean, allowed: LinkId[]): Promise<void> {
+  pushing = pushing.then(() => sendBriefPush(on, time, haveToday, allowed))
+  return pushing
+}
 
 /**
  * Sends the server a snapshot of the next brief's day and the chosen time, so the brief can
  * be written and sent as a notification then. Refreshed while the app is open; when it's
  * turned off, the server is told to send nothing.
  */
-async function syncBriefPush(on: boolean, time: string, haveToday: boolean, allowed: LinkId[]): Promise<void> {
-  if (uploading || !AI_CONFIGURED || !navigator.onLine) return
-  uploading = true
+async function sendBriefPush(on: boolean, time: string, haveToday: boolean, allowed: LinkId[]): Promise<void> {
+  if (!AI_CONFIGURED || !navigator.onLine) return
   try {
     const last = readUpload()
     if (!on) {
@@ -118,8 +123,6 @@ async function syncBriefPush(on: boolean, time: string, haveToday: boolean, allo
     writeUpload({ at, refs: data.worth ? data.refs.ids : {}, sentAt: Date.now() })
   } catch (e) {
     console.warn('Morning brief notification:', e)
-  } finally {
-    uploading = false
   }
 }
 
@@ -131,7 +134,7 @@ function useBriefPush(on: boolean | null, time: string, haveToday: boolean, allo
     const links = key ? (key.split(',') as LinkId[]) : []
     const run = () => void syncBriefPush(on, time, haveToday, links)
     run()
-    if (!on) return
+    // Also when off, so a turn-off made offline still reaches the server.
     const timer = setInterval(run, 5 * 60_000)
     addEventListener('online', run)
     return () => {
@@ -139,6 +142,15 @@ function useBriefPush(on: boolean | null, time: string, haveToday: boolean, allo
       removeEventListener('online', run)
     }
   }, [on, time, haveToday, key])
+}
+
+/** Keeps the server's copy of the notification up to date. Runs all day, not only while the card shows. */
+export function useBriefPushSync() {
+  const today = toKey(useNow(60_000))
+  const [prefs, , prefsLoaded] = useAiPrefs()
+  const [{ faith, student, whoop }] = useProfile()
+  const [stored, , loaded] = useSetting<StoredBrief>(BRIEF_KEY, EMPTY)
+  useBriefPush(prefsLoaded && loaded ? AI_CONFIGURED && prefs.brief && !!prefs.briefPush : null, prefs.briefTime ?? '07:30', stored.date === today, allowedLinks({ faith, student, whoop }))
 }
 
 /**
@@ -150,7 +162,7 @@ function useBriefPush(on: boolean | null, time: string, haveToday: boolean, allo
 export function MorningBriefCard({ go }: { go: Go }) {
   const now = useNow(60_000)
   const today = toKey(now)
-  const [prefs, , prefsLoaded] = useAiPrefs()
+  const [prefs] = useAiPrefs()
   const [profile] = useProfile()
   const on = AI_CONFIGURED && prefs.brief && inMorning(now)
   const state = useAiState(on)
@@ -160,13 +172,13 @@ export function MorningBriefCard({ go }: { go: Go }) {
   const [planOpen, setPlanOpen] = useState(false)
   const [task, setTask] = useState<Task | null>(null)
   const { faith, student, whoop } = profile
-  useBriefPush(prefsLoaded && loaded ? AI_CONFIGURED && prefs.brief && !!prefs.briefPush : null, prefs.briefTime ?? '07:30', stored.date === today, allowedLinks({ faith, student, whoop }))
 
   const write = useCallback(
     async (manual: boolean) => {
       setBusy(true)
       try {
-        await writeBrief(new Date(), allowedLinks({ faith, student, whoop }), !!prefs.briefPush)
+        // "Write it again" asks Claude; the server's copy is what's already showing.
+        await writeBrief(new Date(), allowedLinks({ faith, student, whoop }), !manual && !!prefs.briefPush)
       } catch (e) {
         if (manual) toast(aiErrorText(e), { tone: 'error' })
         else console.warn('Morning brief:', e)

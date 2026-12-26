@@ -3,10 +3,11 @@ import { useState, type ReactNode } from 'react'
 import { Button, Card, IconButton, cx } from '../../components/ui'
 import { APP_NAME } from '../../config'
 import { formatNumber, t, tn } from '../../i18n'
-import { dayKeyOf, formatClock, relativeDay, todayKey } from '../../lib/dates'
+import { dayKeyOf, formatClock, midSentence, relativeDay, todayKey } from '../../lib/dates'
 import { useNow, useOnline } from '../../lib/hooks'
 import { connectWhoop, disconnectWhoop, useWhoop, type WhoopSummary } from '../../lib/whoop'
 import { useProviderAvailable } from '../profile/providers'
+import { serverErrorMessage } from '../profile/serverAccess'
 import { formatKcal, formatPercent } from './format'
 import { BAND_RING, BAND_TEXT, durationMinutes, formatHours, formatMinutes, formatStrain, recoveryBand } from './recovery'
 import { Ring } from './Ring'
@@ -37,7 +38,7 @@ function WhoopData() {
     try {
       await connectWhoop() // leaves for Whoop's sign-in page
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : t('Couldn’t start connecting to Whoop.'))
+      setActionError(serverErrorMessage(e, t('Couldn’t start connecting to Whoop.')))
       setBusy(false)
     }
   }
@@ -49,7 +50,7 @@ function WhoopData() {
     try {
       await disconnectWhoop()
     } catch (e) {
-      setActionError(e instanceof Error ? e.message : t('Couldn’t disconnect Whoop.'))
+      setActionError(serverErrorMessage(e, t('Couldn’t disconnect Whoop.')))
     } finally {
       setBusy(false)
     }
@@ -147,7 +148,7 @@ function updatedLabel(ms: number): string {
 function fromDay(date: string | undefined): string | null {
   const day = dayKeyOf(date)
   if (!day || day === todayKey()) return null
-  return t('From {day}', { day: relativeDay(day).toLowerCase() })
+  return t('From {day}', { day: midSentence(relativeDay(day)) })
 }
 
 function Notice({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {

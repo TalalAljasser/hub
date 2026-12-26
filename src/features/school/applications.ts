@@ -104,7 +104,7 @@ export function linkLabel(href: string): string {
 export function cleanDraft(d: ApplicationDraft): ApplicationDraft {
   const text = (s: string | undefined) => s?.trim() || undefined
   const date = (s: string | undefined) => (s && DATE.test(s) ? s : undefined)
-  const links = [...new Set(d.links.map(cleanLink).filter((l): l is string => !!l))]
+  const links = [...new Set((d.links ?? []).map(cleanLink).filter((l): l is string => !!l))]
   const out: ApplicationDraft = {
     name: d.name.trim(),
     kind: KINDS.includes(d.kind) ? d.kind : 'other',

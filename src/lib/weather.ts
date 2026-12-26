@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { db } from '../db'
 import { t } from '../i18n'
 import { useLocation } from '../features/profile/useLocation'
-import { useSetting } from './hooks'
+import { useNow, useOnline, useSetting } from './hooks'
 
 /**
  * Weather from Open-Meteo (free, no account), for your location (Settings → You →
@@ -96,12 +96,15 @@ export function useWeather(): { weather: Weather | null; located: boolean; place
   const lat = at.lat
   const lng = at.lng
   const moved = located && cached.fetchedAt > 0 && (Math.abs(cached.lat - lat!) > 0.05 || Math.abs(cached.lng - lng!) > 0.05)
-  const stale = Date.now() - cached.fetchedAt > STALE
+  // Both checked again while the app stays open, so a failed fetch is retried.
+  const now = useNow(10 * 60_000).getTime()
+  const online = useOnline()
+  const stale = now - cached.fetchedAt > STALE
 
   useEffect(() => {
-    if (!loaded || !located || !navigator.onLine) return
+    if (!loaded || !located || !online) return
     if (stale || moved) fetchWeather(lat!, lng!).catch((e) => console.warn('Weather:', e))
-  }, [loaded, located, stale, moved, lat, lng])
+  }, [loaded, located, online, stale, moved, lat, lng, now])
 
   return { weather: located && cached.fetchedAt > 0 && !moved ? cached : null, located, place: at.place }
 }

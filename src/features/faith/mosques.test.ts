@@ -90,3 +90,11 @@ describe('cacheFits', () => {
     expect(cacheFits(null, here.lat, here.lng, 2000)).toBe(false)
   })
 })
+
+describe('a query that gave up', () => {
+  it('is not an empty list of mosques', () => {
+    const from = { lat: 51.5, lng: -0.1 }
+    expect(() => parseOverpass({ elements: [], remark: 'runtime error: Query timed out in "query" at line 1' }, from)).toThrow()
+    expect(parseOverpass({ elements: [] }, from)).toEqual([])
+  })
+})

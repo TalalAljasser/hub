@@ -8,6 +8,7 @@ import { formatClock, fromKey, hijriDate } from '../../lib/dates'
 import { prayerTimesFor, type PrayerSettings } from '../../lib/prayer'
 import type { CalEvent, Task, TaskList } from '../../types'
 import { dayItems } from './expand'
+import { occurrenceOn } from './time'
 
 const longFmt = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -54,7 +55,8 @@ export function DayAgenda({
         <>
           <ul className="mt-3 space-y-2">
             {segs.map((s) => (
-              <EventRow key={s.occ.key} ev={s.occ.ev} seg={s} onOpen={onOpenEvent} now={isToday ? now : undefined} />
+              // Shown with this repeat's dates; opened as the event itself.
+              <EventRow key={s.occ.key} ev={occurrenceOn(s.occ.ev, s.occ.date)} seg={s} onOpen={() => onOpenEvent(s.occ.ev)} now={isToday ? now : undefined} />
             ))}
           </ul>
           {segs.length === 0 && <p className="py-3 text-center text-sm text-slate-400">{t('No events')}</p>}

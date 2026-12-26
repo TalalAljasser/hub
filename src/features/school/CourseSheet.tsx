@@ -53,7 +53,7 @@ export function CourseSheet({
 
   async function save() {
     if (!name.trim()) return
-    const n = Number(credits.replace(',', '.'))
+    const n = Number(normalizeDigits(credits).replace(',', '.'))
     const mins = Number(travel)
     const saved: Course = {
       ...(course ?? { id: newId(), archived: 0, createdAt: 0, updatedAt: 0 }),

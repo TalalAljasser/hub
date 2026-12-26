@@ -6,6 +6,7 @@ import { formatNumber, t, tn } from '../../i18n'
 import { tx } from '../../i18n/react'
 import { Button, Card, Empty, Field, Segmented, Sheet, cx } from '../../components/ui'
 import { DOT, asColor } from '../../lib/colors'
+import { normalizeDigits } from '../../lib/digits'
 import { haptic } from '../../lib/haptics'
 import { useProfile } from '../../lib/profile'
 import type { Assessment, Course } from '../../types'
@@ -14,18 +15,18 @@ import { fmtGpa, fmtNumber, fmtPct, fmtPoints } from './format'
 import {
   DEFAULT_CUSTOM_TARGETS,
   SCALES,
-  convertPoints,
   courseGrade,
   coursePoints,
   gpa,
   parseScore,
   targetsFor,
+  weightLeft,
   type GpaScale,
   type Target,
   type TargetSet,
 } from './grades'
 import { GpaGoal, NeedTable, TargetChooser } from './NeedPanel'
-import { saveAssessment, setGradePoints } from './store'
+import { saveAssessment, setGradePoints, switchScale } from './store'
 
 /** "3 credits", for a number of credits. */
 const credits = (n: number) => tn(n, '{n} credit', '{n} credits', { n: fmtNumber(n) })
@@ -74,17 +75,8 @@ export function GradesTab({
     )
   }
 
-  // Final grades set by hand move to the new scale with it (an A stays an A).
-  const switchScale = async (to: GpaScale) => {
-    if (to === scale) return
-    for (const c of courses) {
-      if (typeof c.gradePoints === 'number' && Number.isFinite(c.gradePoints)) await setGradePoints(c.id, convertPoints(c.gradePoints, scale, to))
-    }
-    await setPref({ scale: to, ...(pref.gpaGoal ? { gpaGoal: convertPoints(pref.gpaGoal, scale, to) } : {}) })
-  }
-
   const newItem = (c: Course) => {
-    const left = 100 - courseGrade(items(c)).totalWeight
+    const left = weightLeft(items(c))
     setEditing({ id: newId(), courseId: c.id, name: '', weight: left > 0 ? Math.min(left, 20) : 10, createdAt: 0, updatedAt: 0 })
   }
 
@@ -126,7 +118,7 @@ export function GradesTab({
           itemsOf={items}
           scale={scale}
           goal={pref.gpaGoal}
-          onGoal={(g) => void setPref({ gpaGoal: g })}
+          onGoal={(g) => void setPref({ gpaGoal: g, gpaGoalFrom: undefined })}
         />
       </Card>
 
@@ -306,7 +298,7 @@ function AssessmentSheet({ item, onClose }: { item: Assessment; onClose: () => v
   const [name, setName] = useState(item.name)
   const [weight, setWeight] = useState(String(item.weight))
   const [score, setScore] = useState(item.score !== undefined ? String(item.score) : '')
-  const w = Number(weight.replace(',', '.'))
+  const w = Number(normalizeDigits(weight).replace(',', '.'))
   const s = parseScore(score)
   const weightOk = weight.trim() !== '' && Number.isFinite(w) && w >= 0 && w <= 100
   const scoreOk = !score.trim() || s !== undefined

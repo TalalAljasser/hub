@@ -21,12 +21,14 @@ export function ListSheet({
   kind: startKind = 'list',
   onClose,
   onCreated,
+  onSaved,
   onDeleted,
 }: {
   list: TaskList | null
   kind?: Kind
   onClose: () => void
   onCreated?: (l: TaskList) => void
+  onSaved?: (l: TaskList) => void
   onDeleted?: () => void
 }) {
   const [name, setName] = useState(list?.name ?? '')
@@ -54,8 +56,10 @@ export function ListSheet({
     const fields: Partial<TaskList> = isProject
       ? { kind: 'project', description: description.trim() || undefined, due: due || undefined, links: clean.length ? clean : undefined, goalId }
       : { kind: undefined, description: undefined, due: undefined, links: undefined, goalId, archived: undefined }
-    if (list) await updateList(list.id, { name: name.trim(), color, ...fields })
-    else {
+    if (list) {
+      await updateList(list.id, { name: name.trim(), color, ...fields })
+      onSaved?.({ ...list, name: name.trim(), color, ...fields })
+    } else {
       const extra = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)) as Partial<TaskList>
       onCreated?.(await createList(name, color, extra))
     }

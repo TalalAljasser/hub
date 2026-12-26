@@ -64,7 +64,7 @@ function Swatch({ colors: [bg, card, accent] }: { colors: [string, string, strin
   return (
     <span className="flex flex-1 items-center justify-center" style={{ background: bg }}>
       <span className="flex h-7 w-9 items-center justify-center rounded-md shadow-sm" style={{ background: card }}>
-        <span className="h-2.5 w-2.5 rounded-full" style={{ background: accent }} />
+        <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: accent }} />
       </span>
     </span>
   )

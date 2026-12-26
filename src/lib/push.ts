@@ -39,6 +39,8 @@ export interface PushState {
   scheduleAt?: number
   prayerHash?: string
   prayerAt?: number
+  /** The server may not have this device's latest one-off reminders (the upload failed). */
+  onceUnsent?: boolean
 }
 
 export const DEFAULT_PUSH: PushState = { on: false, prayers: true }
@@ -117,9 +119,17 @@ async function deviceApi<T>(st: PushState, path: string, method = 'GET', body?: 
   } catch (e) {
     // Only when the server itself has forgotten this device: a 401 passed on from Whoop or Google
     // means that connection needs signing in again, and mustn't switch reminders off.
-    if (e instanceof ApiError && isForgottenDevice(e.status, e.message)) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+    if (e instanceof ApiError && isForgottenDevice(e.status, e.message)) await forgetDevice(st.deviceId!)
     throw e
   }
+}
+
+/** Forgets the registration the server refused, unless a newer one has been saved meanwhile. */
+function forgetDevice(deviceId: string): Promise<void> {
+  return db.transaction('rw', db.kv, async () => {
+    if ((await load()).deviceId !== deviceId) return
+    await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+  })
 }
 
 /** A current Dexie Cloud sign-in token, which proves to the server that this is you. */
@@ -164,9 +174,27 @@ export async function rememberDeviceOwner(): Promise<void> {
   if (st.deviceId && !st.userId && me) await save({ userId: me })
 }
 
-async function ensureDevice(st: PushState): Promise<PushState> {
+let registering: { user: string; done: Promise<PushState> } | null = null
+
+/** This device's registration for whoever is signed in, made if there isn't one. */
+async function ensureDevice(): Promise<PushState> {
   const me = signedInAs()
   if (!me) throw new PushError(t('Sign in to sync first (Settings → Sync & account).'))
+  const st = await load()
+  if (st.deviceId && st.deviceKey && st.userId === me) return st
+  // Calls made at the same time share one registration, or each would add a device.
+  if (registering?.user !== me) {
+    const done: Promise<PushState> = register(me).finally(() => {
+      if (registering?.done === done) registering = null
+    })
+    registering = { user: me, done }
+  }
+  return registering.done
+}
+
+async function register(me: string): Promise<PushState> {
+  // Read again: one that just finished may have saved it.
+  const st = await load()
   if (st.deviceId && st.deviceKey) {
     if (st.userId === me) return st
     // Registered before this was recorded: it's the account that has been signed in since.
@@ -174,7 +202,7 @@ async function ensureDevice(st: PushState): Promise<PushState> {
     // Someone else's: stop their reminders coming here, and start afresh.
     await api(`/devices/${st.deviceId}`, `Device ${st.deviceId}.${st.deviceKey}`, 'PUT', { sub: null, prayers: null, once: [] }).catch(() => {})
     await setSetting(ONCE_KEY, {})
-    await save({ deviceId: undefined, deviceKey: undefined, userId: undefined, on: false, endpoint: undefined, dataHash: undefined, prayerHash: undefined })
+    await save({ deviceId: undefined, deviceKey: undefined, userId: undefined, on: false, prayers: true, endpoint: undefined, dataHash: undefined, prayerHash: undefined, onceUnsent: undefined })
   }
   const { id, key } = await api<{ id: string; key: string }>('/devices', `Bearer ${await signInToken()}`, 'POST', { name: deviceName() })
   return save({ deviceId: id, deviceKey: key, userId: me, dataHash: undefined, prayerHash: undefined })
@@ -237,11 +265,11 @@ async function finishTurnOn(subscribing: Promise<PushSubscription>, key: Uint8Ar
     sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
   }
   step = 'register'
-  const st = await ensureDevice(await load())
+  const st = await ensureDevice()
   step = 'save'
   await deviceApi(st, '/devices/:id', 'PUT', { sub: sub.toJSON(), name: deviceName() })
-  const prayer = await getSetting<PrayerSettings>('prayer', DEFAULT_PRAYER)
-  await save({ on: true, prayers: hasLocation(prayer), endpoint: sub.endpoint, prayerHash: undefined })
+  // `prayers` is left alone: turning reminders off and on must keep that choice.
+  await save({ on: true, endpoint: sub.endpoint, prayerHash: undefined })
   step = 'upload'
   await uploadReminders(true)
   step = 'test'
@@ -298,7 +326,7 @@ export async function setPrayerReminders(on: boolean): Promise<void> {
 export async function sendTest(): Promise<void> {
   const st = await load()
   if (!isOurs(st) || !st.on) throw new PushError(t('Reminders are off on this device.'))
-  const res = await deviceApi<{ ok: boolean; status: number; error?: string }>(st, '/devices/:id/test', 'POST')
+  const res = await deviceApi<{ ok: boolean; status: number; error?: string }>(st, '/devices/:id/test', 'POST', { lang: LANG })
   if (!res.ok) throw new PushError(t('The notification service refused the test ({status}). Try turning reminders off and on again.', { status: res.status }))
 }
 
@@ -311,14 +339,14 @@ export async function listDevices(): Promise<DeviceInfo[]> {
 /** Calls the Hub server as this device, registering it first if needed (needs sync sign-in). */
 export async function serverApi<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   if (!PUSH_URL) throw new PushError(t('The {app} server isn’t set up in this version.', { app: APP_NAME }))
-  const st = await ensureDevice(await load())
+  const st = await ensureDevice()
   return deviceApi<T>(st, path, method, body)
 }
 
 /** Like serverApi, for answers that aren't JSON (e.g. calendar files). */
 export async function serverText(path: string): Promise<string> {
   if (!PUSH_URL) throw new PushError(t('The {app} server isn’t set up in this version.', { app: APP_NAME }))
-  const st = await ensureDevice(await load())
+  const st = await ensureDevice()
   let res: Response
   try {
     res = await fetch(PUSH_URL + path, { headers: { Authorization: `Device ${st.deviceId}.${st.deviceKey}` } })
@@ -328,7 +356,7 @@ export async function serverText(path: string): Promise<string> {
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string }
     const message = data.error ?? t('{app} server error ({status})', { app: APP_NAME, status: res.status })
-    if (isForgottenDevice(res.status, message)) await save({ deviceId: undefined, deviceKey: undefined, on: false, dataHash: undefined, prayerHash: undefined })
+    if (isForgottenDevice(res.status, message)) await forgetDevice(st.deviceId!)
     throw new ApiError(res.status, message)
   }
   return res.text()
@@ -347,12 +375,23 @@ export async function scheduleOnce(key: string, reminder: Reminder | null): Prom
   else delete all[key]
   for (const [k, r] of Object.entries(all)) if (r.at < Date.now()) delete all[k]
   await setSetting(ONCE_KEY, all)
+  // Noted before sending, so it's sent again even if the app closes mid-way.
+  await save({ onceUnsent: true })
   try {
-    await deviceApi(st, '/devices/:id', 'PUT', { once: Object.values(all) })
+    await sendOnce(st)
     return true
   } catch {
     return false
   }
+}
+
+/** Sends this device's one-off reminders: the whole list, so an empty one cancels. */
+async function sendOnce(st: PushState): Promise<void> {
+  const waiting = async () => Object.values(await getSetting<Record<string, Reminder>>(ONCE_KEY, {})).filter((r) => r.at >= Date.now())
+  const list = await waiting()
+  await deviceApi(st, '/devices/:id', 'PUT', { once: list })
+  // Still unsent if the list changed while this one was on its way.
+  if (JSON.stringify(await waiting()) === JSON.stringify(list)) await save({ onceUnsent: undefined })
 }
 
 /* ---------- Keeping the server's list up to date ---------- */
@@ -375,7 +414,7 @@ export async function uploadReminders(force = false): Promise<void> {
     const status = await fetch(`${PUSH_URL}/status`).then((r) => r.json() as Promise<{ active?: boolean }>)
     if (!status.active) return
   }
-  st = await ensureDevice(st)
+  st = await ensureDevice()
 
   if (st.on) {
     // The browser can replace or drop a subscription; keep the server in step.
@@ -388,6 +427,8 @@ export async function uploadReminders(force = false): Promise<void> {
       st = await save({ endpoint: sub.endpoint })
     }
   }
+  // A focus or rest timer paused or stopped offline: cancel it on the server now.
+  if (st.on && st.onceUnsent) await sendOnce(st)
 
   const stale = (t?: number) => !t || Date.now() - t > 6 * HOUR
   const day = toKey(new Date())

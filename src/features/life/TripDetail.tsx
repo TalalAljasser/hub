@@ -13,7 +13,8 @@ import type { Flight, Trip } from '../../types'
 import { FlightSheet } from './FlightSheet'
 import { TripPlan } from './TripPlan'
 import { TripSheet } from './TripSheet'
-import { linkPackingList, makePackingList, setFlights, setTripNotes } from './tripStore'
+import { useNotesDraft } from './useNotesDraft'
+import { linkPackingList, makePackingList, restoreFlight, setFlights, setTripNotes } from './tripStore'
 import { defaultPacking, flightTitle, homeZone, isTimeZone, otherDay, phaseWords, sortFlights, timeIn, tripDates, tripPhase, zoneDiff, zoneDiffWords } from './trips'
 
 function whenLocal(v: string | undefined): string {
@@ -207,12 +208,13 @@ export function TripDetail({ trip, today, onBack, go }: { trip: Trip; today: str
               ? () => {
                   const i = flight.index!
                   const before = trip.flights ?? []
+                  const removed = before[i]
                   void setFlights(
                     trip.id,
                     before.filter((_, k) => k !== i),
                   )
                   haptic('warning')
-                  toast(t('Flight removed'), { undo: () => setFlights(trip.id, before) })
+                  toast(t('Flight removed'), { undo: () => restoreFlight(trip.id, removed) })
                 }
               : undefined
           }
@@ -224,20 +226,15 @@ export function TripDetail({ trip, today, onBack, go }: { trip: Trip; today: str
 }
 
 function NotesCard({ trip }: { trip: Trip }) {
-  const [draft, setDraft] = useState(trip.notes ?? '')
-  const [seen, setSeen] = useState(trip.notes ?? '')
-  if ((trip.notes ?? '') !== seen) {
-    setSeen(trip.notes ?? '')
-    setDraft(trip.notes ?? '')
-  }
+  const [draft, type, flush] = useNotesDraft(trip.notes ?? '', (v) => setTripNotes(trip.id, v))
   return (
     <Card title={t('Notes')} icon={<NotebookPen size={15} className="text-slate-400" />}>
       <textarea
         className="field min-h-24 resize-y"
         rows={4}
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => draft !== (trip.notes ?? '') && void setTripNotes(trip.id, draft)}
+        onChange={(e) => type(e.target.value)}
+        onBlur={() => void flush()}
         placeholder={t('Hotel address, who’s picking you up, things to try…')}
         aria-label={t('Trip notes')}
       />

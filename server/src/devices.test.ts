@@ -141,4 +141,13 @@ describe('reminders in D1', () => {
     await Promise.all(waits)
     expect(received(phone).map((n) => n.title)).toEqual(['Now'])
   })
+
+  it('sends the test notification in the app’s language (English for older apps)', async () => {
+    const d = await register(OWNER)
+    const browser = await subscribe(d, 'lang')
+    for (const body of [undefined, { lang: 'ar' }, { lang: 'xx' }]) {
+      expect((await call('POST', `/devices/${d.id}/test`, { auth: d.auth, body })).status).toBe(200)
+    }
+    expect(received(browser).map((p) => p.title)).toEqual(['Reminders are on', 'التذكيرات مفعّلة', 'Reminders are on'])
+  })
 })

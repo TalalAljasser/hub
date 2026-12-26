@@ -81,6 +81,9 @@ export function parseOverpass(json: unknown, from: { lat: number; lng: number },
     }
     out.push(m)
   }
+  // A query that gave up still answers 200, with nothing in it: not "no mosques here".
+  const remark = (json as { remark?: unknown }).remark
+  if (!out.length && typeof remark === 'string' && /runtime error/i.test(remark)) throw new Error(t('Unexpected answer from the map server.'))
   return out.sort((a, b) => a.distance - b.distance || a.name.localeCompare(b.name))
 }
 

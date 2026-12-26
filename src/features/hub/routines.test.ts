@@ -42,6 +42,16 @@ describe('routines', () => {
     expect(routineStreak(r, [log('m', '2026-12-07', [0])], '2026-12-09')).toBe(0)
   })
 
+  it('judges a past day by the steps it had then', () => {
+    const r = routine('m', 'morning', ['a', 'b'])
+    const then = { ...log('m', '2026-12-08', [0]), total: 1 }
+    expect(routineStreak(r, [then], '2026-12-09')).toBe(1)
+    // Today is always judged by today's steps.
+    expect(routineStreak(r, [then, { ...log('m', '2026-12-09', [0]), total: 1 }], '2026-12-09')).toBe(1)
+    // A half-done day stays half-done when a step is removed.
+    expect(routineStreak(routine('m', 'morning', ['a']), [{ ...log('m', '2026-12-08', [0]), total: 2 }], '2026-12-09')).toBe(0)
+  })
+
   it('keeps ticks on steps that survive an edit', () => {
     expect(remapDone(['a', 'b', 'c'], ['c', 'a', 'new'], [0, 2])).toEqual([0, 1])
     expect(remapDone(['a', 'b'], ['b'], [0])).toEqual([])

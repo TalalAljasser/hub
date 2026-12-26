@@ -1,5 +1,5 @@
 import { MapPin, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Field, Sheet } from '../../components/ui'
 import { removeWithUndo } from '../../components/Toast'
 import { t } from '../../i18n'
@@ -47,6 +47,7 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
   const tzOk = !timezone || isTimeZone(timezone)
   const canSave = !!q && !!start && tzOk
   const suggestions = typing && places.q === q ? places.list : []
+  const whereTo = useRef<HTMLInputElement>(null)
   const home = homeZone()
   const [now] = useState(() => new Date())
 
@@ -55,6 +56,8 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
     setDestination(p.label)
     if (p.timezone && isTimeZone(p.timezone)) setTimezone(p.timezone)
     setTyping(false)
+    // The chosen button is about to go: keep a keyboard user's place.
+    whereTo.current?.focus()
   }
 
   async function save() {
@@ -99,16 +102,22 @@ export function TripSheet({ trip, today, onClose, onSaved, onDeleted }: { trip: 
           void save()
         }}
       >
-        <div className="relative">
+        {/* Hidden only when focus leaves both the box and the list, so Tab can reach a suggestion. */}
+        <div
+          className="relative"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setTyping(false)
+          }}
+        >
           <Field label={t('Where to')}>
             <input
+              ref={whereTo}
               className="field"
               value={destination}
               onChange={(e) => {
                 setDestination(e.target.value)
                 setTyping(true)
               }}
-              onBlur={() => setTimeout(() => setTyping(false), 150)}
               placeholder={t('City, e.g. Lisbon')}
               autoFocus={!trip}
               autoComplete="off"

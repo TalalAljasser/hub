@@ -64,8 +64,10 @@ export async function moveEvent(before: CalEvent, after: CalEvent, message: stri
 }
 
 export async function moveTask(task: Task, due: string, dueTime: string | undefined, label: string): Promise<void> {
-  const prev = { due: task.due, dueTime: task.dueTime, updatedAt: task.updatedAt }
-  await db.tasks.update(task.id, { due, dueTime, updatedAt: Date.now() })
+  const prev = { due: task.due, dueTime: task.dueTime, snoozedUntil: task.snoozedUntil, snoozedFrom: task.snoozedFrom, repeatDay: task.repeatDay, updatedAt: task.updatedAt }
+  // A new day ends a snooze, and a monthly repeat takes its day from it (as in the editor).
+  const newDay = due !== task.due ? { snoozedUntil: undefined, snoozedFrom: undefined, repeatDay: undefined } : {}
+  await db.tasks.update(task.id, { due, dueTime, ...newDay, updatedAt: Date.now() })
   haptic('success')
   toast(t('“{title}” moved to {when}', { title: task.title, when: label }), { undo: () => db.tasks.update(task.id, prev).then(() => undefined) })
 }

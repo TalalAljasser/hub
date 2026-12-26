@@ -1,6 +1,7 @@
 import { addDays, differenceInCalendarDays } from 'date-fns'
 import { formatDateFns, formatNumber as formatIn, t, tn } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
+import { normalizeDigits } from '../../lib/digits'
 import type { Goal, Habit, HabitLog, Task, TaskList } from '../../types'
 
 /** Everything a goal's progress can come from. */
@@ -66,7 +67,8 @@ export function goalProgress(goal: Goal, data: GoalData, today: string): GoalPro
     return { value: clamp(value), label: goal.unit ? t('{current} of {target} {unit}', { ...nums, unit: goal.unit }) : t('{current} of {target}', nums), empty: false }
   }
   if (goal.measure === 'habit') {
-    const habits = data.habits.filter((h) => goal.habitIds?.includes(h.id))
+    // An archived habit can't be ticked any more, so it would only hold the goal back.
+    const habits = data.habits.filter((h) => !h.archived && goal.habitIds?.includes(h.id))
     if (!habits.length) return { value: 0, label: t('Link a habit to track this'), empty: true }
     const days = habitWindow(goal.createdAt, today)
     const rate = habits.reduce((sum, h) => sum + habitMetDays(h, data.habitLogs, today, days) / days, 0) / habits.length
@@ -107,7 +109,7 @@ export function sortGoals(goals: Goal[]): Goal[] {
 
 /** A number typed into a field ("1,250.5" or "1250,5"); null if it isn't one. */
 export function readNumber(text: string): number | null {
-  const s = text.trim().replace(/\s/g, '')
+  const s = normalizeDigits(text).trim().replace(/\s/g, '')
   if (!s) return null
   const norm = /^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) ? s.replace(/,/g, '') : s.replace(',', '.')
   const n = Number(norm)

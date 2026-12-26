@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fastingPhase, hijriDay, isRamadan, makeupRemaining, ramadanDays } from './fasting'
+import { fastingPhase, hijriDay, isRamadan, makeupRemaining, ramadanDays, defaultFastKind, noSuhoor } from './fasting'
 
 describe('Ramadan days', () => {
   it('knows when it is Ramadan (Umm al-Qura)', () => {
@@ -65,5 +65,24 @@ describe('fastingPhase', () => {
     const r = fastingPhase(new Date(2027, 1, 10, 20, 0), { fajr, maghrib }, tomorrowFajr)
     expect(r.phase).toBe('evening')
     expect(r.next).toBe(tomorrowFajr)
+  })
+})
+
+describe('the eve of Eid', () => {
+  it('has no suhoor to count down to', () => {
+    // 19 March 2026 is 30 Ramadan; the evening before still has one.
+    expect(noSuhoor('evening', new Date(2026, 2, 19, 20))).toBe(true)
+    expect(noSuhoor('evening', new Date(2026, 2, 18, 20))).toBe(false)
+    expect(noSuhoor('fasting', new Date(2026, 2, 19, 12))).toBe(false)
+  })
+})
+
+describe('defaultFastKind', () => {
+  it('stays on what the day already holds', () => {
+    expect(defaultFastKind('makeup', 0)).toBe('makeup')
+    expect(defaultFastKind('voluntary', 3)).toBe('voluntary')
+    expect(defaultFastKind(undefined, 1)).toBe('makeup')
+    expect(defaultFastKind(undefined, 0)).toBe('voluntary')
+    expect(defaultFastKind('ramadan', 0)).toBe('voluntary')
   })
 })

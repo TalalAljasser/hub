@@ -30,6 +30,15 @@ export async function saveExpense(e: Expense): Promise<void> {
   await db.expenses.put(row)
 }
 
+/** The latest payment: on the newest day with one, the last added (ids say nothing about time). */
+export async function latestExpense(): Promise<Expense | undefined> {
+  const spent = (e: Expense) => !e.excluded && e.amount > 0
+  const newest = await db.expenses.orderBy('date').reverse().filter(spent).first()
+  if (!newest) return undefined
+  const sameDay = await db.expenses.where('date').equals(newest.date).filter(spent).toArray()
+  return sameDay.reduce((a, b) => (b.createdAt > a.createdAt ? b : a))
+}
+
 /**
  * Deletes expenses. Imported ones are remembered as deleted, so importing the same
  * statement again (or the bank link syncing) doesn't bring them back.

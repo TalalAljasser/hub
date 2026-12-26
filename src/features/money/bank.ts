@@ -42,13 +42,17 @@ export function isInternalBank(description: string): boolean {
  */
 export function readBank(
   txs: BankTx[],
-  opts: { categories: string[]; existing: Expense[] },
+  opts: { categories: string[]; existing: Expense[]; via?: string },
 ): { rows: ImportRow[]; skipped: { reason: string; count: number }[] } {
   const skips = new Map<string, number>()
   const skip = (reason: string) => skips.set(reason, (skips.get(reason) ?? 0) + 1)
   const ids = new Set(opts.existing.map((e) => e.id))
   // Earlier copies of the same money from elsewhere: typed in, or a CSV statement.
   const others = opts.existing.filter((e) => !e.id.startsWith('bank-'))
+  // Rows from the bank link under an id this sync doesn't have: the same bank, linked again
+  // before accounts kept their ids. Same day and amount means the same payment.
+  const synced = new Set(txs.map(bankId))
+  const relinked = opts.existing.filter((e) => e.id.startsWith('bank-') && !synced.has(e.id) && (!e.via || !opts.via || e.via === opts.via))
   const used = new Set<string>()
   const rows: ImportRow[] = []
 
@@ -68,7 +72,7 @@ export function readBank(
     if (!tx.amount) continue
     if (!ids.has(id)) {
       const day = dayNumber(tx.date)
-      const twin = others.find(
+      const twin = relinked.find((e) => !used.has(e.id) && e.currency === tx.currency && e.date === tx.date && Math.abs(e.amount - tx.amount) < 0.005) ?? others.find(
         (e) =>
           !used.has(e.id) &&
           e.currency === tx.currency &&

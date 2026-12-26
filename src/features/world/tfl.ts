@@ -385,7 +385,13 @@ async function tfl<T>(path: string, signal?: AbortSignal): Promise<T> {
   if (res.status === 429) throw new TflError(t('TfL is busy right now. Try again in a minute.'), 429)
   if (res.status === 404) throw new TflError(t('TfL doesn’t know that one.'), 404)
   if (!res.ok) throw new TflError(t('TfL didn’t answer ({status}).', { status: res.status }), res.status)
-  return (await res.json()) as T
+  try {
+    return (await res.json()) as T
+  } catch (e) {
+    // A sign-in page or a cut-off answer: say it in the app's words, not the browser's.
+    if (e instanceof DOMException && e.name === 'AbortError') throw e
+    throw new TflError(t('Couldn’t reach TfL. Try again in a moment.'))
+  }
 }
 
 /** Every tube, Elizabeth line, Overground and DLR line with its status. */

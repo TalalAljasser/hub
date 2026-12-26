@@ -24,9 +24,46 @@ function emit() {
   for (const l of listeners) l()
 }
 
+/** A note being written when the vault locked. `text` is null if only the title was changed. */
+export interface NoteDraft {
+  id: string | null
+  title: string
+  text: string | null
+}
+
+let writing: (() => NoteDraft | null) | null = null
+/** That draft, sealed with the key and held in memory only, until it's offered back. */
+let kept: Promise<Sealed> | null = null
+
+/** The open note sheet says how to read what hasn't been saved; returns how to stop. */
+export function holdDraft(read: () => NoteDraft | null): () => void {
+  writing = read
+  return () => {
+    if (writing === read) writing = null
+  }
+}
+
+/** The draft kept at the last lock, if this key opens it. It stays until dropDraft. */
+export async function openDraft(k: CryptoKey): Promise<NoteDraft | null> {
+  if (!kept) return null
+  try {
+    return JSON.parse(await openText(k, await kept, 'draft')) as NoteDraft
+  } catch {
+    return null
+  }
+}
+
+/** Saved or closed by you: nothing left to offer. */
+export function dropDraft(): void {
+  kept = null
+}
+
 export function lockVault(): void {
   clearTimeout(timer)
   if (!key) return
+  // Sealed before the key goes: locking closes the sheet, and what was typed with it.
+  const draft = writing?.()
+  if (draft) kept = sealText(key, JSON.stringify(draft), 'draft')
   key = null
   emit()
 }
@@ -168,7 +205,11 @@ export async function prepareFile(file: File): Promise<{ bytes: Uint8Array<Array
       const canvas = document.createElement('canvas')
       canvas.width = Math.max(1, Math.round(bitmap.width * scale))
       canvas.height = Math.max(1, Math.round(bitmap.height * scale))
-      canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      const ctx = canvas.getContext('2d')!
+      // JPEG has no transparency and would turn it black: paint it white.
+      ctx.fillStyle = '#fff'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
       bitmap.close()
       const jpeg = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.82))
       if (jpeg && (jpeg.size < file.size || file.size > MAX_FILE_BYTES || !/jpeg/i.test(file.type))) {
@@ -213,7 +254,10 @@ export async function changePassphrase(oldKey: CryptoKey, passphrase: string): P
   const { header, key: k } = await createVault(passphrase)
   const resealed: VaultItem[] = []
   for (const item of items) {
-    const [title, data] = await Promise.all([openText(oldKey, unpack(item.title), `title:${item.id}`), readData(oldKey, item)])
+    // The browser's own decrypt error is empty or in English: say what to do instead.
+    const [title, data] = await Promise.all([openText(oldKey, unpack(item.title), `title:${item.id}`), readData(oldKey, item)]).catch(() => {
+      throw new Error(t('An item in the vault can’t be opened, so nothing was changed. Delete it, then try again.'))
+    })
     resealed.push({ ...item, ...(await sealItem(k, item.id, title, data)), updatedAt: Date.now() })
   }
   await db.transaction('rw', db.vault, db.prefs, async () => {
@@ -237,6 +281,7 @@ export function sameItems(before: Pick<VaultItem, 'id' | 'updatedAt'>[], now: Ma
 /** Forgot the passphrase: removes every vault item and the vault itself. Can't be undone. */
 export async function eraseVault(): Promise<void> {
   lockVault()
+  dropDraft()
   await db.transaction('rw', db.vault, db.prefs, async () => {
     await db.vault.clear()
     await deletePref(VAULT_PREF)

@@ -116,3 +116,16 @@ describe('goal helpers', () => {
     expect(readNumber('')).toBeNull()
   })
 })
+
+describe('goal fixes', () => {
+  it('leaves archived habits out of the average', () => {
+    const data: GoalData = { ...empty, habits: [habit({ id: 'x' }), habit({ id: 'y', archived: 1 })], habitLogs: Array.from({ length: 30 }, (_, i) => log('x', new Date(Date.UTC(2026, 11, 9 - i)).toISOString().slice(0, 10))) }
+    expect(goalProgress(goal({ measure: 'habit', habitIds: ['x', 'y'] }), data, TODAY).value).toBe(1)
+    expect(goalProgress(goal({ measure: 'habit', habitIds: ['y'] }), data, TODAY).empty).toBe(true)
+  })
+
+  it('reads Arabic digits', () => {
+    expect(readNumber('٢٠')).toBe(20)
+    expect(readNumber('١٬٢٥٠٫٥')).toBe(1250.5)
+  })
+})

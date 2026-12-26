@@ -56,7 +56,7 @@ export function StudyChart({
   }
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t('Focus time per week')}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={t('Focus time per week')}>
       {ticks.map((v) => (
         <g key={v}>
           <line x1={sx(LEFT)} x2={sx(W)} y1={y(v)} y2={y(v)} className="stroke-slate-100 dark:stroke-slate-800" strokeWidth={1} />
@@ -77,16 +77,27 @@ export function StudyChart({
         })
         const last = i === weeks.length - 1
         const label = last ? t('This week') : formatDateFns(fromKey(w.start), 'd MMM')
+        const title = `${last ? t('This week') : t('Week of {date}', { date: label })}: ${formatMinutes(w.minutes)}`
+        const pick = () => {
+          haptic()
+          onSelect(i)
+        }
         return (
           <g
             key={w.start}
-            onClick={() => {
-              haptic()
-              onSelect(i)
+            role="button"
+            tabIndex={0}
+            aria-pressed={i === selected}
+            aria-label={title}
+            onClick={pick}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return
+              e.preventDefault()
+              pick()
             }}
-            className="cursor-pointer"
+            className="cursor-pointer outline-none [&:focus-visible>rect:first-of-type]:stroke-accent-500 [&:focus-visible>rect:first-of-type]:[stroke-width:2]"
           >
-            <title>{`${last ? t('This week') : t('Week of {date}', { date: label })}: ${formatMinutes(w.minutes)}`}</title>
+            <title>{title}</title>
             {/* A tap target taller and wider than the bar. */}
             <rect x={sx(LEFT + i * slot, slot)} y={TOP} width={slot} height={PLOT_H + BOTTOM} fill="transparent" />
             {i === selected && <rect x={sx(LEFT + i * slot + 2, slot - 4)} y={TOP} width={slot - 4} height={PLOT_H} rx={6} className="fill-slate-100/70 dark:fill-slate-800/60" />}

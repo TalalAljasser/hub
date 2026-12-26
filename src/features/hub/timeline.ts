@@ -18,6 +18,8 @@ export interface TimelineItem {
   /** Minutes since midnight */
   start: number
   end?: number
+  /** When it really ends, for one running past midnight (`end` is then midnight) */
+  until?: number
   title: string
   place?: string
   color?: ColorName
@@ -83,13 +85,16 @@ export function buildTimeline(input: TimelineInput): Timeline {
       continue
     }
     const endRaw = e.end ? hhmmToMin(e.end) : NaN
-    const end = Number.isFinite(endRaw) && endRaw > start ? endRaw : start + 60
+    // Runs past midnight ("10pm–1am"): it's on for the rest of the day, as in now.ts.
+    const overnight = Number.isFinite(endRaw) && (endRaw < start || (!!e.endDate && e.endDate > e.date))
+    const end = overnight ? 24 * 60 : Number.isFinite(endRaw) && endRaw > start ? endRaw : start + 60
     busy.push([start, end])
     items.push({
       id: `e-${e.id}`,
       kind: 'event',
       start,
       end,
+      until: overnight ? endRaw : undefined,
       title: e.title,
       place: e.location?.trim() || (e.courseId ? input.rooms?.[e.courseId] : undefined) || undefined,
       color: e.color as ColorName,

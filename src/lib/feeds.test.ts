@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { googleCalendarIdFromUrl, guessKind, guessName, toEvents, toTasks, type Feed } from './feeds'
+import { forTasks, googleCalendarIdFromUrl, guessKind, guessName, toEvents, toTasks, type Feed } from './feeds'
 import { readCalendar } from './icalRead'
 
 const moodle = `BEGIN:VCALENDAR
@@ -80,6 +80,18 @@ describe('calendar links', () => {
     expect(evs[2]).toMatchObject({ date: '2026-12-20', start: undefined, title: 'Trip', endDate: '2026-12-22' })
     expect(evs[0].location).toBe('Hall 3')
     expect(new Set(evs.map((e) => e.id)).size).toBe(4)
+  })
+})
+
+describe('repeating events as tasks', () => {
+  it('keeps every single deadline and only the next of each series', () => {
+    const occ = forTasks(readCalendar(outlook, from, to), '2026-12-10')
+    expect(occ.map((o) => o.title)).toEqual(['Calculus lecture (moved)', 'Trip'])
+    const tasks = toTasks(feed('tasks'), occ, 0)
+    expect(tasks.map((t) => t.due)).toEqual(['2026-12-14', '2026-12-20'])
+    // A moved occurrence keeps its task.
+    const unmoved = outlook.replace('DTSTART;TZID=Arab Standard Time:20261214T120000', 'DTSTART;TZID=Arab Standard Time:20261215T120000')
+    expect(toTasks(feed('tasks'), forTasks(readCalendar(unmoved, from, to), '2026-12-10'), 0)[0].id).toBe(tasks[0].id)
   })
 })
 

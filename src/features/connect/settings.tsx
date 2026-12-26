@@ -9,7 +9,7 @@ import { createCaptureLink, removeCaptureLink, syncFeed, updateFeed, addFeed, re
 import { formatClock, formatTime } from '../../lib/dates'
 import { DEFAULT_FEEDS, type Feed, type FeedPrefs } from '../../lib/feeds'
 import { useOnline, useSetting, type Go } from '../../lib/hooks'
-import { DEFAULT_REMINDER_PREFS, usePref, type ReminderPrefs } from '../../lib/prefs'
+import { DEFAULT_REMINDER_PREFS, setPref, usePref, type ReminderPrefs } from '../../lib/prefs'
 import { t, tn } from '../../i18n'
 import { tx } from '../../i18n/react'
 import { useProfile } from '../../lib/profile'
@@ -19,6 +19,7 @@ import { platform } from '../../platform'
 import { DEFAULT_SLEEP_PREFS, SLEEP_PREFS_ID, windDownMode, type SleepPrefs } from '../health/sleep'
 import { useProviderAvailable } from '../profile/providers'
 import { noteServerError, serverErrorMessage } from '../profile/serverAccess'
+import { currentLink } from './linkCopy'
 import { COPY_LINK_HELP, EXAMPLE_LINK, MUSIC_SERVICES, SERVICE_NAME, cleanPlaylistUrl, detectMusicService, type MusicService } from './music'
 import { DEFAULT_MUSIC, type MusicPrefs } from './tiles'
 
@@ -119,8 +120,9 @@ function BedtimeRow({ p, go }: { p: ReminderPrefs; go: Go }) {
 /* ---------- Siri ---------- */
 
 export function SiriCard() {
-  const [capture] = usePref<CapturePrefs>('capture', { on: false })
-  const [saved, setSaved] = useSetting<{ url?: string }>('capture-link', {})
+  const [capture] = usePref<CapturePrefs & { made?: number }>('capture', { on: false })
+  const [saved, setSaved] = useSetting<{ url?: string; made?: number }>('capture-link', {})
+  const link = currentLink(saved, capture)
   const user = useObservable(db.cloud.currentUser)
   const online = useOnline()
   const [busy, setBusy] = useState(false)
@@ -133,7 +135,10 @@ export function SiriCard() {
     setErr('')
     try {
       const url = await createCaptureLink()
-      await setSaved({ url })
+      const made = Date.now()
+      await setSaved({ url, made })
+      // Synced, so a device holding an older link stops offering it.
+      await setPref('capture', { made })
       platform.haptic('success')
     } catch (e) {
       setErr(errText(e))
@@ -153,8 +158,8 @@ export function SiriCard() {
     }
   }
   async function copy() {
-    if (!saved.url) return
-    if (!(await platform.copy(saved.url))) {
+    if (!link) return
+    if (!(await platform.copy(link))) {
       setErr(t('Couldn’t copy the link. Press and hold to copy it instead.'))
       return
     }
@@ -169,9 +174,9 @@ export function SiriCard() {
         <Note>{t('Say “Hey Siri, add to {app}”, speak a task (“call the dentist Friday 5pm”), and it lands in your tasks.', app)}</Note>
         {!user?.isLoggedIn ? (
           <Note>{t('Sign in to sync first.')}</Note>
-        ) : !capture.on || !saved.url ? (
+        ) : !link ? (
           <>
-            {capture.on && !saved.url && <Note>{t('Siri is set up from another device. Make a new link here to set it up again (the old one stops working).')}</Note>}
+            {capture.on && <Note>{t('Siri is set up from another device. Make a new link here to set it up again (the old one stops working).')}</Note>}
             <Button variant="primary" size="sm" disabled={busy || !online} onClick={() => void make()}>
               <Mic size={14} /> {capture.on ? t('Make a new link') : t('Set up Siri')}
             </Button>

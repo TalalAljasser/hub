@@ -200,10 +200,15 @@ const titleKey = (s: string) => norm(s) || s.trim()
 export function cleanTitle(text: string): { title: string; year?: number } {
   const year = yearOf(/\((\d{4})\)\s*$/.exec(text)?.[1])
   const title = text
-    .replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '')
+    .replace(/^\s*(?:[-*•]|\d+[.)](?!\d))\s*/, '')
     .replace(/\s*\(\d{4}\)\s*$/, '')
     .trim()
   return { title, year }
+}
+
+/** The kind to show: All once nothing of the chosen kind is left, as its chip is gone too. */
+export function activeFilter<K extends string>(filter: K | 'all', kindsHere: readonly K[]): K | 'all' {
+  return filter !== 'all' && kindsHere.includes(filter) ? filter : 'all'
 }
 
 /** The search result that's clearly the same title (and year, if known); undefined if none is. */

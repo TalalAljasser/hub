@@ -3,6 +3,8 @@ import { t, tn } from '../../i18n'
 import { eventsOn, formatTime, fromKey, timeToMinutes, toKey } from '../../lib/dates'
 import type { Reminder } from '../../lib/reminders'
 import type { CalEvent, Course, Exam } from '../../types'
+import { dayItems } from '../calendar/expand'
+import { durationMin } from '../calendar/time'
 
 /**
  * Leave-by alerts: for each of a day's events, classes and exams that has a place,
@@ -29,10 +31,14 @@ export interface LeaveItem {
 
 const ONLINE = /\b(zoom|teams|meet\.google|google meet|skype|webex|online|virtual|remote)\b|https?:\/\/|www\./i
 
+// The same in Arabic, allowing و / ال / ب / ل in front but not inside longer words (زومرد).
+const ONLINE_AR = /(?<!\p{L})و?(?:بال|ال|ب|ل)?(?:أونلاين|اونلاين|عن\s+بعد|زوم|تيمز|افتراضي(?:ة|ا)?)(?!\p{L})/u
+
 /** A place you have to get to (not "Zoom", "Microsoft Teams Meeting", a link…). */
 export function isPlace(location: string | undefined): location is string {
   const l = location?.trim()
-  return !!l && !ONLINE.test(l)
+  // Vowel marks and stretching off first: "عن بُعد" is "عن بعد".
+  return !!l && !ONLINE.test(l) && !ONLINE_AR.test(l.replace(/[\u064B-\u065F\u0670\u0640]/g, ''))
 }
 
 function at(day: string, time: string): number {
@@ -65,10 +71,14 @@ export function leaveByOn(
   // Everything with a time and place that day: to check "already there".
   const stays: { location: string; start: number; end: number }[] = []
   const items: LeaveItem[] = []
+  // Still running from the day before (a night shift): you're there too.
+  for (const s of dayItems(data.events, day)) {
+    if (!s.allDay && s.fromPrev && isPlace(s.occ.ev.location)) stays.push({ location: s.occ.ev.location.trim(), start: -1, end: s.end })
+  }
 
   for (const e of timed) {
     const start = timeToMinutes(e.start!)
-    const end = e.end && e.end > e.start! ? timeToMinutes(e.end) : start + 60
+    const end = start + durationMin(e)
     if (!isPlace(e.location)) continue
     const location = e.location.trim()
     stays.push({ location, start, end })

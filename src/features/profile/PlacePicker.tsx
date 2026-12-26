@@ -4,7 +4,7 @@ import { Button, cx } from '../../components/ui'
 import { LANG, t } from '../../i18n'
 import { platform } from '../../platform'
 import { countryName, countryOptions } from './countries'
-import { currentPosition, guessFromTimeZone, placeAt, placeLabel, searchPlaces, type Place } from './places'
+import { currentPosition, placeHere, placeLabel, searchPlaces, type Place } from './places'
 
 /**
  * Choose a city: search by name, use this device's exact location, or (offline, or
@@ -67,8 +67,7 @@ export function PlacePicker({
     setError('')
     try {
       const pos = await currentPosition()
-      const guess = current ? null : await guessFromTimeZone()
-      await onPick(placeAt(pos, [current, guess, ...results]))
+      await onPick(await placeHere(pos, current, results))
     } catch (e) {
       setError(e instanceof Error ? e.message : t('Couldn’t find your location.'))
     } finally {

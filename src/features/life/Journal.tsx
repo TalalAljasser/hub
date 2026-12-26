@@ -130,7 +130,7 @@ function EntryRow({ entry, label, active, onOpen }: { entry: JournalEntry; label
       )}
     >
       <span className="w-7 shrink-0 text-center text-xl leading-6" aria-label={mood ? t(mood.label) : t('No mood')} role="img">
-        {mood ? mood.emoji : <span className="inline-block h-2 w-2 rounded-full bg-slate-300 align-middle dark:bg-slate-600" />}
+        {mood ? mood.emoji : <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-slate-300 align-middle dark:bg-slate-600" />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-slate-700 dark:text-slate-200">{label}</span>
@@ -336,7 +336,8 @@ function MoodStrip({
               title={`${formatDateFns(d, 'EEE d MMM')}${mood ? ` · ${t(mood.label)}` : entry ? ` · ${t('written')}` : ''}`}
               aria-label={`${formatDateFns(d, 'EEEE d MMMM')}: ${mood ? t(mood.label) : entry ? t('no mood') : t('no entry')}`}
               className={cx(
-                'aspect-square w-full rounded-full ring-offset-1 ring-offset-white transition hover:scale-110 dark:ring-offset-slate-900',
+                // The touch area fills the gaps: a full-size one would cover the dots around.
+                'relative aspect-square w-full rounded-full before:absolute before:-inset-[3px] ring-offset-1 ring-offset-white transition hover:scale-110 dark:ring-offset-slate-900',
                 mood ? mood.dot : entry ? 'bg-slate-400 dark:bg-slate-500' : 'bg-slate-100 dark:bg-slate-800',
                 date === selected && 'ring-2 ring-accent-500',
               )}
@@ -347,7 +348,7 @@ function MoodStrip({
       <div className="mt-3 flex justify-between text-xs text-slate-400 dark:text-slate-500">
         {MOODS.map((m) => (
           <span key={m.value} className="inline-flex items-center gap-1">
-            <span className={cx('h-2 w-2 rounded-full', m.dot)} />
+            <span className={cx('h-2 w-2 shrink-0 rounded-full', m.dot)} />
             {t(m.label)}
           </span>
         ))}

@@ -9,7 +9,7 @@ import type { MoneyPrefs } from '../../lib/prefs'
 import { useProfile } from '../../lib/profile'
 import type { IOU } from '../../types'
 import { categoryLabel, guessCategory } from './categories'
-import { parseAmount } from './csv'
+import { parseTyped } from './csv'
 import { currencyOptions, formatMoney, roundMoney } from './format'
 import { ME, personKey, splitBill, type PersonBalance } from './ious'
 import { addIous, personNamed, settle, usePeople } from './iouStore'
@@ -53,7 +53,7 @@ export function AddIouSheet({ prefs, now, onClose }: { prefs: MoneyPrefs; now: D
   const [currency, setCurrency] = useState(prefs.currency)
   const [note, setNote] = useState('')
   const [date, setDate] = useState(todayKey(now))
-  const amount = Math.abs(parseAmount(text))
+  const amount = Math.abs(parseTyped(text))
   const valid = !!person.trim() && Number.isFinite(amount) && amount > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date)
 
   async function save() {
@@ -143,7 +143,7 @@ export function SplitSheet({ prefs, now, onClose }: { prefs: MoneyPrefs; now: Da
   const [includeMe, setIncludeMe] = useState(true)
   const [paidBy, setPaidBy] = useState(ME)
   const [logShare, setLogShare] = useState(true)
-  const total = Math.abs(parseAmount(text))
+  const total = Math.abs(parseTyped(text))
   const payer = paidBy === ME || others.includes(paidBy) ? paidBy : ME
   const result = useMemo(
     () => (Number.isFinite(total) && total > 0 ? splitBill({ total, currency, others, includeMe, paidBy: payer }) : null),
@@ -228,7 +228,7 @@ export function SplitSheet({ prefs, now, onClose }: { prefs: MoneyPrefs; now: Da
                     type="button"
                     aria-label={t('Remove {name}', { name: o })}
                     onClick={() => setOthers(others.filter((x) => x !== o))}
-                    className="flex h-6 w-6 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700"
                   >
                     <X size={13} />
                   </button>

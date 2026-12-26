@@ -6,19 +6,82 @@ import { guessCategory } from './categories'
 import { isCurrencyCode, round } from './format'
 import { normalizeDigits } from './parse'
 
+/* ---------- File ---------- */
+
+/**
+ * A statement file as text: UTF-16 by its byte-order mark, else UTF-8. Banks that
+ * save the old Windows way get the Arabic code page when the bytes look it (Arabic
+ * words are runs of high bytes; accents come singly; surer when the app is Arabic), else the Western one.
+ */
+export function decodeStatement(buf: ArrayBuffer, arabic: boolean): string {
+  const b = new Uint8Array(buf)
+  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder('utf-16le').decode(b)
+  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder('utf-16be').decode(b)
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(b)
+  } catch {
+    let run = 0
+    const looksArabic = b.some((x) => (run = x >= 0xc0 ? run + 1 : 0) >= (arabic ? 2 : 3))
+    return new TextDecoder(looksArabic ? 'windows-1256' : 'windows-1252').decode(b)
+  }
+}
+
+/**
+ * The file as it was read before other encodings were understood ("Caf\ufffd"), when that
+ * differs: rows imported then have ids made from this text.
+ */
+export function oldStatementText(buf: ArrayBuffer): string | null {
+  const text = new TextDecoder().decode(buf)
+  return text.includes('\ufffd') ? text : null
+}
+
+/** `rows`' ids among `found`, which may hold them under the ids in `old` (the same rows, read the old way). */
+export function idsIn(rows: ImportRow[], old: ImportRow[], found: Set<string>): Set<string> {
+  const same = old.length === rows.length
+  return new Set(rows.filter((r, i) => found.has(r.id) || (same && found.has(old[i].id))).map((r) => r.id))
+}
+
 /* ---------- CSV ---------- */
 
-/** Comma, semicolon or tab: whichever appears most in the first line (outside quotes). */
+/**
+ * Comma, semicolon or tab: the one that splits the most of the first lines the same
+ * way (outside quotes), so a title line above the table doesn't decide.
+ */
 function detectDelimiter(text: string): string {
-  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 }
-  let quoted = false
-  for (const ch of text) {
-    if (ch === '"') quoted = !quoted
-    else if (!quoted && (ch === '\n' || ch === '\r')) break
-    else if (!quoted && ch in counts) counts[ch]++
+  // In order of preference on a tie: a comma may just be a decimal comma.
+  const seps = [';', '\t', ',']
+  const none = (): Record<string, number> => ({ ';': 0, '\t': 0, ',': 0 })
+  const lines: Record<string, number>[] = []
+  let counts = none()
+  const endLine = () => {
+    if (seps.some((s) => counts[s] > 0)) lines.push(counts)
+    counts = none()
   }
-  const [best, n] = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]
-  return n > 0 ? best : ','
+  let quoted = false
+  let cellStart = true
+  for (let i = 0; i < text.length && lines.length < 30; i++) {
+    const ch = text[i]
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') i++
+        else quoted = false
+      }
+      continue
+    }
+    const newline = ch === '\n' || ch === '\r'
+    if (newline) endLine()
+    else if (ch === '"' && cellStart) quoted = true
+    else if (ch in counts) counts[ch]++
+    cellStart = newline || ch in counts || (cellStart && ch === ' ')
+  }
+  endLine()
+  let best = { sep: ',', same: 0, each: 0 }
+  for (const sep of seps) {
+    const tally = new Map<number, number>()
+    for (const line of lines) if (line[sep]) tally.set(line[sep], (tally.get(line[sep]) ?? 0) + 1)
+    for (const [each, same] of tally) if (same > best.same || (same === best.same && each > best.each)) best = { sep, same, each }
+  }
+  return best.sep
 }
 
 /**
@@ -106,6 +169,27 @@ export function parseAmount(raw: string): number {
   return Number.isFinite(n) ? (negative ? -n : n) : NaN
 }
 
+/** Currencies people write as a word or a local short form. */
+const CURRENCY_WORD = /^(?:ريال|ريالات|درهم|دراهم|دينار|دنانير|جنيه|جنيهات|دولار|دولارات|يورو|riyals?|dirhams?|dhs?|dinars?|dollars?|pounds?|euros?|qr|kd|bd|rs)\.?$/i
+
+/**
+ * An amount typed into a field: "1,250.50", "£5", "40 SAR". NaN for anything else
+ * ("10k", "12+5"), which parseAmount (made for bank cells) would read as another number.
+ */
+export function parseTyped(raw: string): number {
+  const s = normalizeDigits(raw).replace(/[\u061c\u200e\u200f]/g, '').trim()
+  const m = /^(.*?)([.,]?\d[\d.,'’\s]*)(.*)$/.exec(s)
+  if (!m) return NaN
+  const [, before, num, after] = m
+  // Around the number: only signs and one currency.
+  const currencyOnly = (x: string) => {
+    const word = x.replace(/^[\s+\-−]+|[\s+\-−]+$/g, '')
+    return !word || CURRENCY_WORD.test(word) || (word.length <= 4 && !/[\s\d]/.test(word) && !!currencyOfAmount(word))
+  }
+  if (!currencyOnly(before) || !currencyOnly(after) || after.includes('+')) return NaN
+  return parseAmount(`${before.replace(/[^\-−]/g, '')}${num.trim()}${/[-−]/.test(after) ? '-' : ''}`)
+}
+
 export type DateOrder = 'dmy' | 'mdy'
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -147,6 +231,18 @@ export function detectDateOrder(values: string[]): DateOrder {
     if (+m[2] > 12) mdy = true
   }
   return mdy && !dmy ? 'mdy' : 'dmy'
+}
+
+/** Slashed dates that read either way (no part over 12), so only the person can say which. */
+export function isDateOrderAmbiguous(values: string[]): boolean {
+  let slashed = false
+  for (const v of values) {
+    const m = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}/.exec(normalizeDigits(v).trim())
+    if (!m) continue
+    if (+m[1] > 12 || +m[2] > 12) return false
+    slashed = true
+  }
+  return slashed
 }
 
 /* ---------- Rows ---------- */
@@ -327,6 +423,8 @@ export interface ColumnMapping {
   fixedCurrency?: string
   /** In the amount column, spending is negative (e.g. -12.50) */
   spendingNegative: boolean
+  /** Picked by hand when the dates read either way; day-first otherwise */
+  dateOrder?: DateOrder
 }
 
 /** The currency an amount is written in ("£2.80", "GBP 12.50", "12,50 €", "C$4"), if it shows one. */
@@ -368,6 +466,9 @@ const FIND: Record<'date' | 'amount' | 'debit' | 'credit' | 'currency', RegExp> 
   credit: /credit|deposit|money in|paid in|دائن|إيداع|ايداع/i,
   currency: /currency|ccy|عملة|العملة/i,
 }
+
+/** "500.00CR" (money in) or "12.50 DR" (spent); not the end of a code like "SCR". */
+const CR_DR = /\s*(?<![a-z])(cr|dr)\.?$/i
 
 /** A best guess at which column is which, from the header names and values. */
 export function guessMapping(rows: string[][]): ColumnMapping {
@@ -432,7 +533,7 @@ export function guessMapping(rows: string[][]): ColumnMapping {
       ? sample.map((r) => currencyOfAmount(r[amount] ?? '') ?? (moneyIn >= 0 ? currencyOfAmount(r[moneyIn] ?? '') : undefined)).find(Boolean)
       : undefined
   // If most amounts are negative, spending is probably shown negative.
-  const values = amount >= 0 ? sample.map((r) => parseAmount(r[amount] ?? '')).filter(Number.isFinite) : []
+  const values = amount >= 0 ? sample.map((r) => r[amount] ?? '').filter((c) => !CR_DR.test(c.trim())).map(parseAmount).filter(Number.isFinite) : []
   const negatives = values.filter((v) => v < 0).length
   const spendingNegative = moneyIn >= 0 ? false : values.length === 0 || negatives >= values.length / 2
   return { hasHeader, date, description, amount, moneyIn, currency, ...(fixedCurrency ? { fixedCurrency } : {}), spendingNegative }
@@ -450,7 +551,9 @@ export function readGeneric(
   }
   const skips = new Skips()
   const get = (r: string[], i: number) => (i >= 0 ? (r[i] ?? '').trim() : '')
-  const order = detectDateOrder(data.map((r) => get(r, map.date)))
+  const dates = data.map((r) => get(r, map.date))
+  // A picked order only counts while the file can't decide (the date column may have changed since).
+  const order = (isDateOrderAmbiguous(dates) && map.dateOrder) || detectDateOrder(dates)
   const drafts: Draft[] = []
   for (const r of data) {
     const date = parseDate(get(r, map.date), order)
@@ -460,8 +563,11 @@ export function readGeneric(
       const inn = parseAmount(get(r, map.moneyIn))
       value = !Number.isFinite(out) && !Number.isFinite(inn) ? NaN : (Number.isFinite(out) ? Math.abs(out) : 0) - (Number.isFinite(inn) ? Math.abs(inn) : 0)
     } else {
-      const v = parseAmount(get(r, map.amount))
-      value = map.spendingNegative ? -v : v
+      const cell = get(r, map.amount)
+      const mark = CR_DR.exec(cell)?.[1].toLowerCase()
+      const v = parseAmount(cell.replace(CR_DR, ''))
+      // The bank's own CR/DR says which way it went, whatever the sign setting.
+      value = mark ? (mark === 'cr' ? -Math.abs(v) : Math.abs(v)) : map.spendingNegative ? -v : v
     }
     if (!date || !Number.isFinite(value)) {
       skips.add(SKIP_UNREADABLE)
@@ -523,22 +629,27 @@ export function dayNumber(key: string): number {
  * Import rows that look like something already in Hub from elsewhere: same
  * currency and amount, within a day of something typed in by hand, or within
  * 3 days of an Apple Pay tap or a bank-link transaction (a statement dates a
- * card payment when it settles, often days after the tap). The closest one
- * wins, and each expense matches one row at most.
+ * card payment when it settles, often days after the tap). Rows go oldest first and
+ * take the one that stops being reachable soonest, so a later row isn't left without
+ * a match; each expense matches one row at most.
  */
 export function matchTyped(rows: ImportRow[], existing: Expense[]): Set<string> {
   // Typed in by hand, logged from an Apple Pay tap, or added by the bank link.
   const typed = existing.filter((e) => e.source === 'manual' || e.id.startsWith('pay-') || e.id.startsWith('bank-'))
   const used = new Set<string>()
   const matched = new Set<string>()
-  for (const r of rows) {
+  for (const r of [...rows].sort((a, b) => a.date.localeCompare(b.date))) {
     let hit: Expense | undefined
+    let ends = Infinity
     let best = Infinity
     for (const e of typed) {
       if (used.has(e.id) || e.currency !== r.currency || Math.abs(e.amount - r.amount) >= 0.005) continue
       const gap = Math.abs(dayNumber(e.date) - dayNumber(r.date))
-      if (gap <= (e.source === 'manual' ? 1 : 3) && gap < best) {
+      const reach = e.source === 'manual' ? 1 : 3
+      const end = dayNumber(e.date) + reach
+      if (gap <= reach && (end < ends || (end === ends && gap < best))) {
         hit = e
+        ends = end
         best = gap
       }
     }

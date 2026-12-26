@@ -40,6 +40,7 @@ import { gcalRoute } from './gcal'
 import { aiPaused } from './limits'
 import { MAIL_ACTIONS, isProvider, mailAct, mailCallback, mailClaim, mailConfigured, mailDisconnect, mailKeepAlive, mailList, mailMessage, mailSend, mailStart, mailStatus, type MailAction, type MailSignIn } from './mail'
 import { ensureMigrated } from './migrate'
+import { TEST_PUSH } from './prompts'
 import { PROVIDER_IDS, providerOpen, type ProviderId } from './providers'
 import { bearer, dropSignIn, forUser, linkUser, takeSignIn, tokenUser } from './users'
 import { HttpError, MINUTE, allowedOrigins, json, parseJson, readBody, sameHex, sha256hex, type Env } from './util'
@@ -299,7 +300,9 @@ async function userRoute(req: Request, env: Env, device: Device): Promise<Respon
     }
     if (m === 'POST' && parts[2] === 'test') {
       if (!device.sub) throw new HttpError(409, 'Reminders are off on this device.')
-      const res = await sendPush(device.sub, { title: 'Reminders are on', body: 'Hub will remind you here.', url: '#/settings', tag: 'hub-test' }, vapid(env), { ttl: 300 })
+      // Older apps send nothing: they get English.
+      const lang = parseJson(await readBody(req)).lang === 'ar' ? 'ar' : 'en'
+      const res = await sendPush(device.sub, { ...TEST_PUSH[lang], url: '#/settings', tag: 'hub-test' }, vapid(env), { ttl: 300 })
       console.log('test push', new URL(device.sub.endpoint).host, res.status, res.text ?? '')
       if (res.gone) await dropSubscription(env.DB, device.id, device.sub.endpoint)
       return json({ ok: res.status < 300, status: res.status, error: res.text })

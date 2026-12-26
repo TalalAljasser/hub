@@ -1,8 +1,10 @@
 import { db, newId } from '../../db'
 import { t } from '../../i18n'
 import { todayKey } from '../../lib/dates'
+import { getPref, setPref } from '../../lib/prefs'
 import { scheduleOnce } from '../../lib/push'
 import type { Assessment, Course, Exam } from '../../types'
+import { DEFAULT_GPA_PREF, moveScale, type GpaPref, type GpaScale } from './grades'
 import { planClassEvents, type SessionDraft } from './schedule'
 import { removeGroupWithUndo } from './undo'
 import { IDLE_TIMER, TIMER_KEY, endsAt, minutesToSave, pauseTimer, resumeTimer, startTimer, type StudyTimer } from './study'
@@ -63,8 +65,24 @@ export async function setGradePoints(id: string, points: number | undefined): Pr
   await db.transaction('rw', db.courses, async () => {
     const c = await db.courses.get(id)
     if (!c) return
-    const { gradePoints: _old, ...rest } = c
+    const { gradePoints: _old, gradePointsFrom: _from, ...rest } = c
     await db.courses.put(points === undefined ? { ...rest, updatedAt: Date.now() } : { ...rest, gradePoints: points, updatedAt: Date.now() })
+  })
+}
+
+/** Switches the GPA scale, moving final grades and the goal with it (an A stays an A). */
+export async function switchScale(to: GpaScale): Promise<void> {
+  await db.transaction('rw', db.courses, db.prefs, async () => {
+    const pref = await getPref<GpaPref>('gpa', DEFAULT_GPA_PREF)
+    const from: GpaScale = pref.scale === 5 ? 5 : 4
+    if (to === from) return
+    for (const c of await db.courses.toArray()) {
+      if (typeof c.gradePoints !== 'number' || !Number.isFinite(c.gradePoints)) continue
+      const moved = moveScale(c.gradePoints, c.gradePointsFrom, from, to)
+      await db.courses.put({ ...c, gradePoints: moved.points, gradePointsFrom: moved.original, updatedAt: Date.now() })
+    }
+    const goal = pref.gpaGoal ? moveScale(pref.gpaGoal, pref.gpaGoalFrom, from, to) : undefined
+    await setPref<GpaPref>('gpa', { scale: to, ...(goal ? { gpaGoal: goal.points, gpaGoalFrom: goal.original } : {}) })
   })
 }
 

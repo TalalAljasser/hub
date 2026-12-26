@@ -7,11 +7,12 @@ import { Button, Empty, Field, PageHeader, Segmented, Sheet, cx } from '../../co
 import { formatNumber, msg, t, tn } from '../../i18n'
 import { haptic } from '../../lib/haptics'
 import type { MediaItem, MediaKind } from '../../types'
-import { MEDIA_KINDS, MEDIA_ORDER, statusLabel } from './media'
+import { MEDIA_KINDS, MEDIA_ORDER, activeFilter, statusLabel } from './media'
 import { MediaImport, type ListItemToMove } from './MediaImport'
 import { MediaSearch } from './MediaSearch'
 import { updateMedia } from './mediaStore'
 import { Poster, Stars } from './Poster'
+import { useNotesDraft } from './useNotesDraft'
 import { TabSkeleton } from '../help/Loading'
 
 type Status = MediaItem['status']
@@ -31,7 +32,7 @@ export function MediaTab() {
     const open = await db.checklistItems.where('listId').anyOf([...byId.keys()]).filter((i) => !i.done).toArray()
     return open.sort((a, b) => a.order - b.order).map((item) => ({ item, list: byId.get(item.listId)! }))
   }, [])
-  const [filter, setFilter] = useState<Filter>('all')
+  const [chosen, setFilter] = useState<Filter>('all')
   const [status, setStatus] = useState<Status>('want')
   const [adding, setAdding] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -39,6 +40,7 @@ export function MediaTab() {
 
   const all = useMemo(() => items ?? [], [items])
   const kindsHere = MEDIA_ORDER.filter((k) => all.some((i) => i.kind === k))
+  const filter = activeFilter(chosen, kindsHere)
   const inKind = filter === 'all' ? all : all.filter((i) => i.kind === filter)
   const shown = inKind
     .filter((i) => i.status === status)
@@ -145,35 +147,28 @@ export function MediaTab() {
 }
 
 function MediaSheet({ item, onClose }: { item: MediaItem; onClose: () => void }) {
-  const [notes, setNotes] = useState(item.notes ?? '')
+  const [notes, typeNotes, flushNotes] = useNotesDraft(item.notes ?? '', (v) => updateMedia(item.id, { notes: v.trim() || undefined }))
   const info = MEDIA_KINDS[item.kind]
 
   return (
     <Sheet
       open
-      onClose={() => {
-        if (notes !== (item.notes ?? '')) void updateMedia(item.id, { notes: notes.trim() || undefined })
-        onClose()
-      }}
+      onClose={onClose}
       title={t(info.label)}
       footer={
         <>
           <Button
             variant="danger"
             onClick={async () => {
+              // Saved first, so Undo brings back what was just typed too.
+              await flushNotes()
               await removeWithUndo('media', item.id, t('Removed {name}', { name: item.title }))
               onClose()
             }}
           >
             <Trash2 size={16} /> {t('Remove')}
           </Button>
-          <Button
-            variant="primary"
-            onClick={() => {
-              if (notes !== (item.notes ?? '')) void updateMedia(item.id, { notes: notes.trim() || undefined })
-              onClose()
-            }}
-          >
+          <Button variant="primary" onClick={onClose}>
             {t('Done')}
           </Button>
         </>
@@ -232,7 +227,7 @@ function MediaSheet({ item, onClose }: { item: MediaItem; onClose: () => void })
           </select>
         </Field>
         <Field label={t('Notes')}>
-          <textarea className="field min-h-20 resize-y" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('Who recommended it, where to watch it, what you thought…')} />
+          <textarea className="field min-h-20 resize-y" rows={3} value={notes} onChange={(e) => typeNotes(e.target.value)} onBlur={() => void flushNotes()} placeholder={t('Who recommended it, where to watch it, what you thought…')} />
         </Field>
       </div>
     </Sheet>

@@ -6,6 +6,7 @@ import { SwipeRow } from '../components/SwipeRow'
 import { removeWithUndo, toast } from '../components/Toast'
 import { Button, Empty, IconButton, PageHeader, Sheet, Skeleton, cx } from '../components/ui'
 import { LOCALE, formatNumber, t, tn } from '../i18n'
+import { fold } from '../lib/fold'
 import { addIdea, ideaToTask, updateIdea } from '../store'
 import type { Idea } from '../types'
 
@@ -116,7 +117,7 @@ export function IdeasPage() {
     } else if (i.archived) return false
     if (filter.kind === 'starred' && !i.starred) return false
     if (filter.kind === 'tag' && !i.tags.includes(filter.tag)) return false
-    if (q && !i.text.toLowerCase().includes(q.toLowerCase())) return false
+    if (q && !fold(i.text).includes(fold(q))) return false
     return true
   })
   const pinned = shown.filter((i) => i.pinned)
@@ -230,8 +231,16 @@ function IdeaGrid({ ideas, onOpen }: { ideas: Idea[]; onOpen: (i: Idea) => void 
           }}
         >
           <article
+            role="button"
+            tabIndex={0}
             onClick={() => onOpen(i)}
-            className="card cursor-pointer p-3.5 transition hover:border-slate-300 active:scale-[0.99] dark:hover:border-slate-700"
+            onKeyDown={(e) => {
+              // Not from Pin or Star inside.
+              if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+              e.preventDefault()
+              onOpen(i)
+            }}
+            className="card cursor-pointer p-3.5 transition outline-none hover:border-slate-300 focus-visible:ring-2 focus-visible:ring-accent-500/40 focus-visible:ring-inset active:scale-[0.99] dark:hover:border-slate-700"
           >
             <IdeaText text={i.text} className="text-[15px] leading-relaxed" />
             <footer className="mt-2 flex items-center justify-between text-xs text-slate-400">

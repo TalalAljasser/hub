@@ -3,7 +3,9 @@ import { COLORS } from '../../types'
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
-  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase() || '?'
+  // Whole characters: an emoji is two code units, and half of one shows as a broken box.
+  const first = (s: string) => Array.from(s)[0] ?? ''
+  return (first(parts[0] ?? '') + (parts.length > 1 ? first(parts[parts.length - 1]) : '')).toUpperCase() || '?'
 }
 
 /** A soft colour that stays the same for a name. */

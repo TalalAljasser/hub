@@ -109,6 +109,15 @@ describe('receipts', () => {
     expect(readAmount('1,234.50')).toBe(1234.5)
     expect(readAmount('0')).toBeNull()
     expect(readAmount('abc')).toBeNull()
+    expect(readAmount('-5')).toBeNull()
+  })
+  it.each(['12+5', '12.50 + 3', '3x4.50', '10k'])('refuses "%s"', (s) => {
+    expect(readAmount(s)).toBeNull()
+  })
+  it('reads a decimal comma and Arabic digits', () => {
+    expect(readAmount('12,40')).toBe(12.4)
+    expect(readAmount('1.234,50')).toBe(1234.5)
+    expect(readAmount('١٢٫٥٠')).toBe(12.5)
   })
 })
 

@@ -39,6 +39,8 @@ const AUTOMATIC_KV = [
   /^mail-inbox:/,
   /^mail-triage$/,
   /^mail-insight$/,
+  // The reminder registration: any signed-in screen that asks the server makes one.
+  /^push$/,
   /^push-once$/,
   /^onboarding/,
   /^rain-forecast$/,

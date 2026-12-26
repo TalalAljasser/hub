@@ -5,15 +5,18 @@ import { Button, Card, Chip, Empty, Field, IconButton, Segmented, Sheet, cx } fr
 import { formatDateFns, formatNumber, t } from '../../i18n'
 import { tx } from '../../i18n/react'
 import { formatClock, fromKey, hijriDate, relativeDay, todayKey } from '../../lib/dates'
+import { normalizeDigits } from '../../lib/digits'
 import { useNow, type Go } from '../../lib/hooks'
 import { usePref } from '../../lib/prefs'
 import type { Fast } from '../../types'
 import {
   DEFAULT_FASTING,
   FAST_LABELS,
+  defaultFastKind,
   hijriDay,
   isRamadan,
   makeupRemaining,
+  noSuhoor,
   ramadanDays,
   type FastingPrefs,
 } from './fasting'
@@ -36,6 +39,7 @@ function RamadanView({ now, go }: { now: Date; go: Go }) {
   const fasted = new Set(fasts.filter((f) => f.kind === 'ramadan').map((f) => f.date))
   const count = days.filter((d) => fasted.has(d.date)).length
   const day = hijriDay(now)
+  const lastNight = !!times && noSuhoor(times.phase, now)
 
   return (
     <div className="grid gap-4">
@@ -44,19 +48,25 @@ function RamadanView({ now, go }: { now: Date; go: Go }) {
           <p className="text-xs font-semibold tracking-wide text-white/75 uppercase">{day ? t('Ramadan · Day {day}', { day }) : t('Ramadan')}</p>
           {times ? (
             <>
-              <p className="mt-2 text-sm text-white/85">
-                {times.phase === 'fasting'
-                  ? tx('Iftar at {time}', { time: <span className="font-semibold tabular-nums">{formatClock(times.next)}</span> })
-                  : tx('Suhoor ends at {time}', { time: <span className="font-semibold tabular-nums">{formatClock(times.next)}</span> })}
-              </p>
-              <p className="text-4xl font-bold tabular-nums">{inCountdown(times.next, now)}</p>
+              {!lastNight && (
+                <>
+                  <p className="mt-2 text-sm text-white/85">
+                    {times.phase === 'fasting'
+                      ? tx('Iftar at {time}', { time: <span className="font-semibold tabular-nums">{formatClock(times.next)}</span> })
+                      : tx('Suhoor ends at {time}', { time: <span className="font-semibold tabular-nums">{formatClock(times.next)}</span> })}
+                  </p>
+                  <p className="text-4xl font-bold tabular-nums">{inCountdown(times.next, now)}</p>
+                </>
+              )}
               <div className="mt-4 grid grid-cols-2 gap-3">
-                <TimeBox
-                  icon={<Sunrise size={15} />}
-                  label={t('Suhoor ends (Fajr)')}
-                  time={times.phase === 'evening' ? times.tomorrowFajr : times.fajr}
-                  active={times.phase !== 'fasting'}
-                />
+                {!lastNight && (
+                  <TimeBox
+                    icon={<Sunrise size={15} />}
+                    label={t('Suhoor ends (Fajr)')}
+                    time={times.phase === 'evening' ? times.tomorrowFajr : times.fajr}
+                    active={times.phase !== 'fasting'}
+                  />
+                )}
                 <TimeBox icon={<Sunset size={15} />} label={t('Iftar (Maghrib)')} time={times.maghrib} active={times.phase === 'fasting'} />
               </div>
             </>
@@ -139,8 +149,8 @@ function FastLog({ now }: { now: Date }) {
   const remaining = makeupRemaining(prefs.owed, fasts)
   // Make-up by default while some are owed, until a choice is made.
   const [picked, setKind] = useState<'makeup' | 'voluntary' | null>(null)
-  const kind = picked ?? (remaining > 0 ? 'makeup' : 'voluntary')
   const existing = fasts.find((f) => f.date === date)
+  const kind = picked ?? defaultFastKind(existing?.kind, remaining)
   const recent = fasts.slice(0, 20)
 
   return (
@@ -288,11 +298,10 @@ function OwedSheet({ owed, onClose, onSave }: { owed: number; onClose: () => voi
         <Field label={t('Days owed in total')} hint={t('Every make-up fast you log counts against this.')}>
           <input
             className="field"
-            type="number"
+            type="text"
             inputMode="numeric"
-            min={0}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => setValue(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))}
             autoFocus
           />
         </Field>

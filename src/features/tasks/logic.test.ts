@@ -18,7 +18,9 @@ import {
   snoozeChoices,
   snoozeNote,
   planPatch,
+  snoozeFloor,
   snoozePatch,
+  unsnoozePatch,
   sortSteps,
   stepCounts,
   timeAgo,
@@ -71,12 +73,40 @@ describe('Today and snoozing', () => {
   })
 
   it('moves an ordinary task’s date forward, but keeps repeating and calendar-link dates', () => {
-    expect(snoozePatch(task({ due: TODAY, dueTime: '17:00' }), '2026-12-10')).toEqual({ snoozedUntil: '2026-12-10', due: '2026-12-10' })
+    expect(snoozePatch(task({ due: TODAY, dueTime: '17:00' }), '2026-12-10')).toEqual({ snoozedUntil: '2026-12-10', due: '2026-12-10', snoozedFrom: TODAY })
     expect(snoozePatch(task({ due: TODAY, repeat: 'weekly' }), '2026-12-10')).toEqual({ snoozedUntil: '2026-12-10' })
     expect(snoozePatch(task({ due: TODAY, feedId: 'f' }), '2026-12-10')).toEqual({ snoozedUntil: '2026-12-10' })
     expect(snoozePatch(task({}), '2026-12-10')).toEqual({ snoozedUntil: '2026-12-10' })
     // Already later than the snooze day: the date stays.
     expect(snoozePatch(task({ due: '2026-12-20' }), '2026-12-10')).toEqual({ snoozedUntil: '2026-12-10' })
+  })
+
+  it('gives the date back on unsnooze, even after snoozing twice', () => {
+    const t = task({ due: TODAY })
+    const once = { ...t, ...snoozePatch(t, '2026-12-10') }
+    const twice = { ...once, ...snoozePatch(once, '2026-12-14') }
+    expect(twice.snoozedFrom).toBe(TODAY)
+    expect({ ...twice, ...unsnoozePatch(twice) }).toMatchObject({ due: TODAY, snoozedUntil: undefined, snoozedFrom: undefined })
+    expect(inToday({ ...twice, ...unsnoozePatch(twice) }, TODAY)).toBe(true)
+  })
+
+  it('leaves a date alone on unsnooze when the snooze never moved it, or it has been changed since', () => {
+    expect(unsnoozePatch(task({ due: TODAY, snoozedUntil: '2026-12-10', repeat: 'daily' }))).toEqual({ snoozedUntil: undefined, snoozedFrom: undefined })
+    // An older app changed the date by hand, or ticked it off and on, and kept snoozedFrom.
+    expect(unsnoozePatch(task({ due: '2026-12-20', snoozedFrom: TODAY }))).not.toHaveProperty('due')
+    const later = task({ due: '2026-12-20', snoozedUntil: '2026-12-10', snoozedFrom: TODAY })
+    expect(unsnoozePatch(later)).not.toHaveProperty('due')
+    // And a new snooze starts from the date it has now.
+    expect(snoozePatch(later, '2026-12-24').snoozedFrom).toBe('2026-12-20')
+  })
+
+  it('only takes a picked snooze day that changes something', () => {
+    // Due later than the pick: it would stay where it is.
+    expect(snoozeFloor(task({ due: '2026-12-20' }), TODAY)).toBe('2026-12-20')
+    expect(snoozeFloor(task({ due: '2026-12-01' }), TODAY)).toBe(TODAY)
+    expect(snoozeFloor(task({}), TODAY)).toBe(TODAY)
+    // A repeating one keeps its date, so its snooze can still be shortened.
+    expect(snoozeFloor(task({ due: TODAY, repeat: 'weekly', snoozedUntil: '2026-12-20' }), TODAY)).toBe(TODAY)
   })
 
   it('explains what snoozing will do', () => {

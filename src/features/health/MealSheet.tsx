@@ -7,7 +7,7 @@ import { toTime } from '../../lib/dates'
 import { AI_CONFIGURED } from '../../lib/ai'
 import { useOnline } from '../../lib/hooks'
 import type { Meal } from '../../types'
-import { MEAL_KINDS, mealKindAt, readAmount, type MealEstimate, type MealKind } from './food'
+import { MEAL_KINDS, mealKindAt, nameAfterEstimate, readAmount, type MealEstimate, type MealKind } from './food'
 import { joinList } from './format'
 import { deleteMeal, saveMeal } from './foodStore'
 import { estimateMeal } from './mealAi'
@@ -37,6 +37,10 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
   const [error, setError] = useState('')
   const online = useOnline()
   const started = useRef(false)
+  // The name Claude last gave this meal: only that (or an empty box) is replaced by a new estimate.
+  const theirName = useRef(meal?.estimated ? meal.name : undefined)
+  // The day the sheet was opened on, even if midnight passes while it's open.
+  const [day] = useState(date)
 
   async function estimateFrom(file: File) {
     setBusy(true)
@@ -45,7 +49,10 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
       const e = await estimateMeal(file, hint || name)
       setEstimate(e)
       if (e.calories === null && e.items.length === 0) return
-      if (!name.trim() || estimated) setName(e.name)
+      const was = theirName.current
+      theirName.current = e.name
+      // From what's in the box now: it may have been typed while the photo was being looked at.
+      setName((cur) => nameAfterEstimate(cur, was, e.name))
       setCalories(num(e.calories))
       setProtein(num(e.protein))
       setCarbs(num(e.carbs))
@@ -68,7 +75,7 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
   async function save() {
     await saveMeal(
       {
-        date: meal?.date ?? date,
+        date: meal?.date ?? day,
         name: name.trim() || (estimate?.name ?? t('Meal')),
         kind,
         time: time || undefined,
@@ -196,7 +203,7 @@ export function MealSheet({ date, meal, photo, onClose }: { date: string; meal: 
 function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <Field label={label}>
-      <input className="field px-2 tabular-nums" inputMode="numeric" value={value} onChange={(e) => onChange(normalizeDigits(e.target.value).replace(/[^\d]/g, ''))} />
+      <input className="field px-2 tabular-nums" inputMode="decimal" value={value} onChange={(e) => onChange(normalizeDigits(e.target.value).replace(/[^\d.,]/g, ''))} />
     </Field>
   )
 }

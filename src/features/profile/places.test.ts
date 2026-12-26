@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { cityFromTimeZone, distanceKm, nearestPlace, parseGeocode, pickForTimeZone, placeAt, placeLabel, type Place } from './places'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cityFromTimeZone, distanceKm, nearestPlace, parseGeocode, pickForTimeZone, placeAt, placeHere, placeLabel, typedCoordinate, type Place } from './places'
 
 const SAMPLE = {
   results: [
@@ -67,6 +67,49 @@ describe('placeAt', () => {
   it('falls back to “My location” in the guessed country', () => {
     expect(placeAt({ lat: 50.37, lng: -4.14 }, [leeds])).toMatchObject({ name: 'My location', country: 'GB', timezone: 'Europe/London' })
     expect(placeAt({ lat: 1, lng: 1 }, [])).toMatchObject({ name: 'My location', country: '' })
+  })
+})
+
+describe('placeHere', () => {
+  const london: Place = { name: 'London', country: 'GB', lat: 51.5085, lng: -0.1257, timezone: 'Europe/London' }
+  const lyon = { lat: 45.764, lng: 4.8357 }
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  function stubSearch(results: unknown[]) {
+    vi.stubGlobal('navigator', { onLine: true, language: 'en' })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ results }))))
+  }
+
+  it('drops a chosen place you’re no longer near, and guesses the country again', async () => {
+    stubSearch([{ name: 'Paris', latitude: 48.8534, longitude: 2.3488, country_code: 'FR', timezone: 'Europe/Paris' }])
+    expect(await placeHere(lyon, london, [], 'Europe/Paris')).toMatchObject({ name: 'My location', country: 'FR', timezone: 'Europe/Paris' })
+  })
+
+  it('keeps the chosen place while you’re within reach of it', async () => {
+    stubSearch([])
+    expect(await placeHere({ lat: 51.45, lng: -0.2 }, london, [], 'Europe/Paris')).toMatchObject({ name: 'London', country: 'GB', timezone: 'Europe/London' })
+  })
+
+  it('leaves the country unknown offline rather than keeping the old one', async () => {
+    vi.stubGlobal('navigator', { onLine: false })
+    expect(await placeHere(lyon, london, [london], 'Europe/Paris')).toMatchObject({ name: 'My location', country: '', timezone: undefined })
+  })
+})
+
+describe('typedCoordinate', () => {
+  it('reads Arabic digits and either decimal mark', () => {
+    expect(typedCoordinate('٢٤٫٧')).toBe(24.7)
+    expect(typedCoordinate('24,7')).toBe(24.7)
+    expect(typedCoordinate('٤٦،٧')).toBe(46.7)
+    expect(typedCoordinate('−45.6789')).toBe(-45.6789)
+    expect(typedCoordinate(' 24.7° ')).toBe(24.7)
+  })
+
+  it('tells an emptied box from one that can’t be read', () => {
+    expect(typedCoordinate('  ')).toBeUndefined()
+    expect(typedCoordinate('24.7, 46.7')).toBeNull()
+    expect(typedCoordinate('north')).toBeNull()
   })
 })
 

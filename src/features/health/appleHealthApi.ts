@@ -12,6 +12,8 @@ import { healthDayId, mergeHealthDays, dayOf, type PendingDay } from './appleHea
 export interface AppleHealthPrefs {
   /** A link exists, so devices pick up waiting days. */
   on: boolean
+  /** When the current link was made (ms): an older copy on another device is no longer shown */
+  made?: number
   /** Last time days were saved (ms), and how many */
   lastAt?: number
   lastDays?: number
@@ -20,23 +22,28 @@ export interface AppleHealthPrefs {
 export const DEFAULT_APPLE_HEALTH: AppleHealthPrefs = { on: false }
 const PREF = 'applehealth'
 const LINK_KEY = 'hub-health-link'
+const MADE_KEY = 'hub-health-link-made'
 
 export function useAppleHealthPrefs() {
   return usePref<AppleHealthPrefs>(PREF, DEFAULT_APPLE_HEALTH)
 }
 
-export function savedHealthLink(): string {
+/** This device's copy of the link, and when it was made. */
+export function savedHealthLink(): { url: string; made?: number } {
   try {
-    return localStorage.getItem(LINK_KEY) ?? ''
+    const made = localStorage.getItem(MADE_KEY)
+    return { url: localStorage.getItem(LINK_KEY) ?? '', made: made ? Number(made) : undefined }
   } catch {
-    return ''
+    return { url: '' }
   }
 }
 
-function keepLink(url: string) {
+function keepLink(url: string, made?: number) {
   try {
     if (url) localStorage.setItem(LINK_KEY, url)
     else localStorage.removeItem(LINK_KEY)
+    if (made) localStorage.setItem(MADE_KEY, String(made))
+    else localStorage.removeItem(MADE_KEY)
   } catch {
     /* private mode: the link just isn't remembered */
   }
@@ -47,11 +54,12 @@ export function forgetHealthLink() {
   keepLink('')
 }
 
-export async function createHealthLink(): Promise<string> {
+export async function createHealthLink(): Promise<{ url: string; made: number }> {
   const { url } = await serverApi<{ url: string }>('/health-link', 'POST')
-  keepLink(url)
-  await setPref<AppleHealthPrefs>(PREF, { on: true })
-  return url
+  const made = Date.now()
+  keepLink(url, made)
+  await setPref<AppleHealthPrefs>(PREF, { on: true, made })
+  return { url, made }
 }
 
 export async function removeHealthLink(): Promise<void> {

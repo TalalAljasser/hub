@@ -1,4 +1,5 @@
 import { LANG, t } from '../../i18n'
+import { normalizeDigits } from '../../lib/digits'
 import { countryName } from './countries'
 
 /**
@@ -97,6 +98,33 @@ export function placeAt(pos: { lat: number; lng: number }, known: (Place | null 
     lng: pos.lng,
     timezone: near?.timezone ?? list[0]?.timezone,
   }
+}
+
+/**
+ * The place for an exact position. The chosen one (and its country and time zone) only
+ * counts while you're still within reach of it; from further away they're guessed afresh.
+ */
+export async function placeHere(pos: { lat: number; lng: number }, current: Place | null | undefined, found: Place[], tz?: string): Promise<Place> {
+  if (current && nearestPlace([current], pos)) return placeAt(pos, [current, ...found])
+  const guess = await guessFromTimeZone(tz)
+  // With no guess (offline), a search result far away says nothing about where you are.
+  return placeAt(pos, guess ? [guess, ...found] : [nearestPlace(found, pos)])
+}
+
+/**
+ * A latitude or longitude as typed ("24.7", "24,7", "٢٤٫٧"): undefined when the box was
+ * emptied, null when it can't be read (keep what was there).
+ */
+export function typedCoordinate(text: string): number | null | undefined {
+  const s = normalizeDigits(text)
+    // Invisible direction marks some Arabic keyboards add, and a degree sign.
+    .replace(/[\u200e\u200f\u061c°]/g, '')
+    .replace('−', '-')
+    .replace(/[,،]/, '.')
+    .trim()
+  if (!s) return undefined
+  const n = Number(s)
+  return Number.isFinite(n) ? n : null
 }
 
 /** Place names in the app's language when it's Arabic, otherwise the device's. */

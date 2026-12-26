@@ -344,7 +344,8 @@ export function buildSchedule(
 export function buildPrayerSchedule(s: PrayerSettings, now: Date = new Date(), days: number = REMINDER_DAYS): Reminder[] {
   const out: Reminder[] = []
   const after = now.getTime() - KEEP_PAST_MS
-  for (let i = 0; i < days; i++) {
+  // From yesterday: in summer Isha can come after midnight.
+  for (let i = -1; i < days; i++) {
     const day = addDays(now, i)
     const times = prayerTimesFor(s, day)
     if (!times) return []

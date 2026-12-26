@@ -133,7 +133,7 @@ export function SpendingTab({
           <button
             type="button"
             onClick={onSettings}
-            className="flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+            className="relative tap-target flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
             aria-label={t('Main currency {code}. Change money settings', { code: cur })}
           >
             {cur} <Settings2 size={13} />

@@ -101,6 +101,11 @@ export interface WeekTotal {
   byCourse: { courseId: string | null; minutes: number }[]
 }
 
+/** Sessions of deleted courses counted as "no course", so they share one row. The saved ones keep their link. */
+export function withoutDeletedCourses<T extends Pick<StudySession, 'courseId'>>(sessions: T[], courses: { has(id: string): boolean }): T[] {
+  return sessions.map((s) => (s.courseId && !courses.has(s.courseId) ? { ...s, courseId: undefined } : s))
+}
+
 /** Focus minutes per week (and per course) for the last `weeks` weeks, oldest first, this week last. */
 export function weeklyTotals(sessions: Pick<StudySession, 'start' | 'minutes' | 'courseId'>[], now: Date, weeks = 8): WeekTotal[] {
   const thisWeek = startOfWeek(now, { weekStartsOn: firstDayOfWeek() })

@@ -2,6 +2,7 @@ import type { UserLogin } from 'dexie-cloud-addon'
 import { SYNC_URL, db } from '../../db'
 import { t } from '../../i18n'
 import { PUSH_URL } from '../../lib/push'
+import { untilSignedOut } from '../profile/signOut'
 
 /**
  * Deleting your Hub account, for good:
@@ -66,7 +67,8 @@ async function wipeThisDevice(): Promise<void> {
   } catch {
     /* no notifications here */
   }
-  await db.cloud.logout({ force: true }).catch(() => {})
+  // The account is gone, so the download that logout() waits for may never come.
+  await untilSignedOut(() => db.cloud.logout({ force: true }), db.cloud.currentUser).catch(() => {})
   db.close()
   await db.delete().catch(() => {})
   try {

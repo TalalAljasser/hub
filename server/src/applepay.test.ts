@@ -48,6 +48,12 @@ describe('pay', () => {
     expect(list.map((p) => p.type)).toEqual(['Refund', 'Purchase', 'Refund'])
   })
 
+  it('takes an amount in Arabic digits without a shop', async () => {
+    const { env, url, token } = await setUp()
+    await pay(post(url, { amount: '١٢٫٥٠ ر.س' }), env, token)
+    expect(await queued(env)).toMatchObject([{ amount: '١٢٫٥٠ ر.س' }])
+  })
+
   it('refuses a wrong link', async () => {
     const { env, url } = await setUp()
     await expect(pay(post(url, { merchant: 'X', amount: '£1' }), env, 'nope')).rejects.toMatchObject({ status: 401 })

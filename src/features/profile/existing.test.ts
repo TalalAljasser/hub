@@ -14,6 +14,11 @@ describe('isExistingInstall', () => {
     expect(isExistingInstall({ ...empty, prefs: ['profile', 'hub-streak'], kv: ['weather', 'rain-forecast', 'fx-rates'] })).toBe(false)
   })
 
+  it('doesn’t take the reminder registration made during setup for an old install', () => {
+    expect(isExistingInstall({ ...empty, prefs: ['profile'], kv: ['push', 'push-once'] })).toBe(false)
+    expect(isExistingInstall({ ...empty, kv: ['push'] })).toBe(false)
+  })
+
   it('spots data, synced settings or device settings', () => {
     expect(isExistingInstall({ ...empty, counts: { tasks: 3 } })).toBe(true)
     expect(isExistingInstall({ ...empty, prefs: ['money'] })).toBe(true)

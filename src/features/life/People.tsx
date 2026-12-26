@@ -10,7 +10,7 @@ import { fromKey } from '../../lib/dates'
 import type { Person } from '../../types'
 import { avatarTone, initials } from './avatar'
 import { GetInTouch } from './GetInTouch'
-import { birthdayKey, birthdayWords, daysInMonth, nextBirthday, parseBirthday, upcomingBirthdays, type NextBirthday } from './logic'
+import { birthdayKey, birthdayWords, daysInMonth, nextBirthday, parseBirthday, upcomingBirthdays, yearDigits, type NextBirthday } from './logic'
 import { CADENCES, cadenceWords, dueWords, touchState } from './nudges'
 import { savePerson } from './store'
 import { TabSkeleton } from '../help/Loading'
@@ -64,7 +64,7 @@ export function PeopleTab({ today }: { today: string }) {
         </div>
       ) : (
         <div className="space-y-4">
-          {people.length > 6 && (
+          {(people.length > 6 || query) && (
             <div className="relative">
               <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
@@ -286,7 +286,7 @@ function PersonSheet({ person, today, onClose }: { person: Person | null; today:
               className="field"
               inputMode="numeric"
               value={year}
-              onChange={(e) => setYear(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              onChange={(e) => setYear(yearDigits(e.target.value))}
               placeholder={t('Year')}
               aria-label={t('Birth year (optional)')}
             />

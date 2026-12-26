@@ -4,13 +4,13 @@ import { useState } from 'react'
 import { toast } from '../../components/Toast'
 import { Button, Sheet } from '../../components/ui'
 import { t } from '../../i18n'
-import { toKey, todayKey } from '../../lib/dates'
+import { fromKey, toKey, todayKey } from '../../lib/dates'
 import { useNow } from '../../lib/hooks'
 import { useProfile } from '../../lib/profile'
 import { unsnoozeTask } from '../../store'
 import type { Task } from '../../types'
 import { dayWords, snoozeWithUndo } from './actions'
-import { isSnoozed, snoozeChoices, snoozeNote } from './logic'
+import { isSnoozed, snoozeChoices, snoozeFloor, snoozeNote } from './logic'
 
 /** Tomorrow / the weekend / next week / a date you pick. */
 export function SnoozeOptions({ task, onPick, onUnsnooze }: { task: Task; onPick: (day: string) => void; onUnsnooze?: () => void }) {
@@ -19,7 +19,9 @@ export function SnoozeOptions({ task, onPick, onUnsnooze }: { task: Task; onPick
   const now = useNow(60_000)
   const today = todayKey(now)
   const choices = snoozeChoices(task, now, profile.country)
-  const valid = !!date && date > today
+  // On or before its due date, a pick would change nothing.
+  const floor = snoozeFloor(task, today)
+  const valid = !!date && date > floor
 
   return (
     <div className="space-y-3">
@@ -42,7 +44,7 @@ export function SnoozeOptions({ task, onPick, onUnsnooze }: { task: Task; onPick
         <input
           type="date"
           className="field"
-          min={toKey(addDays(now, 1))}
+          min={toKey(addDays(fromKey(floor), 1))}
           value={date}
           onChange={(e) => setDate(e.target.value)}
           aria-label={t('Pick a date')}

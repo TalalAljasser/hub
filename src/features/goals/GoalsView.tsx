@@ -164,7 +164,7 @@ function GoalCard({
             type="button"
             aria-label={t('Move up')}
             disabled={first}
-            className="rounded p-0.5 hover:text-slate-700 disabled:opacity-25 dark:hover:text-slate-200"
+            className="relative rounded p-0.5 before:absolute before:-inset-x-3 before:-top-6 before:bottom-0 hover:text-slate-700 disabled:opacity-25 dark:hover:text-slate-200"
             onClick={(e) => {
               e.stopPropagation()
               onMove(-1)
@@ -176,7 +176,7 @@ function GoalCard({
             type="button"
             aria-label={t('Move down')}
             disabled={last}
-            className="rounded p-0.5 hover:text-slate-700 disabled:opacity-25 dark:hover:text-slate-200"
+            className="relative rounded p-0.5 before:absolute before:-inset-x-3 before:top-0 before:-bottom-6 hover:text-slate-700 disabled:opacity-25 dark:hover:text-slate-200"
             onClick={(e) => {
               e.stopPropagation()
               onMove(1)
@@ -259,12 +259,12 @@ function GoalDetail({
       {goal.measure === 'habit' && (
         <section className="card p-4">
           <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t('Habits')}</h3>
-          {data.habits.filter((h) => goal.habitIds?.includes(h.id)).length === 0 ? (
+          {data.habits.filter((h) => !h.archived && goal.habitIds?.includes(h.id)).length === 0 ? (
             <p className="text-sm text-slate-500 dark:text-slate-400">{t('No habits linked. Tap Edit goal to pick some (add habits in Health first).')}</p>
           ) : (
             <ul className="space-y-3">
               {data.habits
-                .filter((h) => goal.habitIds?.includes(h.id))
+                .filter((h) => !h.archived && goal.habitIds?.includes(h.id))
                 .map((h) => {
                   const days = habitWindow(goal.createdAt, today)
                   const met = habitMetDays(h, data.habitLogs, today, days)
@@ -378,14 +378,14 @@ function NumberCard({ goal }: { goal: Goal }) {
     <section className="card p-4">
       <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase dark:text-slate-500">{t('Where you are')}</h3>
       <div className="flex items-center gap-3">
-        <button type="button" aria-label={t('Take off {step}', { step })} className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800" onClick={() => void set(current - step)}>
+        <button type="button" aria-label={t('Take off {step}', { step })} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800" onClick={() => void set(current - step)}>
           <Minus size={18} />
         </button>
         <p className="min-w-0 flex-1 text-center">
           <span className="text-2xl font-bold tabular-nums">{formatNumber(current)}</span>
           <span className="text-sm text-slate-500 dark:text-slate-400">{unit}</span>
         </p>
-        <button type="button" aria-label={t('Add {step}', { step })} className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800" onClick={() => void set(current + step)}>
+        <button type="button" aria-label={t('Add {step}', { step })} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800" onClick={() => void set(current + step)}>
           <Plus size={18} />
         </button>
       </div>

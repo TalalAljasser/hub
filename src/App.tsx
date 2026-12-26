@@ -41,7 +41,11 @@ function lazyPart<P extends object>(load: () => Promise<ComponentType<P>>): Comp
       load().then(
         (component) => ({ default: component }),
         (e: unknown) => {
-          Lazy = make()
+          // Not at once: React retries straight away, and has to find this failed load (not a
+          // new one) to reach "Try again". Swapping it now made it load over and over.
+          setTimeout(() => {
+            Lazy = make()
+          }, 1000)
           const last = Number(sessionStorage.getItem(RELOADED_KEY) ?? 0)
           if (navigator.onLine && Date.now() - last > 10_000) {
             sessionStorage.setItem(RELOADED_KEY, String(Date.now()))

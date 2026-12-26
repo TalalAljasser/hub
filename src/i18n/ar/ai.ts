@@ -136,7 +136,6 @@ export const AI_AR: Catalogue = {
   Events: 'الأحداث',
   'Email drafts': 'مسودات البريد',
   '{group} ({n})': '{group} ({n})',
-  'Don’t add this': 'لا تُضف هذا',
   'Add this': 'إضافة هذا',
   'Due time': 'وقت الاستحقاق',
   '{priority} priority': 'أولوية {priority}',

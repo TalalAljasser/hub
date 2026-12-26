@@ -50,6 +50,10 @@ export const CORE_AR: Catalogue = {
   'Every week': 'كل أسبوع',
   'Every month': 'كل شهر',
   'Every year': 'كل سنة',
+  // Dragging an event in the calendar
+  'Moved to {time}': 'نُقل إلى الساعة {time}',
+  'This repeats every day, so it can’t move to another day.': 'يتكرر هذا كل يوم، لذا لا يمكن نقله إلى يوم آخر.',
+  'This repeats every weekday, so it can’t move to another day.': 'يتكرر هذا كل يوم عمل، لذا لا يمكن نقله إلى يوم آخر.',
   None: 'لا شيء',
   Low: 'منخفضة',
   Medium: 'متوسطة',

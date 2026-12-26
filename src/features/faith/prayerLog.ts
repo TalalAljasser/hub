@@ -1,6 +1,7 @@
 import { addDays } from 'date-fns'
 import { msg } from '../../i18n'
 import { fromKey, toKey } from '../../lib/dates'
+import type { PrayerKey, PrayerTime } from '../../lib/prayer'
 import { privateId } from '../../lib/privateId'
 import type { PrayerLog, PrayerMark, PrayerName } from '../../types'
 
@@ -139,4 +140,23 @@ export function markCounts(days: { marks: PrayerLog['marks'] }[]): Record<Prayer
   const out: Record<PrayerMark, number> = { ontime: 0, late: 0, missed: 0, qada: 0 }
   for (const d of days) for (const p of PRAYERS) if (d.marks?.[p]) out[d.marks[p]!]++
   return out
+}
+
+/**
+ * The Today card's lines: all five prayers even when a time can't be worked out (no
+ * location, or far north in summer), and sunrise only when there is one.
+ */
+export function todayRows(times: PrayerTime[] | null): { key: PrayerKey; time: Date | null; isPrayer: boolean }[] {
+  return (['fajr', 'sunrise', 'dhuhr', 'asr', 'maghrib', 'isha'] as const)
+    .map((key) => ({ key, time: times?.find((p) => p.key === key)?.time ?? null, isPrayer: key !== 'sunrise' }))
+    .filter((p) => p.isPrayer || p.time)
+}
+
+/**
+ * Whether a prayer on today's card is still to come. An Isha that falls after midnight
+ * opens with Maghrib: by its own time the card has already moved on to the next day.
+ */
+export function notYet(key: PrayerKey, time: Date | null, maghrib: Date | null, today: string, now: Date): boolean {
+  if (!time || time <= now) return false
+  return !(key === 'isha' && toKey(time) > today && maghrib !== null && maghrib <= now)
 }
