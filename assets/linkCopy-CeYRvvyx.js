@@ -1,0 +1,1 @@
+function e(e,t){return!t.on||t.made!==void 0&&t.made!==e.made?``:e.url??``}export{e as t};
